@@ -4,7 +4,7 @@ Supabase **pauses** projects on the free plan after about **7 days without suffi
 
 See [Supabase: Project pausing](https://supabase.com/docs/guides/platform/free-project-pausing).
 
-A scheduled GitHub Action (`.github/workflows/supabase-heartbeat.yml`) runs every **3 days** and calls PostgREST RPC `infrastructure_heartbeat_touch`, which **inserts and deletes** one row in `public.infrastructure_heartbeat` (see `supabase/migrations/20261129180000_infrastructure_heartbeat.sql`). That produces real write activity without leaving data behind. Failed runs show up as red in the Actions tab.
+A scheduled GitHub Action (`.github/workflows/supabase-heartbeat.yml`) runs daily and calls PostgREST RPC `infrastructure_heartbeat_touch`, which **inserts and deletes** one row in `public.infrastructure_heartbeat` (see `supabase/migrations/20261129180000_infrastructure_heartbeat.sql`). That produces real write activity without leaving data behind. Failed runs show up as red in the Actions tab.
 
 The earlier `public.supabase_heartbeat_probe` table (anon `SELECT`) is dropped by `supabase/migrations/20261129210000_drop_supabase_heartbeat_probe.sql` once production has the RPC migration; do not recreate the probe table.
 
