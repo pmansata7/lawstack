@@ -6,7 +6,7 @@
   "crons": [
     {
       "path": "/api/cron/supabase-heartbeat",
-      "schedule": "30 11,23 * * *"
+      "schedule": "30 11 * * *"
     }
   ]
 }
