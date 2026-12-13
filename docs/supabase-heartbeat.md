@@ -46,7 +46,7 @@ Workflow `.github/workflows/supabase-heartbeat-weekly-audit.yml` runs **Mondays 
 
 ### Vercel cron (second pinger)
 
-Where the app deploys on Vercel with a server route, a second schedule hits the same PostgREST RPC offset from GitHub Actions (**11:30** and **23:30 UTC** vs **02:00** and **14:00 UTC** on GHA).
+Where the app deploys on Vercel with a server route, a second schedule hits the same PostgREST RPC offset from GitHub Actions (**11:30 UTC** once daily on Vercel Hobby; twice daily on GHA at **02:00** and **14:00 UTC**. Pro plan can add a second Vercel cron at **23:30 UTC**).
 
 - Set **`CRON_SECRET`** in the Vercel project (generate a long random string; do not commit it).
 - Set **`SUPABASE_URL`** and **`SUPABASE_ANON_KEY`** on Vercel if not already present (may reuse `NEXT_PUBLIC_*` vars on Next.js apps via fallback in the route).
