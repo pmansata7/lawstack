@@ -4,7 +4,7 @@ Supabase **pauses** projects on the free plan after about **7 days without suffi
 
 See [Supabase: Project pausing](https://supabase.com/docs/guides/platform/free-project-pausing).
 
-A scheduled GitHub Action (`.github/workflows/supabase-heartbeat.yml`) runs daily and calls PostgREST RPC `infrastructure_heartbeat_touch`, which **inserts and deletes** one row in `public.infrastructure_heartbeat` (see `supabase/migrations/20261129180000_infrastructure_heartbeat.sql`). That produces real write activity without leaving data behind. Failed runs show up as red in the Actions tab.
+A scheduled GitHub Action (`.github/workflows/supabase-heartbeat.yml`) runs **twice daily** (02:00 and 14:00 UTC) and calls PostgREST RPC `infrastructure_heartbeat_touch`, which **inserts and deletes** one row in `public.infrastructure_heartbeat` (see `supabase/migrations/20261129180000_infrastructure_heartbeat.sql`). That produces real write activity without leaving data behind. The workflow **fails unless the RPC returns HTTP 204** (retries up to three times on 5xx or network errors). Failed runs show up as red in the Actions tab.
 
 The earlier `public.supabase_heartbeat_probe` table (anon `SELECT`) is dropped by `supabase/migrations/20261129210000_drop_supabase_heartbeat_probe.sql` once production has the RPC migration; do not recreate the probe table.
 
@@ -22,7 +22,7 @@ The earlier `public.supabase_heartbeat_probe` table (anon `SELECT`) is dropped b
    | `SUPABASE_ANON_KEY` | publishable or legacy anon key from step 2 |
 
 4. Apply `supabase/migrations/20261129180000_infrastructure_heartbeat.sql` to your Supabase project (or run **Database deploy** on merge) before expecting HTTP 204 from the heartbeat. After deploy, `20261129210000_drop_supabase_heartbeat_probe.sql` removes the legacy `public.supabase_heartbeat_probe` table (anon-readable probe) now that the RPC path is live.
-5. **Actions** → **Supabase heartbeat** → **Run workflow** once to confirm a green run (log should show `Target Supabase host: <your-ref>.supabase.co` and HTTP 204 or 200 on the RPC), then rely on the every-3-day schedule (14:00 UTC).
+5. **Actions** → **Supabase heartbeat** → **Run workflow** once to confirm a green run (log should show `target host: <your-ref>.supabase.co` and HTTP 204 on the RPC), then rely on the twice-daily schedule (02:00 and 14:00 UTC).
 
 **Note:** On some free private repos, GitHub may throttle or disable scheduled workflows after long repo inactivity. If the schedule stops firing, use **Run workflow** manually or upgrade the repo’s GitHub plan.
 
