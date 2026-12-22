@@ -1,6 +1,9 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
-import { DashboardSidebar } from "@/components/dashboard/sidebar";
+import { getWorkspaceSidebarContext } from "@/lib/workspace/get-workspace-context";
+import { WorkspaceShell } from "@/components/dashboard/workspace-shell";
+
+export const dynamic = "force-dynamic";
 
 export default async function SettingsLayout({
   children,
@@ -8,16 +11,23 @@ export default async function SettingsLayout({
   children: React.ReactNode;
 }) {
   const session = await getSession();
-  if (!session) redirect("/login");
+  if (!session) {
+    redirect("/login");
+  }
+
+  const sidebarContext = await getWorkspaceSidebarContext(session.orgId);
 
   return (
-    <div className="flex h-screen">
-      <DashboardSidebar
-        orgName={session.orgName}
-        orgType={session.orgType}
-        email={session.email}
-      />
-      <main className="flex-1 overflow-auto">{children}</main>
-    </div>
+    <WorkspaceShell
+      orgName={session.orgName}
+      orgType={session.orgType}
+      email={session.email}
+      role={session.role}
+      caseCount={sidebarContext.caseCount}
+      latestCase={sidebarContext.latestCase}
+      aiReady={sidebarContext.aiReady}
+    >
+      {children}
+    </WorkspaceShell>
   );
 }

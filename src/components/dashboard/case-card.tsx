@@ -10,25 +10,12 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { DeleteCaseDialog } from "@/components/cases/delete-case-dialog";
-import { FileText, FolderOpen, Brain, PenLine } from "lucide-react";
-
-const STATUS_LABELS: Record<string, string> = {
-  SETUP: "Setting Up",
-  FACTS: "Organizing Facts",
-  ANALYSIS: "Legal Analysis",
-  DRAFTING: "Drafting",
-  REVIEW: "In Review",
-  FILED: "Filed",
-};
-
-const STATUS_COLORS: Record<string, string> = {
-  SETUP: "bg-tint text-navy-950",
-  FACTS: "bg-tint text-navy-950",
-  ANALYSIS: "bg-tint text-navy-950",
-  DRAFTING: "bg-tint text-navy-950",
-  REVIEW: "bg-tint text-navy-950",
-  FILED: "bg-tint text-navy-950",
-};
+import { FileText, FolderOpen, Brain, PenLine, ArrowUpRight } from "lucide-react";
+import {
+  formatCaseStatusLabel,
+  formatCourtTypeLabel,
+  getCaseResumeHref,
+} from "@/lib/workspace/product-guide";
 
 export type DashboardCaseCardProps = {
   id: string;
@@ -52,59 +39,62 @@ export function DashboardCaseCard({
   jurisdiction,
   counts,
 }: DashboardCaseCardProps) {
-  const courtLabel =
-    courtType === "FEDERAL"
-      ? "Federal"
-      : courtType === "SMALL_CLAIMS"
-        ? "Small Claims"
-        : "State";
+  const resumeHref = getCaseResumeHref(id, status);
+  const courtLabel = formatCourtTypeLabel(courtType);
+  const statusLabel = formatCaseStatusLabel(status);
 
   return (
-    <Card className="border-hard transition-colors hover:bg-tint/40">
-      <CardHeader>
-        <div className="flex items-start gap-2">
-          <Link href={`/cases/${id}/setup`} className="min-w-0 flex-1">
-            <CardTitle className="text-lg leading-snug hover:underline">
-              {title}
-            </CardTitle>
-          </Link>
-          <div onClick={(e) => e.preventDefault()}>
+    <Card className="rounded-none border border-navy-950/12 bg-white ring-0 transition-colors hover:bg-tint/45">
+      <CardHeader className="pb-2">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <Badge
+              variant="secondary"
+              className="mb-2 rounded-sm bg-tint px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-navy-950"
+            >
+              {statusLabel}
+            </Badge>
+            <Link href={resumeHref} className="group block min-w-0">
+              <CardTitle className="flex items-start justify-between gap-1.5 font-serif text-[18px] font-semibold leading-snug text-navy-950 group-hover:underline">
+                <span className="line-clamp-2">{title}</span>
+                <ArrowUpRight className="mt-1 h-3.5 w-3.5 shrink-0 text-ink-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-navy-950" />
+              </CardTitle>
+            </Link>
+          </div>
+          <div onClick={(e) => e.preventDefault()} className="shrink-0">
             <DeleteCaseDialog
               caseId={id}
               caseTitle={title}
               variant="icon"
             />
           </div>
-          <Badge variant="secondary" className={STATUS_COLORS[status]}>
-            {STATUS_LABELS[status] ?? status}
-          </Badge>
         </div>
-        <CardDescription>
-          <Link href={`/cases/${id}/setup`} className="hover:underline">
-            {courtLabel} Court — {jurisdiction}
+        <CardDescription className="pt-0.5 font-mono text-[11px] text-ink-500">
+          <Link href={resumeHref} className="hover:text-navy-950">
+            {courtLabel} · {jurisdiction}
           </Link>
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="border-t border-navy-950/8 pt-3">
         <Link
-          href={`/cases/${id}/setup`}
-          className="flex flex-wrap gap-4 text-sm text-muted-foreground"
+          href={resumeHref}
+          className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[12px] text-ink-600"
         >
-          <span className="flex items-center gap-1">
-            <FileText className="h-3.5 w-3.5" />
-            {counts.facts} facts
+          <span className="flex items-center gap-1.5 tabular-nums">
+            <FileText className="h-3.5 w-3.5 text-ink-400" />
+            {counts.facts} {counts.facts === 1 ? "fact" : "facts"}
           </span>
-          <span className="flex items-center gap-1">
-            <FolderOpen className="h-3.5 w-3.5" />
-            {counts.evidence} evidence
+          <span className="flex items-center gap-1.5 tabular-nums">
+            <FolderOpen className="h-3.5 w-3.5 text-ink-400" />
+            {counts.evidence} {counts.evidence === 1 ? "exhibit" : "exhibits"}
           </span>
-          <span className="flex items-center gap-1">
-            <Brain className="h-3.5 w-3.5" />
-            {counts.analyses} analyses
+          <span className="flex items-center gap-1.5 tabular-nums">
+            <Brain className="h-3.5 w-3.5 text-ink-400" />
+            {counts.analyses} {counts.analyses === 1 ? "analysis" : "analyses"}
           </span>
-          <span className="flex items-center gap-1">
-            <PenLine className="h-3.5 w-3.5" />
-            {counts.drafts} drafts
+          <span className="flex items-center gap-1.5 tabular-nums">
+            <PenLine className="h-3.5 w-3.5 text-ink-400" />
+            {counts.drafts} {counts.drafts === 1 ? "draft" : "drafts"}
           </span>
         </Link>
       </CardContent>
