@@ -3,55 +3,69 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import {
+  ArrowRight,
   FileText,
   FolderOpen,
   Gavel,
   CheckCircle2,
-  AlertCircle,
+  ShieldCheck,
   TrendingUp,
+  Users,
 } from "lucide-react";
 
 export function Hero() {
   return (
-    <section className="border-b border-navy-950/10 bg-ruled">
-      <div className="container-x grid items-end gap-12 pt-16 pb-20 lg:grid-cols-[1fr_minmax(0,1.05fr)] lg:gap-16 lg:pt-20 lg:pb-24">
+    <section className="relative overflow-hidden bg-paper">
+      {/* Subtle warm ambient atmosphere — zero lines or grids */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 -top-24 mx-auto h-[460px] max-w-5xl rounded-full bg-[radial-gradient(ellipse_at_center,rgba(0,88,232,0.055),rgba(19,42,86,0.025)_45%,transparent_72%)] blur-2xl"
+      />
+
+      <div className="container-x relative grid items-center gap-14 pt-14 pb-20 lg:grid-cols-[1fr_minmax(0,1.06fr)] lg:gap-16 lg:pt-20 lg:pb-28">
         <div className="max-w-xl">
-          <p className="eyebrow">Litigation workspace</p>
-          <h1 className="heading-serif mt-5 text-[42px] leading-[1.02] sm:text-[52px] lg:text-[58px]">
+          <p className="section-kicker">Litigation workspace</p>
+          <h1 className="heading-display mt-4 text-balance text-[42px] leading-[1.06] sm:text-[52px] lg:text-[58px]">
             Facts first.
             <br />
             Filings that hold up.
           </h1>
-          <p className="mt-6 text-pretty text-[16px] leading-[1.7] text-ink-600">
-            Lawstack ties evidence, elements, and draft pleadings in one
-            thread—so your complaint reads like the record, not a template.
+          <p className="mt-6 text-pretty text-[17px] leading-[1.68] text-ink-600">
+            Lawstack connects evidence, legal elements, and draft pleadings in
+            one calm workspace—so your complaint reads like the record, not a
+            template.
           </p>
-          <div className="mt-9 flex flex-wrap items-center gap-3">
+
+          <div className="mt-9 flex flex-wrap items-center gap-3.5">
             <Button
-              className="h-11 rounded-md bg-navy-950 px-6 text-[13px] font-semibold hover:bg-navy-900"
+              className="h-12 rounded-full bg-navy-950 px-7 text-[14px] font-semibold text-white shadow-soft hover:bg-navy-900"
               asChild
             >
-              <Link href="/signup">Request access</Link>
+              <Link href="/signup">
+                Request access
+                <ArrowRight className="ml-1.5 h-4 w-4" />
+              </Link>
             </Button>
             <Button
               variant="outline"
-              className="h-11 rounded-md border-navy-950/20 bg-paper px-6 text-[13px] font-semibold text-navy-950 hover:bg-tint"
+              className="h-12 rounded-full border-navy-950/12 bg-white px-7 text-[14px] font-semibold text-navy-950 shadow-2xs hover:bg-surface"
               asChild
             >
               <Link href="/login?demo=1">Sign in</Link>
             </Button>
           </div>
-          <dl className="mt-12 grid grid-cols-3 gap-6 border-t border-navy-950/10 pt-8">
+
+          <dl className="mt-10 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
             {[
               { term: "Setup", detail: "Jurisdiction & claims" },
               { term: "Record", detail: "Facts linked to proof" },
               { term: "Draft", detail: "Court-ready output" },
             ].map((item) => (
-              <div key={item.term}>
-                <dt className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-500">
+              <div key={item.term} className="rounded-2xl bg-surface/85 px-4 py-3.5">
+                <dt className="text-[11px] font-semibold tracking-wide text-ink-500">
                   {item.term}
                 </dt>
-                <dd className="mt-1 text-[13px] font-medium text-navy-950">
+                <dd className="mt-1 text-[13px] font-semibold leading-snug text-navy-950">
                   {item.detail}
                 </dd>
               </div>
@@ -59,42 +73,33 @@ export function Hero() {
           </dl>
         </div>
 
-        <div className="relative lg:mb-2">
-          <p
-            className="absolute -top-2 right-0 z-10 hidden max-w-[11rem] font-[family-name:var(--font-hand)] text-[22px] leading-tight text-navy-950 lg:block"
-          >
-            Smith v. Acme — docket preview
-          </p>
+        <div className="relative">
+          <div className="surface-card-lg overflow-hidden p-2 sm:p-2.5">
+            <div className="flex min-h-[370px] flex-col overflow-hidden rounded-[1.25rem] bg-paper sm:flex-row">
+              {/* Mobile header */}
+              <div className="flex items-center justify-between bg-navy-950 px-4 py-3 text-white sm:hidden">
+                <span className="text-[11px] font-medium text-white/75">
+                  Case file
+                </span>
+                <span className="font-heading text-sm font-semibold">
+                  Smith v. Acme Corp.
+                </span>
+              </div>
 
-          <div className="border-hard bg-white shadow-hard">
-            <aside
-              className="flex items-center justify-between border-b border-navy-950/10 bg-navy-950 px-4 py-3 text-white sm:hidden"
-            >
-              <span className="font-mono text-[10px] uppercase tracking-[0.2em]">
-                Case file
-              </span>
-              <span className="font-serif text-sm font-semibold">
-                Smith v. Acme Corp.
-              </span>
-            </aside>
-
-            <div className="flex min-h-[320px]">
-              <aside
-                className="hidden w-[148px] shrink-0 flex-col border-r border-navy-950/10 bg-navy-950 px-3 py-4 text-white sm:flex"
-              >
-                <div className="flex items-center gap-2">
-                  <FileText className="h-3.5 w-3.5 text-white/70" />
-                  <span className="font-mono text-[9px] uppercase tracking-[0.2em] text-white/80">
-                    Complaint
-                  </span>
+              {/* Desktop navy rail */}
+              <aside className="hidden w-[166px] shrink-0 flex-col bg-navy-950 p-4 text-white sm:flex">
+                <div className="flex items-center gap-2 text-white/75">
+                  <FileText className="h-3.5 w-3.5" />
+                  <span className="text-[11px] font-medium">Complaint</span>
                 </div>
-                <p className="mt-3 font-serif text-[13px] font-semibold leading-snug">
+                <p className="mt-3 font-heading text-[14px] font-semibold leading-snug">
                   Smith v. Acme Corp.
                 </p>
-                <span className="mt-2 inline-flex w-fit border border-white/25 px-2 py-0.5 font-mono text-[9px] uppercase tracking-wide text-white/90">
+                <span className="mt-2.5 inline-flex w-fit rounded-full bg-white/12 px-2.5 py-0.5 text-[10px] font-medium text-white/90">
                   Federal
                 </span>
-                <nav className="mt-5 space-y-0.5">
+
+                <nav className="mt-6 space-y-1">
                   {[
                     { label: "Facts", active: true },
                     { label: "Evidence", active: false },
@@ -105,8 +110,8 @@ export function Hero() {
                       key={tab.label}
                       className={
                         tab.active
-                          ? "border-l-2 border-white bg-white/10 px-2 py-1.5 text-[10px] font-medium"
-                          : "px-2 py-1.5 text-[10px] font-medium text-white/65"
+                          ? "rounded-xl bg-white/14 px-3 py-2 text-[12px] font-semibold text-white"
+                          : "rounded-xl px-3 py-2 text-[12px] font-medium text-white/60"
                       }
                     >
                       {tab.label}
@@ -115,34 +120,71 @@ export function Hero() {
                 </nav>
               </aside>
 
-              <div className="min-w-0 flex-1 p-4 sm:p-5">
-                <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-500">
-                  Key facts
-                </p>
-                <div className="mt-3 space-y-0 border border-navy-950/10">
-                  <FactRow icon={<FolderOpen className="h-3.5 w-3.5" />} label="Incident timeline" meta="12" />
-                  <FactRow icon={<FileText className="h-3.5 w-3.5" />} label="Documents" meta="8" border />
-                  <FactRow icon={<FileText className="h-3.5 w-3.5" />} label="Witnesses" meta="3" border />
-                  <FactRow icon={<TrendingUp className="h-3.5 w-3.5" />} label="Damages" meta="Done" border />
-                  <FactRow icon={<Gavel className="h-3.5 w-3.5" />} label="Elements" meta="Complete" border />
+              {/* Soft floating preview interior */}
+              <div className="min-w-0 flex-1 bg-white p-5 sm:p-6">
+                <div className="flex items-center justify-between">
+                  <p className="font-heading text-[13px] font-semibold text-navy-950">
+                    Case record
+                  </p>
+                  <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand-600">
+                    Ready to draft
+                  </span>
                 </div>
 
-                <div className="mt-4 border border-navy-950/10 bg-tint p-3">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-600">
-                    Review notes
+                <div className="mt-3.5 space-y-1.5">
+                  <FactRow
+                    icon={<FolderOpen className="h-3.5 w-3.5" />}
+                    label="Incident timeline"
+                    meta="12 events"
+                  />
+                  <FactRow
+                    icon={<FileText className="h-3.5 w-3.5" />}
+                    label="Exhibits & documents"
+                    meta="8 files"
+                  />
+                  <FactRow
+                    icon={<Users className="h-3.5 w-3.5" />}
+                    label="Witnesses"
+                    meta="3 logged"
+                  />
+                  <FactRow
+                    icon={<TrendingUp className="h-3.5 w-3.5" />}
+                    label="Damages schedule"
+                    meta="Complete"
+                  />
+                  <FactRow
+                    icon={<Gavel className="h-3.5 w-3.5" />}
+                    label="Legal elements"
+                    meta="Verified"
+                  />
+                </div>
+
+                <div className="mt-4 rounded-2xl bg-surface p-3.5">
+                  <p className="text-[11px] font-semibold text-ink-600">
+                    Pre-filing check
                   </p>
                   <div className="mt-2 space-y-1.5">
-                    <InsightRow icon={<CheckCircle2 className="h-3 w-3 text-success-500" />} text="Negligence elements covered" />
-                    <InsightRow icon={<CheckCircle2 className="h-3 w-3 text-success-500" />} text="Three on-point authorities" />
-                    <InsightRow icon={<AlertCircle className="h-3 w-3 text-gold-400" />} text="Dismissal risk: low" />
+                    <InsightRow
+                      icon={<CheckCircle2 className="h-3.5 w-3.5 text-success-500" />}
+                      text="All negligence elements supported by record"
+                    />
+                    <InsightRow
+                      icon={<CheckCircle2 className="h-3.5 w-3.5 text-success-500" />}
+                      text="Three on-point authorities linked"
+                    />
+                    <InsightRow
+                      icon={<ShieldCheck className="h-3.5 w-3.5 text-gold-400" />}
+                      text="Rule 12(b)(6) dismissal risk: low"
+                    />
                   </div>
                 </div>
 
                 <Button
-                  className="mt-4 h-9 w-full rounded-md bg-navy-950 text-[11px] font-semibold uppercase tracking-wide hover:bg-navy-900"
+                  className="mt-4 h-10 w-full rounded-xl bg-navy-950 text-[13px] font-semibold text-white hover:bg-navy-900"
                   type="button"
+                  asChild
                 >
-                  Generate draft
+                  <Link href="/signup">Generate draft</Link>
                 </Button>
               </div>
             </div>
@@ -157,22 +199,20 @@ function FactRow({
   icon,
   label,
   meta,
-  border,
 }: {
   icon: React.ReactNode;
   label: string;
   meta: string;
-  border?: boolean;
 }) {
   return (
-    <div
-      className={`flex items-center justify-between px-3 py-2.5 ${border ? "border-t border-navy-950/10" : ""}`}
-    >
-      <div className="flex items-center gap-2 text-[11px] font-medium text-navy-950">
-        <span className="text-navy-950/70">{icon}</span>
+    <div className="flex items-center justify-between rounded-xl bg-paper px-3.5 py-2.5">
+      <div className="flex items-center gap-2.5 text-[12px] font-medium text-navy-950">
+        <span className="text-ink-500">{icon}</span>
         {label}
       </div>
-      <span className="font-mono text-[10px] text-ink-500">{meta}</span>
+      <span className="text-[11px] font-medium tabular-nums text-ink-500">
+        {meta}
+      </span>
     </div>
   );
 }
@@ -185,9 +225,9 @@ function InsightRow({
   text: string;
 }) {
   return (
-    <div className="flex items-start gap-1.5 text-[10px] font-medium leading-snug text-navy-950">
-      {icon}
-      {text}
+    <div className="flex items-center gap-2 text-[11.5px] font-medium leading-snug text-navy-950">
+      <span className="shrink-0">{icon}</span>
+      <span>{text}</span>
     </div>
   );
 }

@@ -124,19 +124,25 @@ function LoginContent() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-paper px-4">
-      <Card className="w-full max-w-md border-hard bg-white shadow-hard">
-        <CardHeader className="text-center">
-          <div className="mx-auto mb-2 flex justify-center">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-paper px-4 py-12">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -top-24 left-1/2 h-[380px] w-[680px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(0,88,232,0.06),transparent_70%)] blur-2xl"
+      />
+      <Card className="surface-card-lg relative w-full max-w-md border-0 p-0">
+        <CardHeader className="px-7 pt-8 pb-2 text-center">
+          <div className="mx-auto mb-4 flex justify-center">
             <Logo />
           </div>
-          <CardTitle>Sign In</CardTitle>
-          <CardDescription>
-            Enter your credentials to access your cases
+          <CardTitle className="text-[22px] font-semibold tracking-[-0.025em]">
+            Sign in to Lawstack
+          </CardTitle>
+          <CardDescription className="text-[14px]">
+            Enter your credentials to access your matters
           </CardDescription>
         </CardHeader>
         <form onSubmit={handleLogin}>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-4 px-7 py-5">
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
               <Input
@@ -153,7 +159,7 @@ function LoginContent() {
                 <Label htmlFor="password">Password</Label>
                 <Link
                   href="/forgot-password"
-                  className="text-sm font-medium text-primary hover:underline"
+                  className="text-[13px] font-medium text-brand-600 hover:underline"
                 >
                   Forgot password?
                 </Link>
@@ -168,23 +174,22 @@ function LoginContent() {
               />
             </div>
           </CardContent>
-          <CardFooter className="flex flex-col gap-4">
-            <Button type="submit" className="w-full" disabled={loading}>
+          <CardFooter className="flex flex-col gap-3.5 rounded-b-3xl bg-transparent px-7 pt-1 pb-8">
+            <Button
+              type="submit"
+              className="h-10 w-full rounded-xl font-semibold"
+              disabled={loading}
+            >
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Sign In
+              Sign in
             </Button>
-            <div className="relative w-full">
-              <div className="absolute inset-0 flex items-center">
-                <span className="w-full border-t border-line" />
-              </div>
-              <div className="relative flex justify-center text-xs uppercase">
-                <span className="bg-card px-2 text-muted-foreground">Or</span>
-              </div>
-            </div>
+            <p className="text-center text-[12px] font-medium text-ink-400">
+              or
+            </p>
             <Button
               type="button"
               variant="outline"
-              className="w-full"
+              className="h-10 w-full rounded-xl font-medium"
               disabled={magicLinkLoading || magicLinkSent}
               onClick={handleMagicLink}
             >
@@ -193,9 +198,12 @@ function LoginContent() {
               )}
               {magicLinkSent ? "Sign-in link sent" : "Email me a sign-in link"}
             </Button>
-            <p className="text-sm text-muted-foreground">
+            <p className="pt-1 text-center text-[13.5px] text-ink-500">
               Don&apos;t have an account?{" "}
-              <Link href="/signup" className="font-medium text-primary hover:underline">
+              <Link
+                href="/signup"
+                className="font-semibold text-navy-950 hover:text-brand-600"
+              >
                 Sign up
               </Link>
             </p>

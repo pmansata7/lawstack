@@ -44,20 +44,20 @@ export function DashboardCaseCard({
   const statusLabel = formatCaseStatusLabel(status);
 
   return (
-    <Card className="rounded-none border border-navy-950/12 bg-white ring-0 transition-colors hover:bg-tint/45">
-      <CardHeader className="pb-2">
+    <Card className="surface-card-interactive gap-0 border-0 py-0">
+      <CardHeader className="p-5 pb-3.5">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <Badge
               variant="secondary"
-              className="mb-2 rounded-sm bg-tint px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-navy-950"
+              className="mb-2.5 rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand-600"
             >
               {statusLabel}
             </Badge>
             <Link href={resumeHref} className="group block min-w-0">
-              <CardTitle className="flex items-start justify-between gap-1.5 font-serif text-[18px] font-semibold leading-snug text-navy-950 group-hover:underline">
+              <CardTitle className="flex items-start justify-between gap-1.5 font-heading text-[17px] font-semibold leading-snug tracking-[-0.02em] text-navy-950 group-hover:text-brand-600">
                 <span className="line-clamp-2">{title}</span>
-                <ArrowUpRight className="mt-1 h-3.5 w-3.5 shrink-0 text-ink-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-navy-950" />
+                <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-ink-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-brand-600" />
               </CardTitle>
             </Link>
           </div>
@@ -69,16 +69,16 @@ export function DashboardCaseCard({
             />
           </div>
         </div>
-        <CardDescription className="pt-0.5 font-mono text-[11px] text-ink-500">
+        <CardDescription className="pt-1 text-[12.5px] text-ink-500">
           <Link href={resumeHref} className="hover:text-navy-950">
             {courtLabel} · {jurisdiction}
           </Link>
         </CardDescription>
       </CardHeader>
-      <CardContent className="border-t border-navy-950/8 pt-3">
+      <CardContent className="px-5 pt-0 pb-5">
         <Link
           href={resumeHref}
-          className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[12px] text-ink-600"
+          className="grid grid-cols-2 gap-2 rounded-xl bg-surface/75 p-3 text-[12px] font-medium text-ink-600"
         >
           <span className="flex items-center gap-1.5 tabular-nums">
             <FileText className="h-3.5 w-3.5 text-ink-400" />

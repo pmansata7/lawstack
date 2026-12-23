@@ -32,7 +32,7 @@ export function WorkspaceShell({
   return (
     <div className="flex h-screen flex-col bg-paper lg:flex-row">
       {/* Mobile / tablet header with left-rail drawer trigger */}
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-navy-950/10 bg-surface px-4 lg:hidden">
+      <header className="flex h-15 shrink-0 items-center justify-between bg-surface/95 px-4 backdrop-blur-md lg:hidden">
         <div className="flex items-center gap-2.5">
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
             <SheetTrigger
@@ -50,7 +50,7 @@ export function WorkspaceShell({
             <SheetContent
               side="left"
               showCloseButton
-              className="w-[19.5rem] max-w-[90vw] border-r border-navy-950/12 bg-surface p-0 sm:max-w-[19.5rem]"
+              className="w-[19.5rem] max-w-[90vw] border-0 bg-surface p-0 sm:max-w-[19.5rem]"
             >
               <SheetTitle className="sr-only">
                 Workspace navigation and how Lawstack works
@@ -59,7 +59,7 @@ export function WorkspaceShell({
                 {...sidebarProps}
                 inDrawer
                 onNavigate={() => setMobileOpen(false)}
-                className="w-full border-r-0"
+                className="w-full"
               />
             </SheetContent>
           </Sheet>
@@ -69,7 +69,7 @@ export function WorkspaceShell({
         <Button
           size="sm"
           asChild
-          className="h-8 rounded-md bg-navy-950 px-3 text-[12px] font-semibold text-white hover:bg-navy-900"
+          className="h-8 rounded-full bg-navy-950 px-3.5 text-[12px] font-semibold text-white hover:bg-navy-900"
         >
           <Link href="/dashboard/cases/new">
             <Plus className="h-3.5 w-3.5" />

@@ -60,14 +60,16 @@ export function AdaptiveIntakePanel({ caseId }: { caseId: string }) {
   };
 
   return (
-    <div className="mb-6 border border-navy-950/10 bg-white p-4">
-      <div className="flex items-center gap-2">
-        <MessageSquare className="h-4 w-4 text-navy-950" />
-        <h2 className="font-serif text-lg font-semibold text-navy-950">
+    <div className="surface-card mb-6 p-5 sm:p-6">
+      <div className="flex items-center gap-2.5">
+        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
+          <MessageSquare className="h-4 w-4" />
+        </span>
+        <h2 className="font-heading text-lg font-semibold tracking-[-0.02em] text-navy-950">
           Adaptive intake interview
         </h2>
       </div>
-      <p className="mt-1 text-sm text-ink-600">
+      <p className="mt-2 text-sm text-ink-600">
         AI asks what an experienced litigator would—dates, jurisdiction facts, damages,
         and evidence—before you draft.
       </p>

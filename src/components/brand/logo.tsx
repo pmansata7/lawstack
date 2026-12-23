@@ -14,11 +14,16 @@ export function Logo({
   return (
     <Link
       href={href}
-      className={cn("inline-flex items-center gap-2.5 text-navy-950", className)}
+      className={cn(
+        "group inline-flex items-center gap-2.5 text-navy-950 transition-opacity hover:opacity-90",
+        className,
+      )}
     >
-      <Scale className="h-6 w-6 shrink-0 text-navy-950" strokeWidth={1.75} />
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-navy-950 text-white shadow-xs">
+        <Scale className="h-4 w-4" strokeWidth={2} />
+      </span>
       {showWordmark && (
-        <span className="font-serif text-lg font-semibold tracking-[-0.03em]">
+        <span className="font-heading text-[17px] font-bold tracking-[-0.03em]">
           Lawstack
         </span>
       )}

@@ -21,10 +21,15 @@ export default async function SettingsPage() {
   if (!org) return null;
 
   return (
-    <div className="p-8">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold">Settings</h1>
-        <p className="text-muted-foreground">Manage your organization and account.</p>
+    <div className="mx-auto max-w-4xl p-6 sm:p-8">
+      <div className="mb-8">
+        <p className="section-kicker">Configure</p>
+        <h1 className="heading-display mt-1.5 text-[28px] sm:text-[32px]">
+          Organization
+        </h1>
+        <p className="mt-1.5 text-[14.5px] text-ink-600">
+          Manage your organization and account details.
+        </p>
       </div>
 
       <div className="max-w-2xl space-y-6">

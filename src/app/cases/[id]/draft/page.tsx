@@ -35,16 +35,18 @@ export default async function DraftPage({
   if (!caseData) notFound();
 
   return (
-    <div className="mx-auto max-w-5xl p-8">
-      <div className="mb-6 flex items-center justify-between">
+    <div className="mx-auto max-w-5xl p-6 lg:p-8">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold">Draft Your Pleading</h1>
-          <p className="text-muted-foreground">
+          <h1 className="heading-display text-[26px] sm:text-[28px]">
+            Draft Your Pleading
+          </h1>
+          <p className="mt-1 text-[14.5px] text-ink-600">
             Generate a structured complaint with citations and legal precision.
           </p>
         </div>
         {caseData.drafts.length > 0 && (
-          <Button asChild>
+          <Button className="rounded-full px-5" asChild>
             <Link href={`/cases/${id}/review`}>
               Continue to Review & File
               <ArrowRight className="ml-2 h-4 w-4" />

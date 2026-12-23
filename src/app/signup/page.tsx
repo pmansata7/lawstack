@@ -146,21 +146,31 @@ function SignupContent() {
     router.refresh();
   };
 
+  const selectedOrgLabel =
+    ORG_TYPES.find((t) => t.value === formData.orgType)?.label ??
+    "Select organization type";
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-paper px-4 py-12">
-      <Card className="w-full max-w-md border-hard bg-white shadow-hard">
-        <CardHeader className="text-center">
-          <div className="mx-auto mb-2 flex justify-center">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-paper px-4 py-8">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -top-24 left-1/2 h-[380px] w-[680px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(0,88,232,0.06),transparent_70%)] blur-2xl"
+      />
+      <Card className="surface-card-lg relative w-full max-w-md border-0 p-0">
+        <CardHeader className="px-7 pt-6 pb-1 text-center">
+          <div className="mx-auto mb-3 flex justify-center">
             <Logo />
           </div>
-          <CardTitle>Create your account</CardTitle>
-          <CardDescription>
+          <CardTitle className="text-[21px] font-semibold tracking-[-0.025em]">
+            Create your account
+          </CardTitle>
+          <CardDescription className="text-[13.5px]">
             Open a workspace for your firm or court team
           </CardDescription>
         </CardHeader>
         <form onSubmit={handleSignup}>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
+          <CardContent className="space-y-3.5 px-7 py-4">
+            <div className="space-y-1.5">
               <Label htmlFor="fullName">Full Name</Label>
               <Input
                 id="fullName"
@@ -172,7 +182,7 @@ function SignupContent() {
                 required
               />
             </div>
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <Label htmlFor="orgName">Organization Name</Label>
               <Input
                 id="orgName"
@@ -184,7 +194,7 @@ function SignupContent() {
                 required
               />
             </div>
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <Label htmlFor="orgType">Organization Type</Label>
               <Select
                 value={formData.orgType}
@@ -192,8 +202,10 @@ function SignupContent() {
                   setFormData({ ...formData, orgType: v ?? "LAW_FIRM" })
                 }
               >
-                <SelectTrigger id="orgType" className="w-full">
-                  <SelectValue placeholder="Select organization type" />
+                <SelectTrigger id="orgType" className="h-10 w-full rounded-xl border-navy-950/10 bg-white">
+                  <SelectValue placeholder="Select organization type">
+                    {selectedOrgLabel}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {ORG_TYPES.map((t) => (
@@ -204,7 +216,7 @@ function SignupContent() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <Label htmlFor="email">Email</Label>
               <Input
                 id="email"
@@ -217,7 +229,7 @@ function SignupContent() {
                 required
               />
             </div>
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <Label htmlFor="password">Password</Label>
               <Input
                 id="password"
@@ -232,14 +244,21 @@ function SignupContent() {
               />
             </div>
           </CardContent>
-          <CardFooter className="flex flex-col gap-4">
-            <Button type="submit" className="w-full" disabled={loading}>
+          <CardFooter className="flex flex-col gap-3 rounded-b-3xl bg-transparent px-7 pt-1 pb-6">
+            <Button
+              type="submit"
+              className="h-10 w-full rounded-xl font-semibold"
+              disabled={loading}
+            >
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Create Account
+              Create account
             </Button>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-center text-[13.5px] text-ink-500">
               Already have an account?{" "}
-              <Link href="/login" className="font-medium text-primary hover:underline">
+              <Link
+                href="/login"
+                className="font-semibold text-navy-950 hover:text-brand-600"
+              >
                 Sign in
               </Link>
             </p>

@@ -32,14 +32,14 @@ export default async function FactsPage({
   if (!caseData) notFound();
 
   return (
-    <div className="mx-auto max-w-5xl p-8">
+    <div className="mx-auto max-w-5xl p-6 lg:p-8">
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold">
+          <h1 className="heading-display flex items-center gap-2 text-[26px] sm:text-[28px]">
             Facts & Evidence
             <WorkflowTooltip step="facts" />
           </h1>
-          <p className="text-muted-foreground">
+          <p className="mt-1 text-[14.5px] text-ink-600">
             Capture and structure key facts with supporting evidence.
           </p>
         </div>

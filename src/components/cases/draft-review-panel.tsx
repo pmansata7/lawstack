@@ -45,13 +45,17 @@ export function DraftReviewPanel({
   };
 
   return (
-    <div className="rounded-md border border-navy-950/10 bg-tint p-4">
+    <div className="rounded-2xl bg-surface p-5">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="h-4 w-4" />
-          <h3 className="font-serif font-semibold">Draft review agent</h3>
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white text-navy-950 shadow-2xs">
+            <ShieldCheck className="h-4 w-4" />
+          </span>
+          <h3 className="font-heading font-semibold tracking-[-0.015em] text-navy-950">
+            Draft review agent
+          </h3>
         </div>
-        <Button size="sm" onClick={runReview} disabled={loading}>
+        <Button size="sm" className="rounded-full px-4" onClick={runReview} disabled={loading}>
           {loading && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
           Run review
         </Button>

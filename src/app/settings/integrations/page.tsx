@@ -2,12 +2,15 @@ import { IntegrationsPanel } from "@/components/settings/integrations-panel";
 
 export default function IntegrationsSettingsPage() {
   return (
-    <div className="p-8">
-      <h1 className="font-serif text-2xl font-semibold">Integrations</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
+    <div className="mx-auto max-w-4xl p-6 sm:p-8">
+      <p className="section-kicker">Configure</p>
+      <h1 className="heading-display mt-1.5 text-[28px] sm:text-[32px]">
+        Integrations
+      </h1>
+      <p className="mt-1.5 text-[14.5px] text-ink-600">
         Transcripts, practice management, and export connectors.
       </p>
-      <div className="mt-6 max-w-2xl">
+      <div className="mt-8 max-w-2xl">
         <IntegrationsPanel />
       </div>
     </div>

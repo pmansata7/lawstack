@@ -119,20 +119,20 @@ function ChatBody({
   const showWelcome = messages.length === 0 && !loading;
 
   return (
-    <div className={cn("flex h-full min-h-0 flex-col bg-white", className)}>
-      <div className="border-b border-navy-950/10 px-4 py-3">
-        <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-500">
+    <div className={cn("flex h-full min-h-0 flex-col bg-surface/80", className)}>
+      <div className="px-5 pt-5 pb-3">
+        <p className="font-heading text-[14px] font-semibold text-navy-950">
           Case assistant
         </p>
-        <p className="mt-0.5 text-[13px] text-ink-600">
+        <p className="mt-0.5 text-[12.5px] text-ink-500">
           Ask about this matter, procedure, or next steps.
         </p>
       </div>
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 py-3">
         {showWelcome && (
           <div className="space-y-3">
-            <p className="text-[14px] leading-relaxed text-ink-600">
+            <p className="text-[13.5px] leading-relaxed text-ink-600">
               Start with a question—or pick a prompt. Answers use what&apos;s
               already in this case file.
             </p>
@@ -142,7 +142,7 @@ function ChatBody({
                   key={prompt}
                   type="button"
                   onClick={() => send(prompt)}
-                  className="rounded-md border border-navy-950/10 bg-paper px-3 py-2 text-left text-[13px] text-navy-950 transition-colors hover:bg-tint"
+                  className="rounded-xl bg-white px-3.5 py-2.5 text-left text-[13px] font-medium text-navy-950 shadow-2xs ring-1 ring-navy-950/[0.04] transition-all hover:bg-paper hover:shadow-xs"
                 >
                   {prompt}
                 </button>
@@ -151,21 +151,21 @@ function ChatBody({
           </div>
         )}
 
-        <ul className="space-y-4">
+        <ul className="space-y-3">
           {messages.map((msg) => (
             <li
               key={msg.id}
               className={cn(
-                "text-[14px] leading-relaxed",
+                "text-[13.5px] leading-relaxed",
                 msg.role === "user" ? "text-right" : "text-left",
               )}
             >
               <span
                 className={cn(
-                  "inline-block max-w-[95%] rounded-md px-3 py-2 text-left",
+                  "inline-block max-w-[92%] rounded-2xl px-3.5 py-2.5 text-left",
                   msg.role === "user"
                     ? "bg-navy-950 text-white"
-                    : "border border-navy-950/10 bg-paper text-navy-950",
+                    : "bg-white text-navy-950 shadow-2xs ring-1 ring-navy-950/[0.04]",
                 )}
               >
                 {msg.content}
@@ -182,36 +182,38 @@ function ChatBody({
       </div>
 
       <form
-        className="border-t border-navy-950/10 p-3"
+        className="p-4 pt-2"
         onSubmit={(e) => {
           e.preventDefault();
           send(input);
         }}
       >
-        <Textarea
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask a question about this case…"
-          rows={3}
-          className="min-h-[72px] resize-none rounded-md border-navy-950/15 bg-paper text-[14px]"
-          disabled={loading}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              send(input);
-            }
-          }}
-        />
-        <div className="mt-2 flex justify-end">
-          <Button
-            type="submit"
-            size="sm"
-            className="h-9 gap-1.5 rounded-md bg-navy-950 hover:bg-navy-900"
-            disabled={loading || !input.trim()}
-          >
-            <Send className="h-3.5 w-3.5" />
-            Send
-          </Button>
+        <div className="rounded-2xl bg-white p-2.5 shadow-2xs ring-1 ring-navy-950/[0.05]">
+          <Textarea
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="Ask a question about this case…"
+            rows={3}
+            className="min-h-[68px] resize-none border-0 bg-transparent p-1.5 text-[13.5px] focus-visible:ring-0"
+            disabled={loading}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                send(input);
+              }
+            }}
+          />
+          <div className="mt-1.5 flex justify-end">
+            <Button
+              type="submit"
+              size="sm"
+              className="h-8 gap-1.5 rounded-full bg-navy-950 px-4 text-[12.5px] font-semibold hover:bg-navy-900"
+              disabled={loading || !input.trim()}
+            >
+              <Send className="h-3.5 w-3.5" />
+              Send
+            </Button>
+          </div>
         </div>
       </form>
     </div>
@@ -221,11 +223,11 @@ function ChatBody({
 export function CaseChatPanel({ caseId }: { caseId: string }) {
   return (
     <>
-      <div className="hidden h-full w-[22rem] shrink-0 border-l border-navy-950/10 lg:flex lg:flex-col">
+      <div className="hidden h-full w-[22rem] shrink-0 lg:flex lg:flex-col">
         <ChatBody caseId={caseId} className="h-full" />
       </div>
 
-      <div className="fixed right-4 bottom-4 z-40 lg:hidden">
+      <div className="fixed right-4 bottom-16 z-40 lg:hidden">
         <MobileCaseChat caseId={caseId} />
       </div>
     </>
@@ -240,16 +242,16 @@ function MobileCaseChat({ caseId }: { caseId: string }) {
       <Button
         type="button"
         size="lg"
-        className="h-12 rounded-full bg-navy-950 px-5 shadow-hard hover:bg-navy-900"
+        className="h-12 rounded-full bg-navy-950 px-5 shadow-soft hover:bg-navy-900"
         onClick={() => setOpen(true)}
       >
         <MessageSquare className="mr-2 h-4 w-4" />
         Ask
       </Button>
       {open && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-white">
-          <div className="flex items-center justify-between border-b border-navy-950/10 px-4 py-3">
-            <span className="text-[15px] font-semibold text-navy-950">
+        <div className="fixed inset-0 z-50 flex flex-col bg-surface">
+          <div className="flex items-center justify-between px-4 py-3">
+            <span className="font-heading text-[15px] font-semibold text-navy-950">
               Case assistant
             </span>
             <Button

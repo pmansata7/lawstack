@@ -114,30 +114,30 @@ export function DashboardSidebar({
     <aside
       aria-label="Workspace navigation and product guide"
       className={cn(
-        "flex h-full w-[18.75rem] shrink-0 flex-col border-r border-navy-950/12 bg-surface",
+        "flex h-full w-[18.5rem] shrink-0 flex-col bg-surface",
         className,
       )}
     >
       {/* Brand header */}
       <div
         className={cn(
-          "flex h-16 shrink-0 items-center justify-between border-b border-navy-950/10 px-5",
+          "flex h-16 shrink-0 items-center justify-between px-5",
           inDrawer && "pr-12",
         )}
       >
         <Logo href="/dashboard" />
         {!inDrawer && (
-          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-500">
+          <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-medium text-ink-600">
             {formatOrgTypeLabel(orgType)}
           </span>
         )}
       </div>
 
       {/* Primary create action */}
-      <div className="shrink-0 px-4 pt-4 pb-2">
+      <div className="shrink-0 px-4 pt-1 pb-3">
         <Button
           asChild
-          className="h-9 w-full justify-center rounded-md bg-navy-950 text-[13px] font-semibold text-white hover:bg-navy-900"
+          className="h-10 w-full justify-center rounded-xl bg-navy-950 text-[13px] font-semibold text-white shadow-xs hover:bg-navy-900"
         >
           <Link href="/dashboard/cases/new" onClick={onNavigate}>
             <Plus className="h-4 w-4" />
@@ -147,10 +147,10 @@ export function DashboardSidebar({
       </div>
 
       {/* Scrollable center: Nav + Product Explainer + Settings */}
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-3">
+      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 py-2">
         {/* Primary navigation */}
-        <nav aria-label="Workspace" className="space-y-0.5">
-          <p className="px-2.5 pb-1.5 font-mono text-[10px] uppercase tracking-[0.18em] text-ink-500">
+        <nav aria-label="Workspace" className="space-y-1">
+          <p className="px-3 pb-1 text-[11px] font-semibold text-ink-400">
             Workspace
           </p>
           {PRIMARY_NAV.map((item) => {
@@ -162,10 +162,10 @@ export function DashboardSidebar({
                 onClick={onNavigate}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex items-center justify-between rounded-md px-2.5 py-2 text-[13px] font-medium transition-colors",
+                  "flex items-center justify-between rounded-xl px-3 py-2 text-[13.5px] font-medium transition-all",
                   active
-                    ? "bg-navy-950 text-white"
-                    : "text-ink-700 hover:bg-tint hover:text-navy-950",
+                    ? "bg-navy-950 text-white shadow-xs"
+                    : "text-ink-700 hover:bg-white/70 hover:text-navy-950",
                 )}
               >
                 <span className="flex items-center gap-2.5">
@@ -175,8 +175,10 @@ export function DashboardSidebar({
                 {item.href === "/dashboard/cases" && (
                   <span
                     className={cn(
-                      "font-mono text-[11px] tabular-nums",
-                      active ? "text-white/75" : "text-ink-500",
+                      "rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums",
+                      active
+                        ? "bg-white/15 text-white"
+                        : "bg-tint text-ink-600",
                     )}
                   >
                     {caseCount}
@@ -190,17 +192,17 @@ export function DashboardSidebar({
             <Link
               href={getCaseResumeHref(latestCase.id, latestCase.status)}
               onClick={onNavigate}
-              className="mt-1.5 flex items-center justify-between gap-2 rounded-md border border-navy-950/10 bg-paper px-2.5 py-2 text-left transition-colors hover:bg-tint"
+              className="mt-2 flex items-center justify-between gap-2 rounded-2xl bg-white px-3.5 py-2.5 text-left shadow-2xs ring-1 ring-navy-950/[0.04] transition-all hover:shadow-xs"
             >
               <div className="min-w-0">
-                <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-ink-500">
+                <p className="text-[11px] font-medium text-ink-400">
                   Resume latest
                 </p>
-                <p className="truncate text-[12px] font-medium text-navy-950">
+                <p className="truncate text-[13px] font-semibold text-navy-950">
                   {latestCase.title}
                 </p>
               </div>
-              <ArrowRight className="h-3.5 w-3.5 shrink-0 text-ink-500" />
+              <ArrowRight className="h-3.5 w-3.5 shrink-0 text-ink-400" />
             </Link>
           )}
         </nav>
@@ -208,45 +210,53 @@ export function DashboardSidebar({
         {/* Product Explainer Rail Module */}
         <section
           aria-label="How Lawstack works"
-          className="border border-navy-950/12 bg-paper"
+          className="rounded-2xl bg-white p-3.5 shadow-2xs ring-1 ring-navy-950/[0.04]"
         >
           <button
             type="button"
             onClick={() => setGuideOpen((prev) => !prev)}
             aria-expanded={guideOpen}
-            className="flex w-full items-center justify-between gap-2 border-b border-navy-950/10 px-3 py-2.5 text-left transition-colors hover:bg-tint/70"
+            className="flex w-full items-center justify-between gap-2 text-left"
           >
             <span className="flex items-center gap-2">
-              <BookOpen className="h-3.5 w-3.5 text-navy-950" />
-              <span className="font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-navy-950">
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
+                <BookOpen className="h-3.5 w-3.5" />
+              </span>
+              <span className="font-heading text-[12.5px] font-semibold text-navy-950">
                 How Lawstack works
               </span>
             </span>
             {guideOpen ? (
-              <ChevronDown className="h-3.5 w-3.5 text-ink-500" />
+              <ChevronDown className="h-3.5 w-3.5 text-ink-400" />
             ) : (
-              <ChevronRight className="h-3.5 w-3.5 text-ink-500" />
+              <ChevronRight className="h-3.5 w-3.5 text-ink-400" />
             )}
           </button>
 
           {guideOpen && (
-            <div className="px-3 py-3">
+            <div className="mt-3">
               <p className="text-[12px] leading-[1.55] text-ink-600">
                 {orientation.railBlurb}
               </p>
 
-              <ol className="mt-3 divide-y divide-navy-950/10 border-y border-navy-950/10">
+              <ol className="mt-3 space-y-1">
                 {WORKFLOW_STAGES.map((stage) => {
                   const isOpen = selectedStage === stage.id;
                   const stageHref = getStageHref(stage.id, latestCase?.id);
                   return (
-                    <li key={stage.id}>
+                    <li
+                      key={stage.id}
+                      className={cn(
+                        "rounded-xl transition-colors",
+                        isOpen ? "bg-surface/85 p-2.5" : "px-2 py-1.5 hover:bg-surface/50",
+                      )}
+                    >
                       <button
                         type="button"
                         onClick={() => setSelectedStage(stage.id)}
                         aria-expanded={isOpen}
                         className={cn(
-                          "flex w-full items-start gap-2.5 py-2 text-left transition-colors",
+                          "flex w-full items-start gap-2.5 text-left transition-colors",
                           isOpen
                             ? "text-navy-950"
                             : "text-ink-700 hover:text-navy-950",
@@ -254,8 +264,10 @@ export function DashboardSidebar({
                       >
                         <span
                           className={cn(
-                            "mt-0.5 font-mono text-[10px] font-medium tabular-nums",
-                            isOpen ? "text-navy-950" : "text-ink-400",
+                            "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold tabular-nums",
+                            isOpen
+                              ? "bg-navy-950 text-white"
+                              : "bg-tint text-ink-500",
                           )}
                         >
                           {stage.number}
@@ -271,12 +283,12 @@ export function DashboardSidebar({
                       </button>
 
                       {isOpen && (
-                        <div className="mb-2.5 ml-6 border-l border-navy-950/20 pl-2.5">
-                          <p className="text-[11px] leading-[1.55] text-ink-600">
+                        <div className="mt-2.5 pl-7">
+                          <p className="text-[11.5px] leading-[1.55] text-ink-600">
                             {stage.description}
                           </p>
-                          <p className="mt-1.5 font-mono text-[10px] leading-snug text-ink-500">
-                            <span className="uppercase tracking-[0.12em] text-navy-950">
+                          <p className="mt-1.5 text-[11px] leading-snug text-ink-500">
+                            <span className="font-semibold text-navy-950">
                               Output:
                             </span>{" "}
                             {stage.outputs}
@@ -284,7 +296,7 @@ export function DashboardSidebar({
                           <Link
                             href={stageHref}
                             onClick={onNavigate}
-                            className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-navy-950 underline decoration-navy-950/30 underline-offset-4 hover:decoration-navy-950"
+                            className="mt-2 inline-flex items-center gap-1 text-[11.5px] font-semibold text-brand-600 hover:underline"
                           >
                             {latestCase
                               ? `Open in ${latestCase.title.split(" (")[0]}`
@@ -298,8 +310,8 @@ export function DashboardSidebar({
                 })}
               </ol>
 
-              <div className="mt-3 space-y-2">
-                <p className="font-mono text-[9.5px] uppercase leading-relaxed tracking-[0.14em] text-ink-500">
+              <div className="mt-3 space-y-2.5">
+                <p className="text-[11px] leading-relaxed text-ink-400">
                   AI intake · 12(b)(6) checks · Rule packs · PDF/DOCX
                 </p>
                 {caseCount === 0 && (
@@ -307,7 +319,7 @@ export function DashboardSidebar({
                     label="Try example matter"
                     variant="secondary"
                     size="xs"
-                    className="h-7 w-full justify-center rounded-md text-[11px] font-medium"
+                    className="h-8 w-full justify-center rounded-xl text-[12px] font-medium"
                     onSuccess={onNavigate}
                   />
                 )}
@@ -317,8 +329,8 @@ export function DashboardSidebar({
         </section>
 
         {/* Configuration / Settings navigation */}
-        <nav aria-label="Settings" className="space-y-0.5">
-          <p className="px-2.5 pb-1.5 font-mono text-[10px] uppercase tracking-[0.18em] text-ink-500">
+        <nav aria-label="Settings" className="space-y-1">
+          <p className="px-3 pb-1 text-[11px] font-semibold text-ink-400">
             Configure
           </p>
           {SETTINGS_NAV.map((item) => {
@@ -330,10 +342,10 @@ export function DashboardSidebar({
                 onClick={onNavigate}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex items-center justify-between rounded-md px-2.5 py-2 text-[13px] font-medium transition-colors",
+                  "flex items-center justify-between rounded-xl px-3 py-2 text-[13.5px] font-medium transition-all",
                   active
-                    ? "bg-navy-950 text-white"
-                    : "text-ink-700 hover:bg-tint hover:text-navy-950",
+                    ? "bg-navy-950 text-white shadow-xs"
+                    : "text-ink-700 hover:bg-white/70 hover:text-navy-950",
                 )}
               >
                 <span className="flex items-center gap-2.5">
@@ -343,12 +355,12 @@ export function DashboardSidebar({
                 {item.href === "/settings/ai" && (
                   <span
                     className={cn(
-                      "font-mono text-[10px] uppercase tracking-[0.1em]",
+                      "rounded-full px-2 py-0.5 text-[10.5px] font-semibold",
                       active
-                        ? "text-white/80"
+                        ? "bg-white/15 text-white"
                         : aiReady
-                          ? "text-success-500"
-                          : "text-gold-400",
+                          ? "bg-success-500/10 text-success-500"
+                          : "bg-gold-400/15 text-gold-400",
                     )}
                   >
                     {aiReady ? "Ready" : "Setup"}
@@ -361,22 +373,22 @@ export function DashboardSidebar({
       </div>
 
       {/* Organization identity & sign out */}
-      <div className="shrink-0 border-t border-navy-950/10 bg-surface px-4 py-3.5">
-        <div className="border border-navy-950/10 bg-white px-3 py-2.5">
+      <div className="shrink-0 px-4 py-4">
+        <div className="rounded-2xl bg-white p-3.5 shadow-2xs ring-1 ring-navy-950/[0.04]">
           <div className="flex items-center justify-between gap-2">
             <p className="truncate text-[13px] font-semibold text-navy-950">
               {orgName}
             </p>
-            <span className="shrink-0 font-mono text-[10px] uppercase tracking-[0.1em] text-ink-500">
+            <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-[10.5px] font-medium text-ink-500">
               {formatRoleLabel(role)}
             </span>
           </div>
-          <p className="mt-0.5 truncate text-[11px] text-ink-500">{email}</p>
+          <p className="mt-0.5 truncate text-[11.5px] text-ink-500">{email}</p>
         </div>
         <Button
           variant="ghost"
           size="sm"
-          className="mt-2 h-8 w-full justify-start rounded-md px-2.5 text-[12px] text-ink-600 hover:bg-tint hover:text-navy-950"
+          className="mt-2 h-9 w-full justify-start rounded-xl px-3 text-[12.5px] text-ink-600 hover:bg-white/70 hover:text-navy-950"
           onClick={handleLogout}
         >
           <LogOut className="mr-2 h-3.5 w-3.5" />
