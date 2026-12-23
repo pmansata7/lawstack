@@ -121,14 +121,17 @@ export function GettingStartedPanel({ welcome }: { welcome?: boolean }) {
   if (!data?.showPanel) {
     if (!showWelcome) return null;
     return (
-      <div className="border border-navy-950/12 bg-tint px-5 py-4">
-        <p className="font-serif text-lg font-semibold text-navy-950">
+      <div className="rounded-2xl bg-surface px-6 py-5">
+        <p className="font-heading text-lg font-semibold tracking-[-0.02em] text-navy-950">
           Welcome to Lawstack
         </p>
         <p className="mt-1 text-sm text-ink-600">
           Open a matter from the narrative intake, or load the example case
           anytime from{" "}
-          <Link href="/dashboard/cases/new" className="font-medium underline">
+          <Link
+            href="/dashboard/cases/new"
+            className="font-semibold text-brand-600 hover:underline"
+          >
             New Matter
           </Link>
           .
@@ -143,14 +146,12 @@ export function GettingStartedPanel({ welcome }: { welcome?: boolean }) {
   return (
     <section
       aria-label="Getting started checklist"
-      className="border border-navy-950/12 bg-white"
+      className="surface-card-lg p-6"
     >
-      <div className="flex items-start justify-between gap-4 border-b border-navy-950/10 px-5 py-4">
+      <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-500">
-            Workspace checklist
-          </p>
-          <h2 className="mt-1 font-serif text-xl font-semibold text-navy-950">
+          <p className="section-kicker">Workspace checklist</p>
+          <h2 className="mt-1 font-heading text-[21px] font-semibold tracking-[-0.02em] text-navy-950">
             {showWelcome ? "Welcome — your workspace is ready" : "Finish setup"}
           </h2>
           <p className="mt-1 text-sm text-ink-600">
@@ -161,8 +162,8 @@ export function GettingStartedPanel({ welcome }: { welcome?: boolean }) {
         <Button
           type="button"
           variant="ghost"
-          size="icon"
-          className="shrink-0 text-ink-500"
+          size="icon-sm"
+          className="shrink-0 rounded-full text-ink-400 hover:text-navy-950"
           onClick={dismiss}
           aria-label="Dismiss getting started"
         >
@@ -170,10 +171,10 @@ export function GettingStartedPanel({ welcome }: { welcome?: boolean }) {
         </Button>
       </div>
 
-      <div className="space-y-4 px-5 py-4">
+      <div className="mt-5 space-y-5">
         <div className="flex items-center gap-3">
           <Progress value={pct} className="flex-1" />
-          <span className="font-mono text-xs tabular-nums text-ink-500">
+          <span className="text-xs font-semibold tabular-nums text-ink-500">
             {doneCount}/{data.steps.length}
           </span>
         </div>
@@ -184,11 +185,13 @@ export function GettingStartedPanel({ welcome }: { welcome?: boolean }) {
             return (
               <li
                 key={step.id}
-                className="flex gap-3 border border-navy-950/10 bg-paper/60 px-3.5 py-3"
+                className="flex gap-3.5 rounded-2xl bg-surface/75 p-4"
               >
                 <div
-                  className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center ${
-                    step.done ? "bg-navy-950 text-white" : "bg-tint text-ink-500"
+                  className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+                    step.done
+                      ? "bg-navy-950 text-white"
+                      : "bg-white text-ink-500 shadow-2xs"
                   }`}
                 >
                   {step.done ? (
@@ -198,21 +201,22 @@ export function GettingStartedPanel({ welcome }: { welcome?: boolean }) {
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-navy-950">
+                  <p className="text-sm font-semibold text-navy-950">
                     {step.title}
                   </p>
                   <p className="mt-0.5 text-[13px] leading-relaxed text-ink-600">
                     {step.description}
                   </p>
                   {!step.done && step.id === "open_matter" && (
-                    <div className="mt-2.5 flex flex-wrap gap-2">
-                      <Button size="sm" asChild>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <Button size="sm" className="rounded-full px-4" asChild>
                         <Link href="/dashboard/cases/new">New matter</Link>
                       </Button>
                       <Button
                         size="sm"
                         variant="secondary"
                         type="button"
+                        className="rounded-full px-4"
                         disabled={exampleLoading}
                         onClick={loadExampleMatter}
                       >
@@ -229,7 +233,7 @@ export function GettingStartedPanel({ welcome }: { welcome?: boolean }) {
                       <Button
                         size="sm"
                         variant="link"
-                        className="mt-1.5 h-auto p-0 text-[13px]"
+                        className="mt-1.5 h-auto p-0 text-[13px] font-semibold text-brand-600"
                         asChild
                       >
                         <Link href={step.href}>Go to step</Link>

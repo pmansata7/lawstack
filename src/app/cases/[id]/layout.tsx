@@ -41,11 +41,11 @@ export default async function CaseLayout({
 
   return (
     <div className="flex h-screen flex-col bg-paper">
-      <header className="flex h-12 shrink-0 items-center justify-between border-b border-navy-950/10 bg-paper px-4 lg:hidden">
+      <header className="flex h-14 shrink-0 items-center justify-between bg-surface/95 px-4 backdrop-blur-md lg:hidden">
         <Logo href="/dashboard" showWordmark={false} />
         <Link
           href="/dashboard"
-          className="text-[13px] font-medium text-ink-600 hover:text-navy-950"
+          className="rounded-full bg-white px-3.5 py-1.5 text-[12.5px] font-medium text-ink-700 shadow-2xs hover:text-navy-950"
         >
           Dashboard
         </Link>
@@ -66,12 +66,12 @@ export default async function CaseLayout({
         </div>
 
         <div className="flex min-h-0 min-w-0 flex-1">
-          <main className="min-h-0 flex-1 overflow-auto">{children}</main>
+          <main className="min-h-0 flex-1 overflow-auto bg-paper">{children}</main>
           <CaseChatPanel caseId={id} />
         </div>
       </div>
 
-      <div className="shrink-0 border-t border-navy-950/10 bg-paper lg:hidden">
+      <div className="shrink-0 bg-surface/95 px-2 py-1.5 backdrop-blur-md lg:hidden">
         <MobileCaseStepNav caseId={id} />
       </div>
     </div>

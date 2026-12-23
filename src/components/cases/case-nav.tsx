@@ -33,19 +33,15 @@ export function CaseNav({
   const pathname = usePathname();
 
   return (
-    <aside
-      className="flex w-[15.5rem] shrink-0 flex-col border-r border-navy-950/10 bg-paper"
-    >
-      <div className="border-b border-navy-950/10 px-4 py-4">
-        <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-500">
-          Matter
-        </p>
-        <p className="mt-1 line-clamp-2 font-serif text-[15px] font-semibold leading-snug text-navy-950">
+    <aside className="flex w-[16rem] shrink-0 flex-col bg-surface p-3.5">
+      <div className="rounded-2xl bg-white p-4 shadow-2xs ring-1 ring-navy-950/[0.04]">
+        <p className="text-[11px] font-semibold text-brand-600">Matter</p>
+        <p className="mt-1 line-clamp-2 font-heading text-[15px] font-semibold leading-snug tracking-[-0.015em] text-navy-950">
           {caseTitle}
         </p>
       </div>
 
-      <nav className="flex-1 space-y-0.5 p-3">
+      <nav className="mt-4 flex-1 space-y-1">
         {STEPS.map((step) => {
           const href = `/cases/${caseId}/${step.href}`;
           const isActive =
@@ -56,10 +52,10 @@ export function CaseNav({
               key={step.href}
               href={href}
               className={cn(
-                "flex items-center gap-2.5 rounded-md px-3 py-2.5 text-[13px] font-medium transition-colors",
+                "flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-[13.5px] font-medium transition-all",
                 isActive
-                  ? "bg-navy-950 text-white"
-                  : "text-ink-600 hover:bg-tint hover:text-navy-950",
+                  ? "bg-navy-950 text-white shadow-xs"
+                  : "text-ink-700 hover:bg-white/75 hover:text-navy-950",
               )}
             >
               <span
@@ -67,7 +63,7 @@ export function CaseNav({
                   "h-1.5 w-1.5 shrink-0 rounded-full",
                   state === "complete" && "bg-emerald-500",
                   state === "current" &&
-                    (isActive ? "bg-white" : "bg-navy-950"),
+                    (isActive ? "bg-white" : "bg-brand-600"),
                   state === "upcoming" &&
                     (isActive ? "bg-white/50" : "bg-ink-300"),
                 )}
@@ -80,13 +76,13 @@ export function CaseNav({
         })}
       </nav>
 
-      <div className="border-t border-navy-950/10 p-3">
+      <div className="pt-2">
         <Link
           href="/dashboard"
-          className="flex items-center gap-2 rounded-md px-3 py-2 text-[13px] font-medium text-ink-600 hover:bg-tint hover:text-navy-950"
+          className="flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-[13px] font-medium text-ink-600 transition-colors hover:bg-white/75 hover:text-navy-950"
         >
           <LayoutDashboard className="h-4 w-4" />
-          Dashboard
+          Back to dashboard
         </Link>
       </div>
     </aside>

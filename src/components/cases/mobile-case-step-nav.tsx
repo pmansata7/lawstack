@@ -16,7 +16,7 @@ export function MobileCaseStepNav({ caseId }: { caseId: string }) {
   const pathname = usePathname();
 
   return (
-    <nav className="flex overflow-x-auto">
+    <nav className="flex gap-1 overflow-x-auto">
       {STEPS.map((step) => {
         const href = `/cases/${caseId}/${step.href}`;
         const isActive =
@@ -26,10 +26,10 @@ export function MobileCaseStepNav({ caseId }: { caseId: string }) {
             key={step.href}
             href={href}
             className={cn(
-              "shrink-0 border-t-2 px-4 py-2.5 text-[12px] font-medium",
+              "shrink-0 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium transition-colors",
               isActive
-                ? "border-navy-950 text-navy-950"
-                : "border-transparent text-ink-500",
+                ? "bg-navy-950 text-white"
+                : "text-ink-600 hover:bg-white/70 hover:text-navy-950",
             )}
           >
             {step.label}

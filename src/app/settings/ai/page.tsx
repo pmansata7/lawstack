@@ -11,10 +11,13 @@ export default async function AiSettingsPage() {
   });
 
   return (
-    <div className="p-8">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold">AI Provider Settings</h1>
-        <p className="text-muted-foreground">
+    <div className="mx-auto max-w-4xl p-6 sm:p-8">
+      <div className="mb-8">
+        <p className="section-kicker">Configure</p>
+        <h1 className="heading-display mt-1.5 text-[28px] sm:text-[32px]">
+          AI Provider Settings
+        </h1>
+        <p className="mt-1.5 max-w-2xl text-[14.5px] leading-relaxed text-ink-600">
           Configure your AI provider for case intake, facts organization, legal
           analysis, complaint drafting, audio transcription (Whisper), and
           Granola transcript import.

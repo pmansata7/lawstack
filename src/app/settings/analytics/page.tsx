@@ -2,12 +2,15 @@ import { AnalyticsDashboard } from "@/components/settings/analytics-dashboard";
 
 export default function AnalyticsSettingsPage() {
   return (
-    <div className="p-8">
-      <h1 className="font-serif text-2xl font-semibold">Workspace analytics</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
+    <div className="mx-auto max-w-5xl p-6 sm:p-8">
+      <p className="section-kicker">Configure</p>
+      <h1 className="heading-display mt-1.5 text-[28px] sm:text-[32px]">
+        Workspace analytics
+      </h1>
+      <p className="mt-1.5 text-[14.5px] text-ink-600">
         Onboarding and activation metrics for the last 30 days.
       </p>
-      <div className="mt-6">
+      <div className="mt-8">
         <AnalyticsDashboard />
       </div>
     </div>

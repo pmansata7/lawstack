@@ -82,10 +82,12 @@ function MetricCard({ title, value }: { title: string; value: number }) {
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-sm font-medium text-muted-foreground">{title}</CardTitle>
+        <CardTitle className="text-sm font-medium text-ink-500">{title}</CardTitle>
       </CardHeader>
       <CardContent>
-        <p className="font-serif text-2xl font-semibold">{value}</p>
+        <p className="font-heading text-3xl font-bold tracking-[-0.03em] text-navy-950 tabular-nums">
+          {value}
+        </p>
       </CardContent>
     </Card>
   );

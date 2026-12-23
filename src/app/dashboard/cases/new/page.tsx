@@ -211,29 +211,44 @@ export default function NewCasePage() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl p-8">
+    <div className="mx-auto max-w-3xl p-6 sm:p-8">
       {/* Step indicator */}
-      <div className="mb-8 flex items-center gap-4">
-        <div className="flex items-center gap-2">
-          <div
-            className={`flex h-8 w-8 items-center justify-center rounded-full ${step === "case" ? "bg-primary text-primary-foreground" : "bg-muted"}`}
+      <div className="mb-8 inline-flex items-center gap-2 rounded-2xl bg-surface p-1.5">
+        <div
+          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-[13px] font-semibold transition-all ${
+            step === "case"
+              ? "bg-white text-navy-950 shadow-2xs"
+              : "text-ink-500"
+          }`}
+        >
+          <span
+            className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${
+              step === "case"
+                ? "bg-navy-950 text-white"
+                : "bg-tint text-ink-600"
+            }`}
           >
             1
-          </div>
-          <span className={step === "case" ? "font-medium" : "text-muted-foreground"}>
-            Case Details
           </span>
+          Case Details
         </div>
-        <div className="h-px flex-1 bg-border" />
-        <div className="flex items-center gap-2">
-          <div
-            className={`flex h-8 w-8 items-center justify-center rounded-full ${step === "claims" ? "bg-primary text-primary-foreground" : "bg-muted"}`}
+        <div
+          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-[13px] font-semibold transition-all ${
+            step === "claims"
+              ? "bg-white text-navy-950 shadow-2xs"
+              : "text-ink-500"
+          }`}
+        >
+          <span
+            className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${
+              step === "claims"
+                ? "bg-navy-950 text-white"
+                : "bg-tint text-ink-600"
+            }`}
           >
             2
-          </div>
-          <span className={step === "claims" ? "font-medium" : "text-muted-foreground"}>
-            Define Claims
           </span>
+          Define Claims
         </div>
       </div>
 

@@ -68,11 +68,11 @@ export function NarrativeIntakeCard({
   };
 
   return (
-    <Card className="border-primary/20 bg-primary/[0.03]">
+    <Card className="border-0 bg-brand-50/60 shadow-none ring-1 ring-brand-600/12">
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <CardTitle className="flex items-center gap-2 text-base">
-            <Sparkles className="h-4 w-4 text-primary" />
+            <Sparkles className="h-4 w-4 text-brand-600" />
             {title}
           </CardTitle>
           {uploadedDocumentCount > 0 && (

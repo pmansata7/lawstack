@@ -30,10 +30,12 @@ export default async function ReviewPage({
   if (!caseData) notFound();
 
   return (
-    <div className="mx-auto max-w-6xl p-8">
+    <div className="mx-auto max-w-6xl p-6 lg:p-8">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold">Review & File</h1>
-        <p className="text-muted-foreground">
+        <h1 className="heading-display text-[26px] sm:text-[28px]">
+          Review & File
+        </h1>
+        <p className="mt-1 text-[14.5px] text-ink-600">
           Refine, collaborate, and export for filing in state or federal court.
         </p>
       </div>

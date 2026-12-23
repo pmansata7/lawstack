@@ -10,11 +10,9 @@ export function CaseWorkflowGuide({
   isExample: boolean;
 }) {
   return (
-    <div className="mb-6 border border-navy-950/10 bg-tint px-4 py-4 sm:px-5">
-      <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-ink-500">
-        Workflow
-      </p>
-      <p className="mt-1 font-serif text-lg font-semibold text-navy-950">
+    <div className="mb-6 rounded-2xl bg-surface px-5 py-5 sm:px-6">
+      <p className="section-kicker">Workflow</p>
+      <p className="mt-1 font-heading text-lg font-semibold tracking-[-0.02em] text-navy-950">
         {isExample
           ? "You’re in the example matter"
           : "Five stops to a filing-ready complaint"}
@@ -24,15 +22,20 @@ export function CaseWorkflowGuide({
           ? "Facts and damages are pre-filled so you can run analysis and generate a draft immediately. When you’re ready, create a new case and paste your client’s narrative—AI intake will map parties, claims, and elements."
           : "Build the record on Facts, run Legal analysis to close element gaps, then Draft and export from Review. Use the matter chat on the right for questions about this file."}
       </p>
-      <div className="mt-4 flex flex-wrap gap-2">
-        <Button size="sm" asChild>
+      <div className="mt-4 flex flex-wrap gap-2.5">
+        <Button size="sm" className="rounded-full px-4" asChild>
           <Link href={`/cases/${caseId}/facts`}>
             {isExample ? "Explore facts" : "Continue to facts"}
-            <ArrowRight className="ml-2 h-3.5 w-3.5" />
+            <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
           </Link>
         </Button>
         {isExample && (
-          <Button size="sm" variant="secondary" asChild>
+          <Button
+            size="sm"
+            variant="outline"
+            className="rounded-full px-4"
+            asChild
+          >
             <Link href="/dashboard/cases/new">Start a real matter</Link>
           </Button>
         )}

@@ -61,28 +61,38 @@ export function CaseTasksPanel({ caseId }: { caseId: string }) {
   };
 
   return (
-    <div className="border border-navy-950/10 bg-white p-4">
-      <h3 className="font-serif text-base font-semibold">Matter tasks</h3>
-      <p className="text-xs text-muted-foreground">
+    <div className="surface-card p-5">
+      <h3 className="font-heading text-base font-semibold tracking-[-0.015em] text-navy-950">
+        Matter tasks
+      </h3>
+      <p className="mt-0.5 text-xs text-ink-500">
         Assign element gaps to paralegals or co-counsel.
       </p>
-      <div className="mt-3 flex gap-2">
+      <div className="mt-3.5 flex gap-2">
         <Input
           placeholder="e.g. Obtain medical records for causation"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
         />
         <Button type="button" size="icon" onClick={addTask} disabled={loading}>
-          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+          {loading ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Plus className="h-4 w-4" />
+          )}
         </Button>
       </div>
-      <ul className="mt-3 space-y-2">
+      <ul className="mt-3.5 space-y-2">
         {tasks.map((task) => (
           <li
             key={task.id}
-            className="flex items-center justify-between gap-2 rounded border px-2 py-2 text-sm"
+            className="flex items-center justify-between gap-2 rounded-xl bg-surface/75 px-3 py-2.5 text-sm"
           >
-            <button type="button" className="text-left" onClick={() => toggleDone(task)}>
+            <button
+              type="button"
+              className="text-left font-medium text-navy-950"
+              onClick={() => toggleDone(task)}
+            >
               {task.title}
             </button>
             <Badge variant={task.status === "DONE" ? "secondary" : "outline"}>
