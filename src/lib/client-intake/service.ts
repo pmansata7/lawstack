@@ -15,9 +15,12 @@ import {
   getDefendantIntakeQuestions,
   getIntakeQuestionsForClaims,
 } from "@/lib/legal/intake-requirements";
-import { parseAiJson, resolveOrgAiProvider } from "@/lib/drafting/resolve-ai-provider";
+import { parseAiJson } from "@/lib/drafting/resolve-ai-provider";
 import { parseCompletionJson } from "@/lib/ai/parse-completion-json";
-import { getAiProviderForOrganization } from "@/lib/ai/org-provider";
+import {
+  isPlatformClientIntakeAiConfigured,
+  resolvePlatformClientIntakeProvider,
+} from "@/lib/client-intake/resolve-ai-provider";
 import { finalizeClientIntakeLink } from "@/lib/client-intake/complete";
 import {
   emptyAccumulatedIntake,
@@ -64,7 +67,9 @@ export async function runClientIntakeTurn(
   });
 
   if (link.caseId) {
-    const result = await runAdaptiveIntakeTurn(link.caseId, link.organizationId, input);
+    const result = await runAdaptiveIntakeTurn(link.caseId, link.organizationId, input, {
+      getProvider: () => Promise.resolve(resolvePlatformClientIntakeProvider()),
+    });
     const evidenceNeeds = (result.evidenceRequests ?? []) as EvidenceNeed[];
     if (result.complete) {
       await finalizeClientIntakeLink(
@@ -111,7 +116,6 @@ async function runStandaloneClientIntakeTurn(
   link: ClientIntakeLink,
   input: { narrative?: string; answer?: { questionId: string; answer: string } },
 ) {
-  const organizationId = link.organizationId;
   const messages = (link.intakeMessages as ClientIntakeSessionMessage[]) ?? [];
   const coverage = (link.intakeCoverage as { answeredQuestionIds?: string[] }) ?? {
     answeredQuestionIds: [],
@@ -123,7 +127,7 @@ async function runStandaloneClientIntakeTurn(
   if (input.narrative?.trim()) {
     messages.push({ role: "user", content: `Narrative: ${input.narrative.trim()}` });
 
-    const provider = await getAiProviderForOrganization(organizationId);
+    const provider = resolvePlatformClientIntakeProvider();
     const caseResult = await provider.generateCompletion(
       [
         { role: "system", content: buildCaseIntakeSystemPrompt() },
@@ -150,7 +154,7 @@ async function runStandaloneClientIntakeTurn(
       ? getDefendantIntakeQuestions()
       : getIntakeQuestionsForClaims(claimTypes);
 
-  const provider = await resolveOrgAiProvider(organizationId);
+  const provider = resolvePlatformClientIntakeProvider();
 
   if (input.answer) {
     const question = catalog.find((q) => q.id === input.answer!.questionId);
@@ -288,6 +292,7 @@ async function runStandaloneClientIntakeTurn(
 export async function getPublicIntakeMeta(link: ClientIntakeLink) {
   const withPin = await ensureClientIntakeVoicePin(link);
   const voice = getPublicVoiceIntakeConfig();
+  const intakeAvailable = isPlatformClientIntakeAiConfigured();
 
   const org = await prisma.organization.findUnique({
     where: { id: link.organizationId },
@@ -321,16 +326,19 @@ export async function getPublicIntakeMeta(link: ClientIntakeLink) {
             ((withPin.intakePendingQuestions as ClientIntakeQuestion[]) ?? []).length,
             false,
           ),
+    intakeAvailable,
     voice: voice.phoneEnabled
       ? {
           phoneNumber: voice.phoneNumber,
           voicePin: withPin.voicePin,
           phoneWebhookUrl: twilioIntakeWebhookUrl(withPin.token),
+          ttsAvailable: voice.ttsAvailable,
         }
       : {
           phoneNumber: null as string | null,
           voicePin: null as string | null,
           phoneWebhookUrl: null as string | null,
+          ttsAvailable: voice.ttsAvailable,
           browserOnly: true,
         },
   };

@@ -48,6 +48,17 @@ export function PublicIntakeFlow({ token }: { token: string }) {
     );
   }
 
+  if (meta.intakeAvailable === false && !meta.complete) {
+    return (
+      <div className="mx-auto max-w-lg px-6 py-24 text-center">
+        <h1 className="font-heading text-2xl font-semibold text-navy-950">Intake unavailable</h1>
+        <p className="mt-3 text-sm text-ink-600">
+          Intake is temporarily unavailable. Please contact {meta.firmName} directly.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#f4f1ea]">
       <header className="border-b border-navy-950/10 bg-[#faf8f4]">

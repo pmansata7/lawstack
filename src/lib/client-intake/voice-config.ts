@@ -1,5 +1,7 @@
 import "server-only";
 
+import { isPlatformOpenAiTtsConfigured } from "@/lib/client-intake/resolve-ai-provider";
+
 export type PublicVoiceIntakeConfig = {
   phoneEnabled: boolean;
   phoneNumber: string | null;
@@ -42,7 +44,7 @@ export function getPublicVoiceIntakeConfig(): PublicVoiceIntakeConfig {
   return {
     phoneEnabled: isTwilioVoiceConfigured(),
     phoneNumber,
-    ttsAvailable: true,
+    ttsAvailable: isPlatformOpenAiTtsConfigured(),
     webhookBaseConfigured,
   };
 }

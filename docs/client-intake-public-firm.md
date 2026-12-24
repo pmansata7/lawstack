@@ -18,13 +18,29 @@ This is separate from per-matter token links (`/intake/<token>`), which lawyers 
 2. Choose a unique **Firm URL slug** (lowercase letters, numbers, hyphens; 3–63 characters).
 3. Turn on **Public intake enabled**.
 4. Copy the **Permanent intake URL** for your website, email signature, or QR code.
-5. If Twilio voice is configured for the deployment, the same settings card shows the shared firm phone number. Each client session gets its own voice PIN (Talk tab and phone intake).
+
+Firms do **not** need **Settings → AI** for client-facing intake. Public intake (typed answers, browser **Talk** / TTS, and phone) runs on **Lawstack platform credentials** configured in the deployment environment.
+
+**Settings → AI** is for logged-in firm tools (drafting, analysis inside the workspace).
+
+When the deployment has Twilio voice configured, the Organization card may show the shared platform phone number. Each client session gets its own voice PIN (Talk tab and phone intake).
 
 ## How sessions work
 
 - Visiting `/start/<slug>` starts or resumes an in-progress intake for that browser (httpOnly cookie).
 - After a client **completes** intake, the next visit starts a **new** submission.
 - Rate limits apply to creating new sessions and to public metadata endpoints.
+- If platform AI keys are missing on the deployment, clients see a friendly unavailable message (operators must set env keys — see below).
+
+## Operator / deployment env
+
+Public client intake uses **server environment variables only** (not per-firm API keys):
+
+| Capability | Env vars |
+|------------|----------|
+| Intake logic (text + Talk) | `AI_PROVIDER`, `OPENAI_API_KEY` and/or `OPENROUTER_API_KEY` / `ANTHROPIC_API_KEY` |
+| Browser Talk TTS | `OPENAI_API_KEY` |
+| Phone intake | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`, `TWILIO_WEBHOOK_BASE_URL` (or `NEXT_PUBLIC_SITE_URL` / `VERCEL_URL`) |
 
 ## Lawyer inbox
 

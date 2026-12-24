@@ -13,7 +13,10 @@ import {
   intakeOpeningSpeech,
   intakePinPromptSpeech,
 } from "@/lib/client-intake/voice-speech";
-import { getTwilioWebhookBaseUrl } from "@/lib/client-intake/voice-config";
+import {
+  getTwilioWebhookBaseUrl,
+  isTwilioVoiceConfigured,
+} from "@/lib/client-intake/voice-config";
 import { getClientIntakeLinkByVoicePin } from "@/lib/client-intake/voice-pin";
 import {
   clientIntakeLinkError,
@@ -130,7 +133,7 @@ export async function handleTwilioIntakeWebhook(input: {
   const meta = await getPublicIntakeMeta(link);
   const speechUrl = gatherUrl(link.token, "speech");
 
-  if (!speechUrl) {
+  if (!speechUrl || !isTwilioVoiceConfigured()) {
     response.say("Phone intake is not configured. Goodbye.");
     response.hangup();
     return twimlXml(response);

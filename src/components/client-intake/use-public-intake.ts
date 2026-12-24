@@ -14,6 +14,7 @@ export type IntakeVoiceMeta = {
   voicePin: string | null;
   phoneWebhookUrl: string | null;
   browserOnly?: boolean;
+  ttsAvailable?: boolean;
 };
 
 export type IntakeMeta = {
@@ -24,6 +25,7 @@ export type IntakeMeta = {
   progress: number;
   pendingQuestions: IntakeQuestion[];
   evidenceNeeds: Array<{ title: string; reason: string }>;
+  intakeAvailable?: boolean;
   voice?: IntakeVoiceMeta;
 };
 
