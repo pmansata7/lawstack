@@ -14,12 +14,14 @@ datasource db {
 // ─── Organizations & Auth ───────────────────────────────────────────
 
 model Organization {
-  id        String   @id @default(cuid())
-  name      String
-  website   String?
-  type      OrgType  @default(LAW_FIRM)
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id                  String   @id @default(cuid())
+  name                String
+  website             String?
+  type                OrgType  @default(LAW_FIRM)
+  intakeSlug          String?  @unique @map("intake_slug")
+  publicIntakeEnabled Boolean  @default(false) @map("public_intake_enabled")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
 
   members             OrgMember[]
   cases               Case[]
@@ -406,6 +408,11 @@ enum ClientIntakeLinkStatus {
   COMPLETED
 }
 
+enum ClientIntakeLinkSource {
+  LAWYER
+  FIRM_PORTAL
+}
+
 model ClientIntakeLink {
   id                     String                   @id @default(cuid())
   organizationId         String                   @map("organization_id")
@@ -417,6 +424,7 @@ model ClientIntakeLink {
   revokedAt              DateTime?                @map("revoked_at")
   completedAt            DateTime?                @map("completed_at")
   status                 ClientIntakeLinkStatus   @default(PENDING)
+  source                 ClientIntakeLinkSource   @default(LAWYER) @map("source")
   createdByUserId        String                   @map("created_by_user_id")
   createdByEmail         String                   @map("created_by_email")
   prefill                Json?

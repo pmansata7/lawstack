@@ -14,6 +14,7 @@ import {
   FileText,
   FolderOpen,
   Home,
+  Inbox,
   LogOut,
   Plug,
   Plus,
@@ -53,6 +54,7 @@ export interface DashboardSidebarProps {
 const PRIMARY_NAV = [
   { href: "/dashboard", label: "Home", icon: Home, exact: true },
   { href: "/dashboard/cases", label: "Matters", icon: FolderOpen, exact: false },
+  { href: "/dashboard/intake", label: "Client intake", icon: Inbox, exact: false },
 ] as const;
 
 const SETTINGS_NAV = [

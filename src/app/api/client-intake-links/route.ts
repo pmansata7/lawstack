@@ -22,11 +22,15 @@ export async function GET(req: NextRequest) {
 
   const caseIdParam = req.nextUrl.searchParams.get("caseId");
   const unassignedOnly = req.nextUrl.searchParams.get("unassigned") === "true";
+  const sourceParam = req.nextUrl.searchParams.get("source");
   const links = await prisma.clientIntakeLink.findMany({
     where: {
       organizationId: session.orgId,
       ...(caseIdParam ? { caseId: caseIdParam } : {}),
       ...(unassignedOnly ? { caseId: null } : {}),
+      ...(sourceParam === "FIRM_PORTAL" || sourceParam === "LAWYER"
+        ? { source: sourceParam }
+        : {}),
     },
     orderBy: { createdAt: "desc" },
     take: 50,
