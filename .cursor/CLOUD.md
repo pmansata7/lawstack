@@ -2,6 +2,46 @@
 
 Cloud-only instructions (read with `.cursor/rules/*.mdc`). Uses **GITHUB_TOKEN** / `gh` in Actions; do not add or request new repository secrets for merge.
 
+Lawstack is **cloud-first**: agents run on Cursor Cloud VMs; there is no need to babysit tool calls — enable normal agent auto mode and let workers run verify steps themselves.
+
+## Grok Build Projects and workers
+
+For large or multi-repo work, use a **Grok Build Project** (shared Agent Store, coordinator + workers):
+
+| Pattern | Use when |
+|---------|----------|
+| **Coordinator** | Owns plan, user updates, and merge order across repos |
+| **Worker** | One branch / PR per repo or subsystem; read `docs/PRODUCT.md`, `docs/SECURITY.md`, `.cursor/skills/verify/SKILL.md` first |
+| **Fan-out** | Same doc/skill pattern rolled to sibling apps (insightstack, brainstack, Jobstack, …) with per-app PRODUCT/verify customization |
+
+Delegate implementation; the coordinator reconciles status and ship order. See `docs/AGENT-TOOLS.md` for MCPs available in Cloud Agents.
+
+## Verify before done
+
+Workers **must** run the verify skill before marking work complete:
+
+`.cursor/skills/verify/SKILL.md` — lint, unit tests, eval harness, build, and optional cron smoke.
+
+## Coordinator prompts (keep high level)
+
+Good coordinator messages:
+
+- **Outcome:** what “done” means for the user (merged PR, doc only, feature flag).
+- **Constraints:** schema rules (`prisma.mdc`), no prod DB, branch naming `cursor/*`.
+- **Evidence:** which verify commands must pass; link rollout tracker in the Project store when relevant.
+
+Avoid micromanaging file-level edits in the coordinator thread — assign a worker with context paths instead.
+
+## Auto code review and ship
+
+Every PR runs automated risk review:
+
+- `.github/workflows/pr-risk-review.yml` (needs `CURSOR_API_KEY` in repo secrets)
+- **CI** — `.github/workflows/test.yml`
+- **PR auto-merge** — squash when checks pass after `<!-- auto-ship -->` or label **`auto-merge`** via `.github/workflows/auto-ship-marker.yml` / `auto-merge.yml`
+
+Weekly hygiene (non-destructive): `.github/workflows/agent-maintenance-routine.yml`.
+
 ## When the user says ship, merge to main, or deploy
 
 1. Create a feature branch from `main` (unless already on one).
