@@ -8,6 +8,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { OrgPublicIntakeSettings } from "@/components/settings/org-public-intake-settings";
 
 export default async function SettingsPage() {
   const session = await getSession();
@@ -15,7 +16,13 @@ export default async function SettingsPage() {
 
   const org = await prisma.organization.findUnique({
     where: { id: session.orgId },
-    include: { members: true },
+    select: {
+      name: true,
+      type: true,
+      intakeSlug: true,
+      publicIntakeEnabled: true,
+      members: true,
+    },
   });
 
   if (!org) return null;
@@ -59,6 +66,8 @@ export default async function SettingsPage() {
             </div>
           </CardContent>
         </Card>
+
+        <OrgPublicIntakeSettings initialSlug={org.intakeSlug} />
 
         <Card>
           <CardHeader>

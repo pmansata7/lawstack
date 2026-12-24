@@ -1,4 +1,4 @@
-import type { PartyRole } from "@prisma/client";
+import type { ClientIntakeLinkSource, PartyRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { generateClientIntakeToken } from "@/lib/client-intake/token";
 import { allocateClientIntakeVoicePin } from "@/lib/client-intake/voice-pin";
@@ -11,6 +11,7 @@ export type CreateClientIntakeLinkInput = {
   label?: string | null;
   partyRole?: PartyRole;
   expiresAt?: Date | null;
+  source?: ClientIntakeLinkSource;
 };
 
 export async function createClientIntakeLink(input: CreateClientIntakeLinkInput) {
@@ -35,6 +36,7 @@ export async function createClientIntakeLink(input: CreateClientIntakeLinkInput)
       expiresAt: input.expiresAt ?? null,
       createdByUserId: input.createdByUserId,
       createdByEmail: input.createdByEmail,
+      source: input.source ?? "LAWYER",
     },
   });
 }
