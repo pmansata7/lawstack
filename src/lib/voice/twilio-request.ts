@@ -6,8 +6,10 @@ import { NextRequest } from "next/server";
 export function validateTwilioRequest(
   req: NextRequest,
   params: Record<string, string>,
+  authTokenOverride?: string | null,
 ): boolean {
-  const authToken = process.env.TWILIO_AUTH_TOKEN?.trim();
+  const authToken =
+    authTokenOverride?.trim() || process.env.TWILIO_AUTH_TOKEN?.trim();
   if (!authToken) return false;
 
   const signature = req.headers.get("x-twilio-signature");

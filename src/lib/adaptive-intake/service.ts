@@ -9,6 +9,7 @@ import {
   getIntakeQuestionsForClaims,
 } from "@/lib/legal/intake-requirements";
 import { parseAiJson, resolveOrgAiProvider } from "@/lib/drafting/resolve-ai-provider";
+import type { IAiProvider } from "@/lib/ai/provider";
 
 type SessionMessage = { role: "user" | "assistant" | "system"; content: string };
 
@@ -24,6 +25,7 @@ export async function runAdaptiveIntakeTurn(
   caseId: string,
   organizationId: string,
   input: { narrative?: string; answer?: { questionId: string; answer: string } },
+  options?: { getProvider?: (organizationId: string) => Promise<IAiProvider> },
 ) {
   const caseData = await prisma.case.findFirst({
     where: { id: caseId, organizationId },
@@ -42,7 +44,9 @@ export async function runAdaptiveIntakeTurn(
       ? getDefendantIntakeQuestions()
       : getIntakeQuestionsForClaims(claimTypes);
 
-  const provider = await resolveOrgAiProvider(organizationId);
+  const provider = options?.getProvider
+    ? await options.getProvider(organizationId)
+    : await resolveOrgAiProvider(organizationId);
 
   if (input.answer) {
     const question = catalog.find((q) => q.id === input.answer!.questionId);

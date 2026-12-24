@@ -20,6 +20,9 @@ model Organization {
   type                OrgType  @default(LAW_FIRM)
   intakeSlug          String?  @unique @map("intake_slug")
   publicIntakeEnabled Boolean  @default(false) @map("public_intake_enabled")
+  twilioAccountSid    String?  @map("twilio_account_sid")
+  twilioAuthToken     String?  @map("twilio_auth_token")
+  twilioPhoneNumber   String?  @map("twilio_phone_number")
   createdAt           DateTime @default(now()) @map("created_at")
   updatedAt           DateTime @updatedAt @map("updated_at")
 

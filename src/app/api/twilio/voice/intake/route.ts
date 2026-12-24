@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { isTwilioVoiceConfigured } from "@/lib/client-intake/voice-config";
 import { handleTwilioIntakeWebhook } from "@/lib/client-intake/twilio-intake";
+import {
+  findOrganizationIdByTwilioToNumber,
+  getOrgTwilioCredentials,
+} from "@/lib/client-intake/voice-config";
+import {
+  getClientIntakeLinkByToken,
+} from "@/lib/client-intake/validate-link";
 import {
   formBodyToRecord,
   validateTwilioRequest,
@@ -16,19 +22,41 @@ function twimlResponse(xml: string) {
   });
 }
 
-export async function POST(req: NextRequest) {
-  if (!isTwilioVoiceConfigured()) {
-    return twimlResponse(
-      '<?xml version="1.0" encoding="UTF-8"?><Response><Say>Phone intake is not available.</Say><Hangup/></Response>',
-    );
+async function resolveTwilioAuthToken(
+  req: NextRequest,
+  params: Record<string, string>,
+): Promise<string | null> {
+  const token = req.nextUrl.searchParams.get("token");
+  if (token?.trim()) {
+    const link = await getClientIntakeLinkByToken(token.trim());
+    if (link) {
+      const creds = await getOrgTwilioCredentials(link.organizationId);
+      if (creds) return creds.authToken;
+    }
   }
 
+  const to = params.To ?? params.Called ?? "";
+  if (to) {
+    const orgId = await findOrganizationIdByTwilioToNumber(to);
+    if (orgId) {
+      const creds = await getOrgTwilioCredentials(orgId);
+      if (creds) return creds.authToken;
+    }
+  }
+
+  return process.env.TWILIO_AUTH_TOKEN?.trim() ?? null;
+}
+
+export async function POST(req: NextRequest) {
   const formData = await req.formData();
   const params = formBodyToRecord(formData);
 
   const skipValidate = process.env.TWILIO_SKIP_SIGNATURE_VALIDATE === "1";
-  if (!skipValidate && !validateTwilioRequest(req, params)) {
-    return new NextResponse("Forbidden", { status: 403 });
+  if (!skipValidate) {
+    const authToken = await resolveTwilioAuthToken(req, params);
+    if (!authToken || !validateTwilioRequest(req, params, authToken)) {
+      return new NextResponse("Forbidden", { status: 403 });
+    }
   }
 
   const callSid = params.CallSid ?? "unknown";

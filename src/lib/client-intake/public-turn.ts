@@ -4,7 +4,10 @@ import {
   runClientIntakeTurn,
 } from "@/lib/client-intake/service";
 import { logAnalyticsEvent } from "@/lib/analytics/log-event";
-import { AiNotConfiguredError } from "@/lib/ai/org-provider";
+import {
+  CLIENT_INTAKE_UNAVAILABLE_MESSAGE,
+  ClientIntakeAiNotConfiguredError,
+} from "@/lib/client-intake/resolve-ai-provider";
 
 export type PublicIntakeTurnInput = {
   narrative?: string;
@@ -80,11 +83,11 @@ export async function executePublicIntakeTurn(
       progress: result.progress ?? (result.complete ? 100 : 0),
     };
   } catch (error) {
-    if (error instanceof AiNotConfiguredError) {
+    if (error instanceof ClientIntakeAiNotConfiguredError) {
       return {
         ok: false,
         status: 503,
-        error: "Intake is temporarily unavailable. Your firm will follow up directly.",
+        error: CLIENT_INTAKE_UNAVAILABLE_MESSAGE,
       };
     }
     if (error instanceof Error && error.message.includes("describing")) {

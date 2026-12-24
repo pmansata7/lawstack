@@ -8,8 +8,8 @@ import {
 import { logAnalyticsEvent } from "@/lib/analytics/log-event";
 import type { PartyRole } from "@prisma/client";
 import {
-  getTwilioPhoneNumber,
-  isTwilioVoiceConfigured,
+  getOrgTwilioCredentials,
+  isTwilioVoiceConfiguredForOrg,
   twilioIntakeWebhookUrl,
 } from "@/lib/client-intake/voice-config";
 import { ensureClientIntakeVoicePin } from "@/lib/client-intake/ensure-voice-pin";
@@ -38,10 +38,11 @@ export async function GET(req: NextRequest) {
 
   const origin = req.nextUrl.origin;
   const withPins = await Promise.all(links.map((link) => ensureClientIntakeVoicePin(link)));
+  const twilioCreds = await getOrgTwilioCredentials(session.orgId);
   return NextResponse.json({
     voice: {
-      enabled: isTwilioVoiceConfigured(),
-      phoneNumber: getTwilioPhoneNumber(),
+      enabled: await isTwilioVoiceConfiguredForOrg(session.orgId),
+      phoneNumber: twilioCreds?.phoneNumber ?? null,
     },
     links: withPins.map((link) => ({
       ...link,

@@ -1,10 +1,19 @@
 import "server-only";
 
+import { prisma } from "@/lib/prisma";
+import { isOrgOpenAiTtsConfigured } from "@/lib/client-intake/resolve-ai-provider";
+
 export type PublicVoiceIntakeConfig = {
   phoneEnabled: boolean;
   phoneNumber: string | null;
   ttsAvailable: boolean;
   webhookBaseConfigured: boolean;
+};
+
+export type OrgTwilioCredentials = {
+  accountSid: string;
+  authToken: string;
+  phoneNumber: string;
 };
 
 export function getTwilioWebhookBaseUrl(): string | null {
@@ -16,18 +25,59 @@ export function getTwilioWebhookBaseUrl(): string | null {
   return raw.replace(/\/$/, "");
 }
 
-export function getTwilioPhoneNumber(): string | null {
-  const n = process.env.TWILIO_PHONE_NUMBER?.trim();
-  return n || null;
+async function loadOrgTwilio(
+  organizationId: string,
+): Promise<OrgTwilioCredentials | null> {
+  const org = await prisma.organization.findUnique({
+    where: { id: organizationId },
+    select: {
+      twilioAccountSid: true,
+      twilioAuthToken: true,
+      twilioPhoneNumber: true,
+    },
+  });
+  if (
+    !org?.twilioAccountSid?.trim() ||
+    !org?.twilioAuthToken?.trim() ||
+    !org?.twilioPhoneNumber?.trim()
+  ) {
+    return null;
+  }
+  return {
+    accountSid: org.twilioAccountSid.trim(),
+    authToken: org.twilioAuthToken.trim(),
+    phoneNumber: org.twilioPhoneNumber.trim(),
+  };
 }
 
-export function isTwilioVoiceConfigured(): boolean {
-  return Boolean(
-    process.env.TWILIO_ACCOUNT_SID?.trim() &&
-      process.env.TWILIO_AUTH_TOKEN?.trim() &&
-      getTwilioPhoneNumber() &&
-      getTwilioWebhookBaseUrl(),
-  );
+export async function getOrgTwilioCredentials(
+  organizationId: string,
+): Promise<OrgTwilioCredentials | null> {
+  return loadOrgTwilio(organizationId);
+}
+
+export async function isTwilioVoiceConfiguredForOrg(
+  organizationId: string,
+): Promise<boolean> {
+  const creds = await loadOrgTwilio(organizationId);
+  return Boolean(creds && getTwilioWebhookBaseUrl());
+}
+
+export async function findOrganizationIdByTwilioToNumber(
+  calledNumber: string,
+): Promise<string | null> {
+  const normalized = calledNumber.replace(/\s/g, "");
+  const org = await prisma.organization.findFirst({
+    where: { twilioPhoneNumber: normalized },
+    select: { id: true },
+  });
+  if (org) return org.id;
+  const withPlus = normalized.startsWith("+") ? normalized : `+${normalized}`;
+  const orgPlus = await prisma.organization.findFirst({
+    where: { twilioPhoneNumber: withPlus },
+    select: { id: true },
+  });
+  return orgPlus?.id ?? null;
 }
 
 export function twilioIntakeWebhookUrl(token: string): string | null {
@@ -36,13 +86,17 @@ export function twilioIntakeWebhookUrl(token: string): string | null {
   return `${base}/api/twilio/voice/intake?token=${encodeURIComponent(token)}`;
 }
 
-export function getPublicVoiceIntakeConfig(): PublicVoiceIntakeConfig {
-  const phoneNumber = getTwilioPhoneNumber();
+export async function getPublicVoiceIntakeConfig(
+  organizationId: string,
+): Promise<PublicVoiceIntakeConfig> {
+  const creds = await loadOrgTwilio(organizationId);
   const webhookBaseConfigured = Boolean(getTwilioWebhookBaseUrl());
+  const phoneEnabled = Boolean(creds && webhookBaseConfigured);
+  const ttsAvailable = await isOrgOpenAiTtsConfigured(organizationId);
   return {
-    phoneEnabled: isTwilioVoiceConfigured(),
-    phoneNumber,
-    ttsAvailable: true,
+    phoneEnabled,
+    phoneNumber: phoneEnabled ? creds!.phoneNumber : null,
+    ttsAvailable,
     webhookBaseConfigured,
   };
 }

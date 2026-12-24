@@ -14,11 +14,14 @@ This is separate from per-matter token links (`/intake/<token>`), which lawyers 
 
 ## Firm setup
 
-1. Open **Settings → Organization**.
-2. Choose a unique **Firm URL slug** (lowercase letters, numbers, hyphens; 3–63 characters).
-3. Turn on **Public intake enabled**.
-4. Copy the **Permanent intake URL** for your website, email signature, or QR code.
-5. If Twilio voice is configured for the deployment, the same settings card shows the shared firm phone number. Each client session gets its own voice PIN (Talk tab and phone intake).
+1. Open **Settings → AI** and add **your firm's** AI provider API key (required for any client intake — typed or Talk). For spoken replies in the **Talk** tab, choose **OpenAI** as the provider so TTS can use your key.
+2. Open **Settings → Organization**.
+3. Choose a unique **Firm URL slug** (lowercase letters, numbers, hyphens; 3–63 characters).
+4. Turn on **Public intake enabled**.
+5. Copy the **Permanent intake URL** for your website, email signature, or QR code.
+6. **Optional phone intake:** in the same Organization card, add your firm's **Twilio** account SID, auth token, and phone number. Point that number's voice webhook to your Lawstack deployment (`/api/twilio/voice/intake`). Each client session gets a voice PIN (Talk tab and phone).
+
+Lawstack does **not** use platform-wide API keys for client intake. If AI is not configured for your firm, clients see that intake is not available yet.
 
 ## How sessions work
 
