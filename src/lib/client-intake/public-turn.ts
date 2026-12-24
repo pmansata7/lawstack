@@ -6,7 +6,7 @@ import {
 import { logAnalyticsEvent } from "@/lib/analytics/log-event";
 import {
   CLIENT_INTAKE_UNAVAILABLE_MESSAGE,
-  ClientIntakeAiNotConfiguredError,
+  PlatformClientIntakeNotConfiguredError,
 } from "@/lib/client-intake/resolve-ai-provider";
 
 export type PublicIntakeTurnInput = {
@@ -83,7 +83,7 @@ export async function executePublicIntakeTurn(
       progress: result.progress ?? (result.complete ? 100 : 0),
     };
   } catch (error) {
-    if (error instanceof ClientIntakeAiNotConfiguredError) {
+    if (error instanceof PlatformClientIntakeNotConfiguredError) {
       return {
         ok: false,
         status: 503,

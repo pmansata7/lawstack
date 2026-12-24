@@ -1,39 +1,23 @@
 import "server-only";
 
 import OpenAI from "openai";
-import { isOrgOpenAiTtsConfigured } from "@/lib/client-intake/resolve-ai-provider";
-import { prisma } from "@/lib/prisma";
-
-async function resolveOrgOpenAiKey(organizationId: string): Promise<string | null> {
-  const settings = await prisma.aiSetting.findUnique({
-    where: { organizationId },
-    select: { provider: true, apiKey: true },
-  });
-  if (settings?.provider === "openai" && settings.apiKey) {
-    return settings.apiKey;
-  }
-  return null;
-}
+import { isPlatformOpenAiTtsConfigured } from "@/lib/client-intake/resolve-ai-provider";
 
 export class TextToSpeechNotConfiguredError extends Error {
   constructor() {
     super(
-      "Spoken replies require an OpenAI API key in Settings → AI for this firm.",
+      "Public intake TTS requires OPENAI_API_KEY on the Lawstack deployment.",
     );
     this.name = "TextToSpeechNotConfiguredError";
   }
 }
 
 export async function synthesizeSpeechMp3(
-  organizationId: string,
+  _organizationId: string,
   text: string,
 ): Promise<Buffer> {
-  if (!(await isOrgOpenAiTtsConfigured(organizationId))) {
-    throw new TextToSpeechNotConfiguredError();
-  }
-
-  const apiKey = await resolveOrgOpenAiKey(organizationId);
-  if (!apiKey) {
+  const apiKey = process.env.OPENAI_API_KEY?.trim();
+  if (!apiKey || !isPlatformOpenAiTtsConfigured()) {
     throw new TextToSpeechNotConfiguredError();
   }
 

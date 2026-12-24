@@ -15,7 +15,7 @@ import {
 } from "@/lib/client-intake/voice-speech";
 import {
   getTwilioWebhookBaseUrl,
-  isTwilioVoiceConfiguredForOrg,
+  isTwilioVoiceConfigured,
 } from "@/lib/client-intake/voice-config";
 import { getClientIntakeLinkByVoicePin } from "@/lib/client-intake/voice-pin";
 import {
@@ -75,7 +75,6 @@ export async function handleTwilioIntakeWebhook(input: {
   const response = new twilio.twiml.VoiceResponse();
 
   if (input.phase === "pin" || (!input.token?.trim() && input.phase === "start")) {
-    // Phone intake requires firm-owned Twilio in Settings → Organization.
     if (input.digits) {
       const raw = input.digits.replace(/\D/g, "").slice(0, 6);
       const link = await getClientIntakeLinkByVoicePin(raw);
@@ -133,10 +132,9 @@ export async function handleTwilioIntakeWebhook(input: {
   const state = (session.state ?? {}) as VoiceSessionState;
   const meta = await getPublicIntakeMeta(link);
   const speechUrl = gatherUrl(link.token, "speech");
-  const phoneReady = await isTwilioVoiceConfiguredForOrg(link.organizationId);
 
-  if (!speechUrl || !phoneReady) {
-    response.say("Phone intake is not configured for this firm. Goodbye.");
+  if (!speechUrl || !isTwilioVoiceConfigured()) {
+    response.say("Phone intake is not configured. Goodbye.");
     response.hangup();
     return twimlXml(response);
   }

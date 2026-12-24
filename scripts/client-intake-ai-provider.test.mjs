@@ -2,10 +2,10 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 const CLIENT_INTAKE_UNAVAILABLE_MESSAGE =
-  "This firm's intake is not available yet.";
+  "Intake is temporarily unavailable. Please contact your law firm directly.";
 
-describe("client intake AI unavailable copy", () => {
+describe("client intake platform unavailable copy", () => {
   it("uses a client-friendly message", () => {
-    assert.match(CLIENT_INTAKE_UNAVAILABLE_MESSAGE, /not available yet/);
+    assert.match(CLIENT_INTAKE_UNAVAILABLE_MESSAGE, /temporarily unavailable/);
   });
 });

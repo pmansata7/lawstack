@@ -25,7 +25,7 @@ export type IntakeMeta = {
   progress: number;
   pendingQuestions: IntakeQuestion[];
   evidenceNeeds: Array<{ title: string; reason: string }>;
-  aiConfigured?: boolean;
+  intakeAvailable?: boolean;
   voice?: IntakeVoiceMeta;
 };
 

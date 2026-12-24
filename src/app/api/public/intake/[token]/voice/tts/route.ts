@@ -52,10 +52,7 @@ export async function POST(
   } catch (error) {
     if (error instanceof TextToSpeechNotConfiguredError) {
       return NextResponse.json(
-        {
-          error:
-            "Spoken replies are not available for this firm. Your attorney can still use typed intake.",
-        },
+        { error: "Spoken replies are not available right now." },
         { status: 503 },
       );
     }
