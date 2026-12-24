@@ -1,0 +1,316 @@
+import type { ClientIntakeLink } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { runAdaptiveIntakeTurn } from "@/lib/adaptive-intake/service";
+import {
+  buildCaseIntakeSystemPrompt,
+  buildCaseIntakeUserPrompt,
+} from "@/lib/ai/intake-prompts";
+import { normalizeCaseIntake } from "@/lib/ai/intake-schemas";
+import {
+  buildAdaptiveAnswerMergePrompt,
+  buildAdaptiveIntakeSystemPrompt,
+  buildAdaptiveIntakeUserPrompt,
+} from "@/lib/ai/adaptive-intake-prompts";
+import {
+  getDefendantIntakeQuestions,
+  getIntakeQuestionsForClaims,
+} from "@/lib/legal/intake-requirements";
+import { parseAiJson, resolveOrgAiProvider } from "@/lib/drafting/resolve-ai-provider";
+import { parseCompletionJson } from "@/lib/ai/parse-completion-json";
+import { getAiProviderForOrganization } from "@/lib/ai/org-provider";
+import { finalizeClientIntakeLink } from "@/lib/client-intake/complete";
+import {
+  emptyAccumulatedIntake,
+  type AccumulatedClientIntake,
+  type ClientIntakePrefill,
+  type ClientIntakeQuestion,
+  type ClientIntakeSessionMessage,
+  type EvidenceNeed,
+} from "@/lib/client-intake/types";
+
+function mergeAccumulated(
+  base: AccumulatedClientIntake,
+  patch: Partial<AccumulatedClientIntake>,
+): AccumulatedClientIntake {
+  return {
+    facts: [...base.facts, ...(patch.facts ?? [])],
+    timeline: [...base.timeline, ...(patch.timeline ?? [])],
+    witnesses: [...base.witnesses, ...(patch.witnesses ?? [])],
+    damages: [...base.damages, ...(patch.damages ?? [])],
+  };
+}
+
+function readAccumulated(link: ClientIntakeLink): AccumulatedClientIntake {
+  const raw = link.accumulatedIntake;
+  if (!raw || typeof raw !== "object") return emptyAccumulatedIntake();
+  return mergeAccumulated(emptyAccumulatedIntake(), raw as AccumulatedClientIntake);
+}
+
+export async function runClientIntakeTurn(
+  link: ClientIntakeLink,
+  input: { narrative?: string; answer?: { questionId: string; answer: string } },
+) {
+  await prisma.clientIntakeLink.update({
+    where: { id: link.id },
+    data: {
+      lastAccessedAt: new Date(),
+      status: link.status === "PENDING" ? "IN_PROGRESS" : link.status,
+    },
+  });
+
+  if (link.caseId) {
+    const result = await runAdaptiveIntakeTurn(link.caseId, link.organizationId, input);
+    const evidenceNeeds = (result.evidenceRequests ?? []) as EvidenceNeed[];
+    if (result.complete) {
+      await finalizeClientIntakeLink(
+        { ...link, caseId: link.caseId },
+        evidenceNeeds,
+      );
+    } else {
+      await prisma.clientIntakeLink.update({
+        where: { id: link.id },
+        data: {
+          intakePhase: result.complete ? "complete" : "active",
+          evidenceNeeds: evidenceNeeds.length ? (evidenceNeeds as object) : undefined,
+        },
+      });
+    }
+    return {
+      complete: result.complete,
+      nextQuestions: result.nextQuestions as ClientIntakeQuestion[],
+      evidenceRequests: evidenceNeeds,
+      needsCaseSetup: false,
+      progress: computeProgress(
+        result.session.coverage as { answeredQuestionIds?: string[] } | null,
+        result.nextQuestions?.length ?? 0,
+        Boolean(result.complete),
+      ),
+    };
+  }
+
+  return runStandaloneClientIntakeTurn(link, input);
+}
+
+function computeProgress(
+  coverage: { answeredQuestionIds?: string[] } | null,
+  pendingCount: number,
+  complete: boolean,
+): number {
+  if (complete) return 100;
+  const answered = coverage?.answeredQuestionIds?.length ?? 0;
+  const total = answered + pendingCount + 1;
+  return Math.min(92, Math.round((answered / Math.max(total, 1)) * 100));
+}
+
+async function runStandaloneClientIntakeTurn(
+  link: ClientIntakeLink,
+  input: { narrative?: string; answer?: { questionId: string; answer: string } },
+) {
+  const organizationId = link.organizationId;
+  const messages = (link.intakeMessages as ClientIntakeSessionMessage[]) ?? [];
+  const coverage = (link.intakeCoverage as { answeredQuestionIds?: string[] }) ?? {
+    answeredQuestionIds: [],
+  };
+  const answeredIds = [...(coverage.answeredQuestionIds ?? [])];
+  let prefill = link.prefill as ClientIntakePrefill | null;
+  let accumulated = readAccumulated(link);
+
+  if (input.narrative?.trim()) {
+    messages.push({ role: "user", content: `Narrative: ${input.narrative.trim()}` });
+
+    const provider = await getAiProviderForOrganization(organizationId);
+    const caseResult = await provider.generateCompletion(
+      [
+        { role: "system", content: buildCaseIntakeSystemPrompt() },
+        {
+          role: "user",
+          content: buildCaseIntakeUserPrompt(input.narrative.trim()),
+        },
+      ],
+      { temperature: 0.2, maxTokens: 2048 },
+    );
+    const suggestion = normalizeCaseIntake(
+      parseCompletionJson<unknown>(caseResult.content),
+    );
+    prefill = { ...suggestion, partyRole: link.partyRole };
+  }
+
+  if (!prefill?.jurisdiction) {
+    throw new Error("Start by describing what happened in a few sentences.");
+  }
+
+  const claimTypes = prefill.claimTypes ?? [];
+  const catalog =
+    (prefill.partyRole ?? link.partyRole) === "DEFENDANT"
+      ? getDefendantIntakeQuestions()
+      : getIntakeQuestionsForClaims(claimTypes);
+
+  const provider = await resolveOrgAiProvider(organizationId);
+
+  if (input.answer) {
+    const question = catalog.find((q) => q.id === input.answer!.questionId);
+    messages.push({
+      role: "user",
+      content: `Q (${input.answer.questionId}): ${question?.prompt ?? input.answer.questionId}\nA: ${input.answer.answer}`,
+    });
+
+    const mergeResult = await provider.generateCompletion(
+      [
+        { role: "system", content: "Return strict JSON only." },
+        {
+          role: "user",
+          content: buildAdaptiveAnswerMergePrompt({
+            questionId: input.answer.questionId,
+            question: question?.prompt ?? input.answer.questionId,
+            answer: input.answer.answer,
+            existingFacts: accumulated.facts.map((f) => f.statement),
+          }),
+        },
+      ],
+      { temperature: 0.2, maxTokens: 2048 },
+    );
+
+    const merged = parseAiJson(mergeResult.content) as {
+      factsToAdd?: Array<{ statement: string; category: string }>;
+      timelineToAdd?: Array<{ date: string | null; title: string; description: string }>;
+    };
+
+    accumulated = mergeAccumulated(accumulated, {
+      facts: (merged.factsToAdd ?? []).map((f) => ({
+        statement: f.statement,
+        category: f.category,
+      })),
+      timeline: (merged.timelineToAdd ?? []).map((t) => ({
+        date: t.date ?? new Date().toISOString().slice(0, 10),
+        title: t.title,
+        description: t.description,
+      })),
+    });
+
+    if (!answeredIds.includes(input.answer.questionId)) {
+      answeredIds.push(input.answer.questionId);
+    }
+  }
+
+  const narrative =
+    input.narrative?.trim() ??
+    messages
+      .find((m) => m.role === "user" && m.content.startsWith("Narrative:"))
+      ?.content.replace(/^Narrative:\s*/, "") ??
+    accumulated.facts.map((f) => f.statement).join(" ");
+
+  const adaptiveResult = await provider.generateCompletion(
+    [
+      {
+        role: "system",
+        content: buildAdaptiveIntakeSystemPrompt(prefill.partyRole ?? link.partyRole),
+      },
+      {
+        role: "user",
+        content: buildAdaptiveIntakeUserPrompt({
+          caseTitle: prefill.title || "New matter",
+          jurisdiction: prefill.jurisdiction,
+          claimTypes,
+          narrative,
+          priorMessages: messages,
+          questionCatalog: catalog,
+          answeredIds,
+        }),
+      },
+    ],
+    { temperature: 0.3, maxTokens: 3072 },
+  );
+
+  const parsed = parseAiJson(adaptiveResult.content) as {
+    complete?: boolean;
+    coverage?: { answeredQuestionIds?: string[]; missingCategories?: string[] };
+    nextQuestions?: ClientIntakeQuestion[];
+    suggestedFacts?: Array<{ statement: string; category: string }>;
+    evidenceRequests?: EvidenceNeed[];
+  };
+
+  if (parsed.suggestedFacts?.length) {
+    accumulated = mergeAccumulated(accumulated, {
+      facts: parsed.suggestedFacts.map((f) => ({
+        statement: f.statement,
+        category: f.category,
+      })),
+    });
+  }
+
+  const nextCoverage = {
+    answeredQuestionIds: [
+      ...new Set([...answeredIds, ...(parsed.coverage?.answeredQuestionIds ?? [])]),
+    ],
+    missingCategories: parsed.coverage?.missingCategories ?? [],
+  };
+
+  const complete = Boolean(parsed.complete);
+  const phase = complete ? "complete" : "active";
+  const evidenceNeeds = parsed.evidenceRequests ?? [];
+
+  await prisma.clientIntakeLink.update({
+    where: { id: link.id },
+    data: {
+      prefill: prefill as object,
+      intakeMessages: messages as object,
+      intakePendingQuestions: (parsed.nextQuestions ?? []) as object,
+      intakeCoverage: nextCoverage as object,
+      intakePhase: phase,
+      accumulatedIntake: accumulated as object,
+      evidenceNeeds: evidenceNeeds.length ? (evidenceNeeds as object) : undefined,
+      status: complete ? "COMPLETED" : "IN_PROGRESS",
+    },
+  });
+
+  if (complete) {
+    const refreshed = await prisma.clientIntakeLink.findUniqueOrThrow({
+      where: { id: link.id },
+    });
+    await finalizeClientIntakeLink(refreshed, evidenceNeeds);
+  }
+
+  const nextQuestions = parsed.nextQuestions ?? [];
+  return {
+    complete,
+    nextQuestions,
+    evidenceRequests: evidenceNeeds,
+    needsCaseSetup: false,
+    progress: computeProgress(nextCoverage, nextQuestions.length, complete),
+  };
+}
+
+export async function getPublicIntakeMeta(link: ClientIntakeLink) {
+  const org = await prisma.organization.findUnique({
+    where: { id: link.organizationId },
+    select: { name: true },
+  });
+  const caseTitle = link.caseId
+    ? (
+        await prisma.case.findUnique({
+          where: { id: link.caseId },
+          select: { title: true },
+        })
+      )?.title
+    : null;
+
+  return {
+    firmName: org?.name ?? "Your law firm",
+    caseTitle,
+    label: link.label,
+    status: link.status,
+    phase: link.intakePhase,
+    partyRole: link.partyRole,
+    complete: link.status === "COMPLETED" || link.intakePhase === "complete",
+    pendingQuestions: (link.intakePendingQuestions as ClientIntakeQuestion[]) ?? [],
+    evidenceNeeds: (link.evidenceNeeds as EvidenceNeed[]) ?? [],
+    progress:
+      link.intakePhase === "complete"
+        ? 100
+        : computeProgress(
+            link.intakeCoverage as { answeredQuestionIds?: string[] } | null,
+            ((link.intakePendingQuestions as ClientIntakeQuestion[]) ?? []).length,
+            false,
+          ),
+  };
+}

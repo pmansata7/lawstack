@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { notFound } from "next/navigation";
 import { FactsTabs } from "@/components/cases/facts-tabs";
 import { AdaptiveIntakePanel } from "@/components/cases/adaptive-intake-panel";
+import { ClientIntakeSharePanel } from "@/components/client-intake/client-intake-share-panel";
 import { SmallClaimsGuide } from "@/components/cases/small-claims-guide";
 import { WorkflowTooltip } from "@/components/cases/workflow-tooltips";
 import { CaseTasksPanel } from "@/components/cases/case-tasks-panel";
@@ -50,6 +51,7 @@ export default async function FactsPage({
         jurisdiction={caseData.jurisdiction}
         guided={caseData.guidedSmallClaims}
       />
+      <ClientIntakeSharePanel caseId={id} />
       <AdaptiveIntakePanel caseId={id} />
       <div className="mb-6 grid gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2">

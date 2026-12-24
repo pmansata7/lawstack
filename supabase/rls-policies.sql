@@ -21,6 +21,7 @@ ALTER TABLE comments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ai_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE case_transcripts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE intake_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE client_intake_links ENABLE ROW LEVEL SECURITY;
 ALTER TABLE firm_templates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE case_tasks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE analytics_events ENABLE ROW LEVEL SECURITY;
@@ -374,6 +375,27 @@ CREATE POLICY "members_can_modify_intake_sessions" ON intake_sessions
       SELECT 1 FROM cases c
       JOIN org_members m ON m.organization_id = c.organization_id
       WHERE c.id = intake_sessions.case_id AND m.user_id = auth.uid()::text
+    )
+  );
+
+-- ─── Client intake links ────────────────────────────────────────────
+DROP POLICY IF EXISTS "members_can_read_client_intake_links" ON client_intake_links;
+CREATE POLICY "members_can_read_client_intake_links" ON client_intake_links
+  FOR SELECT USING (
+    EXISTS (
+      SELECT 1 FROM org_members m
+      WHERE m.organization_id = client_intake_links.organization_id
+        AND m.user_id = auth.uid()::text
+    )
+  );
+
+DROP POLICY IF EXISTS "members_can_modify_client_intake_links" ON client_intake_links;
+CREATE POLICY "members_can_modify_client_intake_links" ON client_intake_links
+  FOR ALL USING (
+    EXISTS (
+      SELECT 1 FROM org_members m
+      WHERE m.organization_id = client_intake_links.organization_id
+        AND m.user_id = auth.uid()::text
     )
   );
 
