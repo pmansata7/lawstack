@@ -1,0 +1,244 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Loader2, CheckCircle2 } from "lucide-react";
+import { toast } from "sonner";
+import { Logo } from "@/components/brand/logo";
+
+type IntakeQuestion = {
+  id: string;
+  prompt: string;
+  whyItMatters?: string;
+};
+
+type IntakeMeta = {
+  firmName: string;
+  caseTitle: string | null;
+  label: string | null;
+  complete: boolean;
+  progress: number;
+  pendingQuestions: IntakeQuestion[];
+  evidenceNeeds: Array<{ title: string; reason: string }>;
+};
+
+export function PublicIntakeFlow({ token }: { token: string }) {
+  const [meta, setMeta] = useState<IntakeMeta | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [narrative, setNarrative] = useState("");
+  const [questions, setQuestions] = useState<IntakeQuestion[]>([]);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [complete, setComplete] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [evidenceNeeds, setEvidenceNeeds] = useState<IntakeMeta["evidenceNeeds"]>([]);
+  const [unavailable, setUnavailable] = useState(false);
+
+  const loadMeta = useCallback(async () => {
+    const res = await fetch(`/api/public/intake/${token}`);
+    if (!res.ok) {
+      setUnavailable(true);
+      return;
+    }
+    const data = await res.json();
+    const m = data.meta as IntakeMeta;
+    setMeta(m);
+    setQuestions(m.pendingQuestions ?? []);
+    setComplete(m.complete);
+    setProgress(m.progress ?? 0);
+    setEvidenceNeeds(m.evidenceNeeds ?? []);
+  }, [token]);
+
+  useEffect(() => {
+    void (async () => {
+      setLoading(true);
+      await loadMeta();
+      setLoading(false);
+    })();
+  }, [loadMeta]);
+
+  const submitTurn = async (payload: {
+    narrative?: string;
+    answer?: { questionId: string; answer: string };
+  }) => {
+    setSubmitting(true);
+    try {
+      const res = await fetch(`/api/public/intake/${token}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Could not save your answers");
+      setQuestions(data.nextQuestions ?? []);
+      setComplete(Boolean(data.complete));
+      setProgress(data.progress ?? (data.complete ? 100 : progress));
+      if (data.evidenceRequests?.length) {
+        setEvidenceNeeds(data.evidenceRequests);
+      }
+      if (data.complete) {
+        await loadMeta();
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Something went wrong");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-navy-800" />
+      </div>
+    );
+  }
+
+  if (unavailable || !meta) {
+    return (
+      <div className="mx-auto max-w-lg px-6 py-24 text-center">
+        <h1 className="font-heading text-2xl font-semibold text-navy-950">Link unavailable</h1>
+        <p className="mt-3 text-sm text-ink-600">
+          This intake link may have expired or been revoked. Contact your attorney for a new link.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#f4f1ea]">
+      <header className="border-b border-navy-950/10 bg-[#faf8f4]">
+        <div className="mx-auto flex max-w-3xl items-center justify-between px-6 py-5">
+          <Logo className="h-7 w-auto text-navy-950" />
+          <span className="text-xs font-medium uppercase tracking-[0.14em] text-ink-500">
+            Secure intake
+          </span>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-3xl px-6 py-10 sm:py-14">
+        <p className="text-sm font-medium text-ink-600">{meta.firmName}</p>
+        <h1 className="mt-2 font-heading text-[28px] font-semibold leading-tight tracking-[-0.03em] text-navy-950 sm:text-[32px]">
+          {meta.caseTitle ? `Tell us about ${meta.caseTitle}` : "Tell us what happened"}
+        </h1>
+        {meta.label && (
+          <p className="mt-2 text-sm text-ink-600">For {meta.label}</p>
+        )}
+        <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-ink-700">
+          Answer at your own pace. Your responses go directly to your legal team—no account needed.
+        </p>
+
+        <div className="mt-8">
+          <div className="flex items-center justify-between text-xs font-medium text-ink-600">
+            <span>Progress</span>
+            <span>{complete ? 100 : progress}%</span>
+          </div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-navy-950/10">
+            <div
+              className="h-full bg-navy-900 transition-all duration-500"
+              style={{ width: `${complete ? 100 : progress}%` }}
+            />
+          </div>
+        </div>
+
+        {complete ? (
+          <div className="mt-10 rounded-2xl border border-emerald-900/15 bg-emerald-50/80 p-6 sm:p-8">
+            <div className="flex items-start gap-3">
+              <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-800" />
+              <div>
+                <h2 className="font-heading text-lg font-semibold text-emerald-950">
+                  Thank you — we have what we need for now
+                </h2>
+                <p className="mt-2 text-sm leading-relaxed text-emerald-900/90">
+                  Your legal team will review your answers and reach out if anything else is needed.
+                </p>
+                {evidenceNeeds.length > 0 && (
+                  <div className="mt-6">
+                    <p className="text-sm font-semibold text-emerald-950">
+                      Documents to gather (if you have them)
+                    </p>
+                    <ul className="mt-3 space-y-2">
+                      {evidenceNeeds.map((item) => (
+                        <li
+                          key={item.title}
+                          className="rounded-lg border border-emerald-900/10 bg-white/60 px-3 py-2 text-sm text-ink-800"
+                        >
+                          <span className="font-medium">{item.title}</span>
+                          {item.reason && (
+                            <span className="mt-0.5 block text-ink-600">{item.reason}</span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : questions.length === 0 ? (
+          <div className="mt-10 space-y-3">
+            <Label htmlFor="client-narrative" className="text-sm font-medium text-navy-950">
+              In your own words, what is this matter about?
+            </Label>
+            <Textarea
+              id="client-narrative"
+              rows={7}
+              className="resize-y border-navy-950/15 bg-white text-[15px] shadow-none"
+              placeholder="Include key dates, names, amounts owed or damages, and what you want to achieve…"
+              value={narrative}
+              onChange={(e) => setNarrative(e.target.value)}
+            />
+            <Button
+              type="button"
+              className="bg-navy-950 hover:bg-navy-900"
+              disabled={submitting || narrative.trim().length < 20}
+              onClick={() => void submitTurn({ narrative: narrative.trim() })}
+            >
+              {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Continue
+            </Button>
+          </div>
+        ) : (
+          <div className="mt-10 space-y-6">
+            {questions.map((q) => (
+              <div key={q.id} className="space-y-2">
+                <Label className="text-sm font-medium text-navy-950">{q.prompt}</Label>
+                {q.whyItMatters && (
+                  <p className="text-xs leading-relaxed text-ink-600">{q.whyItMatters}</p>
+                )}
+                <Textarea
+                  rows={3}
+                  className="border-navy-950/15 bg-white shadow-none"
+                  value={answers[q.id] ?? ""}
+                  onChange={(e) =>
+                    setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
+                  }
+                />
+              </div>
+            ))}
+            <Button
+              type="button"
+              className="bg-navy-950 hover:bg-navy-900"
+              disabled={submitting}
+              onClick={() => {
+                const first = questions.find((q) => (answers[q.id] ?? "").trim());
+                if (!first) {
+                  toast.message("Answer at least one question to continue");
+                  return;
+                }
+                void submitTurn({
+                  answer: { questionId: first.id, answer: answers[first.id] },
+                });
+              }}
+            >
+              {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Submit answers
+            </Button>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

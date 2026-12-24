@@ -1,0 +1,86 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getSessionFromRequest } from "@/lib/auth/session-from-request";
+import { prisma } from "@/lib/prisma";
+import {
+  clientIntakeAbsoluteUrl,
+  createClientIntakeLink,
+} from "@/lib/client-intake/create-link";
+import { logAnalyticsEvent } from "@/lib/analytics/log-event";
+import type { PartyRole } from "@prisma/client";
+
+export async function GET(req: NextRequest) {
+  const session = await getSessionFromRequest(req);
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const caseIdParam = req.nextUrl.searchParams.get("caseId");
+  const unassignedOnly = req.nextUrl.searchParams.get("unassigned") === "true";
+  const links = await prisma.clientIntakeLink.findMany({
+    where: {
+      organizationId: session.orgId,
+      ...(caseIdParam ? { caseId: caseIdParam } : {}),
+      ...(unassignedOnly ? { caseId: null } : {}),
+    },
+    orderBy: { createdAt: "desc" },
+    take: 50,
+  });
+
+  const origin = req.nextUrl.origin;
+  return NextResponse.json({
+    links: links.map((link) => ({
+      ...link,
+      url: clientIntakeAbsoluteUrl(link.token, origin),
+    })),
+  });
+}
+
+export async function POST(req: NextRequest) {
+  const session = await getSessionFromRequest(req);
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const body = await req.json().catch(() => ({}));
+  const caseId =
+    typeof body.caseId === "string" && body.caseId.trim() ? body.caseId.trim() : null;
+  const label = typeof body.label === "string" ? body.label : null;
+  const partyRole =
+    body.partyRole === "DEFENDANT" ? ("DEFENDANT" as PartyRole) : ("PLAINTIFF" as PartyRole);
+
+  let expiresAt: Date | null = null;
+  if (typeof body.expiresInDays === "number" && body.expiresInDays > 0) {
+    expiresAt = new Date(Date.now() + body.expiresInDays * 86_400_000);
+  }
+
+  try {
+    const link = await createClientIntakeLink({
+      organizationId: session.orgId,
+      createdByUserId: session.id,
+      createdByEmail: session.email,
+      caseId,
+      label,
+      partyRole,
+      expiresAt,
+    });
+
+    await logAnalyticsEvent(session.orgId, session.id, "intake.client_link_created", {
+      caseId,
+      linkId: link.id,
+    });
+
+    const origin = req.nextUrl.origin;
+    return NextResponse.json({
+      link: {
+        ...link,
+        url: clientIntakeAbsoluteUrl(link.token, origin),
+      },
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === "Case not found") {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+    console.error("Create client intake link:", error);
+    return NextResponse.json({ error: "Failed to create link" }, { status: 500 });
+  }
+}

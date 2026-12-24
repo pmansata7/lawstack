@@ -1,0 +1,34 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getSessionFromRequest } from "@/lib/auth/session-from-request";
+import { prisma } from "@/lib/prisma";
+
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ linkId: string }> },
+) {
+  const session = await getSessionFromRequest(req);
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const { linkId } = await params;
+  const body = await req.json().catch(() => ({}));
+
+  const link = await prisma.clientIntakeLink.findFirst({
+    where: { id: linkId, organizationId: session.orgId },
+  });
+  if (!link) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  const data: { revokedAt?: Date; label?: string | null } = {};
+  if (body.revoke === true) {
+    data.revokedAt = new Date();
+  }
+  if (typeof body.label === "string") {
+    data.label = body.label.trim() || null;
+  }
+
+  const updated = await prisma.clientIntakeLink.update({
+    where: { id: linkId },
+    data,
+  });
+  return NextResponse.json({ link: updated });
+}

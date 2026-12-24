@@ -21,10 +21,11 @@ model Organization {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  members          OrgMember[]
-  cases            Case[]
-  firmTemplates    FirmTemplate[]
-  analyticsEvents  AnalyticsEvent[]
+  members             OrgMember[]
+  cases               Case[]
+  firmTemplates       FirmTemplate[]
+  analyticsEvents     AnalyticsEvent[]
+  clientIntakeLinks   ClientIntakeLink[]
 
   @@map("organizations")
 }
@@ -89,8 +90,9 @@ model Case {
   drafts          Draft[]
   collaborators   Collaboration[]
   transcripts     CaseTranscript[]
-  intakeSession   IntakeSession?
-  tasks           CaseTask[]
+  intakeSession     IntakeSession?
+  tasks             CaseTask[]
+  clientIntakeLinks ClientIntakeLink[]
 
   @@index([organizationId])
   @@map("cases")
@@ -394,6 +396,46 @@ model IntakeSession {
   case              Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
 
   @@map("intake_sessions")
+}
+
+// ─── Client-facing intake links (public token, no client auth) ──────
+
+enum ClientIntakeLinkStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+}
+
+model ClientIntakeLink {
+  id                     String                   @id @default(cuid())
+  organizationId         String                   @map("organization_id")
+  caseId                 String?                  @map("case_id")
+  token                  String                   @unique
+  label                  String?
+  partyRole              PartyRole                @default(PLAINTIFF) @map("party_role")
+  expiresAt              DateTime?                @map("expires_at")
+  revokedAt              DateTime?                @map("revoked_at")
+  completedAt            DateTime?                @map("completed_at")
+  status                 ClientIntakeLinkStatus   @default(PENDING)
+  createdByUserId        String                   @map("created_by_user_id")
+  createdByEmail         String                   @map("created_by_email")
+  prefill                Json?
+  intakeMessages         Json                     @default("[]") @map("intake_messages")
+  intakePendingQuestions Json?                    @map("intake_pending_questions")
+  intakeCoverage         Json?                    @map("intake_coverage")
+  intakePhase            String                   @default("active") @map("intake_phase")
+  accumulatedIntake      Json?                    @map("accumulated_intake")
+  evidenceNeeds          Json?                    @map("evidence_needs")
+  lastAccessedAt         DateTime?                @map("last_accessed_at")
+  createdAt              DateTime                 @default(now()) @map("created_at")
+  updatedAt              DateTime                 @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  case         Case?        @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([caseId])
+  @@map("client_intake_links")
 }
 
 // ─── Firm templates ─────────────────────────────────────────────────
