@@ -46,10 +46,17 @@ interface ButtonProps
   asChild?: boolean
 }
 
+type LinkLikeChildProps = {
+  href?: string
+  className?: string
+  onClick?: React.MouseEventHandler<HTMLElement>
+}
+
 function isLinkLikeChild(
   child: React.ReactElement,
-): child is React.ReactElement<{ href?: string; className?: string }> {
-  return typeof child.props.href === "string"
+): child is React.ReactElement<LinkLikeChildProps> {
+  const childProps = child.props as LinkLikeChildProps
+  return typeof childProps.href === "string"
 }
 
 function Button({
@@ -82,18 +89,24 @@ function Button({
         ),
       }
       if (needsClickHandler) {
-        mergedProps.onClick = (event: React.MouseEvent) => {
+        const parentOnClick = onClick as
+          | React.MouseEventHandler<HTMLElement>
+          | undefined
+        mergedProps.onClick = (event: React.MouseEvent<HTMLElement>) => {
           if (disabled) {
             event.preventDefault()
             return
           }
           childOnClick?.(event)
           if (!event.defaultPrevented) {
-            onClick?.(event)
+            parentOnClick?.(event)
           }
         }
       }
-      return React.cloneElement(children, mergedProps)
+      return React.cloneElement(
+        children,
+        mergedProps as Partial<LinkLikeChildProps>,
+      )
     }
 
     return (
