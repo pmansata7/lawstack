@@ -12,7 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Copy, Link2, Loader2, Ban } from "lucide-react";
+import { Copy, Link2, Loader2, Ban, Phone } from "lucide-react";
 import { toast } from "sonner";
 import { getAuthFetchHeaders } from "@/lib/auth/auth-fetch-headers";
 import type { ClientIntakeLinkStatus } from "@prisma/client";
@@ -27,6 +27,12 @@ type LinkRow = {
   revokedAt: string | null;
   completedAt: string | null;
   createdAt: string;
+  voicePin?: string | null;
+};
+
+type VoiceSharing = {
+  enabled: boolean;
+  phoneNumber: string | null;
 };
 
 const statusLabel: Record<ClientIntakeLinkStatus, string> = {
@@ -47,6 +53,10 @@ export function ClientIntakeSharePanel({
   const [creating, setCreating] = useState(false);
   const [label, setLabel] = useState("");
   const [expiresInDays, setExpiresInDays] = useState<string>("30");
+  const [voiceSharing, setVoiceSharing] = useState<VoiceSharing>({
+    enabled: false,
+    phoneNumber: null,
+  });
 
   const loadLinks = useCallback(async () => {
     const headers = await getAuthFetchHeaders();
@@ -60,6 +70,10 @@ export function ClientIntakeSharePanel({
     if (!res.ok) return;
     const data = await res.json();
     setLinks(data.links ?? []);
+    setVoiceSharing({
+      enabled: Boolean(data.voice?.enabled),
+      phoneNumber: data.voice?.phoneNumber ?? null,
+    });
   }, [caseId]);
 
   useEffect(() => {
@@ -201,6 +215,22 @@ export function ClientIntakeSharePanel({
                   </Badge>
                 </div>
                 <p className="mt-0.5 truncate font-mono text-xs text-ink-500">{link.url}</p>
+                {voiceSharing.enabled && voiceSharing.phoneNumber && link.voicePin && (
+                  <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-600">
+                    <Phone className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                    <span>
+                      Phone intake:{" "}
+                      <a
+                        className="font-medium text-navy-950"
+                        href={`tel:${voiceSharing.phoneNumber}`}
+                      >
+                        {voiceSharing.phoneNumber}
+                      </a>{" "}
+                      · code{" "}
+                      <span className="font-mono font-medium text-navy-950">{link.voicePin}</span>
+                    </span>
+                  </p>
+                )}
               </div>
               <div className="flex shrink-0 gap-2">
                 <Button

@@ -1,6 +1,7 @@
 import type { PartyRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { generateClientIntakeToken } from "@/lib/client-intake/token";
+import { allocateClientIntakeVoicePin } from "@/lib/client-intake/voice-pin";
 
 export type CreateClientIntakeLinkInput = {
   organizationId: string;
@@ -22,11 +23,13 @@ export async function createClientIntakeLink(input: CreateClientIntakeLinkInput)
   }
 
   const token = generateClientIntakeToken();
+  const voicePin = await allocateClientIntakeVoicePin();
   return prisma.clientIntakeLink.create({
     data: {
       organizationId: input.organizationId,
       caseId: input.caseId ?? null,
       token,
+      voicePin,
       label: input.label?.trim() || null,
       partyRole: input.partyRole ?? "PLAINTIFF",
       expiresAt: input.expiresAt ?? null,
