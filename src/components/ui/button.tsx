@@ -46,6 +46,12 @@ interface ButtonProps
   asChild?: boolean
 }
 
+function isLinkLikeChild(
+  child: React.ReactElement,
+): child is React.ReactElement<{ href?: string; className?: string }> {
+  return typeof child.props.href === "string"
+}
+
 function Button({
   className,
   variant = "default",
@@ -57,10 +63,44 @@ function Button({
   const computedClassName = cn(buttonVariants({ variant, size, className }))
 
   if (asChild && React.isValidElement(children)) {
+    // Base UI defaults `nativeButton` to true and merges `type="button"` onto the
+    // render element. On Next.js <Link> (an <a>), that invalid attribute can
+    // prevent navigation on mobile Safari — style links without button semantics.
+    if (isLinkLikeChild(children)) {
+      const { disabled, onClick, ...linkProps } = props
+      const childOnClick = children.props.onClick
+      const needsClickHandler = Boolean(disabled || onClick || childOnClick)
+      const mergedProps: Record<string, unknown> = {
+        ...linkProps,
+        "data-slot": "button",
+        "aria-disabled": disabled || undefined,
+        tabIndex: disabled ? -1 : linkProps.tabIndex,
+        className: cn(
+          computedClassName,
+          disabled && "pointer-events-none opacity-50",
+          children.props.className,
+        ),
+      }
+      if (needsClickHandler) {
+        mergedProps.onClick = (event: React.MouseEvent) => {
+          if (disabled) {
+            event.preventDefault()
+            return
+          }
+          childOnClick?.(event)
+          if (!event.defaultPrevented) {
+            onClick?.(event)
+          }
+        }
+      }
+      return React.cloneElement(children, mergedProps)
+    }
+
     return (
       <ButtonPrimitive
         data-slot="button"
         className={computedClassName}
+        nativeButton={false}
         render={children as React.ReactElement}
         {...props}
       />

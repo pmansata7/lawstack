@@ -51,7 +51,7 @@ export function Hero() {
               className="h-12 rounded-full border-navy-950/12 bg-white px-7 text-[14px] font-semibold text-navy-950 shadow-2xs hover:bg-surface"
               asChild
             >
-              <Link href="/login?demo=1">Sign in</Link>
+              <Link href="/login">Sign in</Link>
             </Button>
           </div>
 
