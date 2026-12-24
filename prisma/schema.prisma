@@ -427,15 +427,31 @@ model ClientIntakeLink {
   accumulatedIntake      Json?                    @map("accumulated_intake")
   evidenceNeeds          Json?                    @map("evidence_needs")
   lastAccessedAt         DateTime?                @map("last_accessed_at")
+  voicePin               String?                  @unique @map("voice_pin")
   createdAt              DateTime                 @default(now()) @map("created_at")
   updatedAt              DateTime                 @updatedAt @map("updated_at")
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  case         Case?        @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  organization     Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  case             Case?                     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  voiceSessions    ClientIntakeVoiceSession[]
 
   @@index([organizationId])
   @@index([caseId])
   @@map("client_intake_links")
+}
+
+model ClientIntakeVoiceSession {
+  id                 String   @id @default(cuid())
+  clientIntakeLinkId String   @map("client_intake_link_id")
+  twilioCallSid      String   @unique @map("twilio_call_sid")
+  state              Json     @default("{}")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  clientIntakeLink ClientIntakeLink @relation(fields: [clientIntakeLinkId], references: [id], onDelete: Cascade)
+
+  @@index([clientIntakeLinkId])
+  @@map("client_intake_voice_sessions")
 }
 
 // ─── Firm templates ─────────────────────────────────────────────────

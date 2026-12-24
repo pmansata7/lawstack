@@ -5,11 +5,12 @@ import {
 } from "@/lib/client-intake/validate-link";
 import {
   getPublicIntakeMeta,
-  runClientIntakeTurn,
 } from "@/lib/client-intake/service";
+import {
+  executePublicIntakeTurn,
+  getCompletedPublicIntakeResponse,
+} from "@/lib/client-intake/public-turn";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { logAnalyticsEvent } from "@/lib/analytics/log-event";
-import { AiNotConfiguredError } from "@/lib/ai/org-provider";
 
 function clientIp(req: NextRequest): string {
   return (
@@ -67,8 +68,7 @@ export async function POST(
     return NextResponse.json({ error: "This intake link is not available." }, { status: 404 });
   }
   if (err === "completed") {
-    const meta = await getPublicIntakeMeta(link);
-    return NextResponse.json({ complete: true, meta });
+    return NextResponse.json(await getCompletedPublicIntakeResponse(link));
   }
 
   const body = await req.json().catch(() => ({}));
@@ -85,59 +85,15 @@ export async function POST(
         }
       : undefined;
 
-  if (!narrative && !answer) {
-    return NextResponse.json(
-      { error: "Send a narrative or an answer to continue." },
-      { status: 400 },
-    );
+  const result = await executePublicIntakeTurn(link, { narrative, answer });
+  if (!result.ok) {
+    return NextResponse.json({ error: result.error }, { status: result.status });
   }
 
-  if (narrative && narrative.length < 20 && !answer) {
-    return NextResponse.json(
-      { error: "Please share a bit more detail (at least 20 characters)." },
-      { status: 400 },
-    );
-  }
-
-  try {
-    const wasPending = link.status === "PENDING";
-    const result = await runClientIntakeTurn(link, { narrative, answer });
-
-    if (wasPending) {
-      await logAnalyticsEvent(
-        link.organizationId,
-        link.createdByUserId,
-        "intake.client_submission_started",
-        { linkId: link.id, caseId: link.caseId },
-      );
-    }
-    if (result.complete) {
-      await logAnalyticsEvent(
-        link.organizationId,
-        link.createdByUserId,
-        "intake.client_submission_completed",
-        { linkId: link.id, caseId: link.caseId },
-      );
-      await logAnalyticsEvent(
-        link.organizationId,
-        link.createdByUserId,
-        "intake.session_completed",
-        { caseId: link.caseId, clientLinkId: link.id, source: "client" },
-      );
-    }
-
-    return NextResponse.json(result);
-  } catch (error) {
-    if (error instanceof AiNotConfiguredError) {
-      return NextResponse.json(
-        { error: "Intake is temporarily unavailable. Your firm will follow up directly." },
-        { status: 503 },
-      );
-    }
-    if (error instanceof Error && error.message.includes("describing")) {
-      return NextResponse.json({ error: error.message }, { status: 400 });
-    }
-    console.error("Public client intake error:", error);
-    return NextResponse.json({ error: "Something went wrong. Try again." }, { status: 500 });
-  }
+  return NextResponse.json({
+    complete: result.complete,
+    nextQuestions: result.nextQuestions,
+    evidenceRequests: result.evidenceRequests,
+    progress: result.progress,
+  });
 }

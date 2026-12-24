@@ -27,6 +27,11 @@ import {
   type ClientIntakeSessionMessage,
   type EvidenceNeed,
 } from "@/lib/client-intake/types";
+import { ensureClientIntakeVoicePin } from "@/lib/client-intake/ensure-voice-pin";
+import {
+  getPublicVoiceIntakeConfig,
+  twilioIntakeWebhookUrl,
+} from "@/lib/client-intake/voice-config";
 
 function mergeAccumulated(
   base: AccumulatedClientIntake,
@@ -281,6 +286,9 @@ async function runStandaloneClientIntakeTurn(
 }
 
 export async function getPublicIntakeMeta(link: ClientIntakeLink) {
+  const withPin = await ensureClientIntakeVoicePin(link);
+  const voice = getPublicVoiceIntakeConfig();
+
   const org = await prisma.organization.findUnique({
     where: { id: link.organizationId },
     select: { name: true },
@@ -297,20 +305,33 @@ export async function getPublicIntakeMeta(link: ClientIntakeLink) {
   return {
     firmName: org?.name ?? "Your law firm",
     caseTitle,
-    label: link.label,
-    status: link.status,
-    phase: link.intakePhase,
-    partyRole: link.partyRole,
-    complete: link.status === "COMPLETED" || link.intakePhase === "complete",
-    pendingQuestions: (link.intakePendingQuestions as ClientIntakeQuestion[]) ?? [],
-    evidenceNeeds: (link.evidenceNeeds as EvidenceNeed[]) ?? [],
+    label: withPin.label,
+    status: withPin.status,
+    phase: withPin.intakePhase,
+    partyRole: withPin.partyRole,
+    complete: withPin.status === "COMPLETED" || withPin.intakePhase === "complete",
+    pendingQuestions:
+      (withPin.intakePendingQuestions as ClientIntakeQuestion[]) ?? [],
+    evidenceNeeds: (withPin.evidenceNeeds as EvidenceNeed[]) ?? [],
     progress:
-      link.intakePhase === "complete"
+      withPin.intakePhase === "complete"
         ? 100
         : computeProgress(
-            link.intakeCoverage as { answeredQuestionIds?: string[] } | null,
-            ((link.intakePendingQuestions as ClientIntakeQuestion[]) ?? []).length,
+            withPin.intakeCoverage as { answeredQuestionIds?: string[] } | null,
+            ((withPin.intakePendingQuestions as ClientIntakeQuestion[]) ?? []).length,
             false,
           ),
+    voice: voice.phoneEnabled
+      ? {
+          phoneNumber: voice.phoneNumber,
+          voicePin: withPin.voicePin,
+          phoneWebhookUrl: twilioIntakeWebhookUrl(withPin.token),
+        }
+      : {
+          phoneNumber: null as string | null,
+          voicePin: null as string | null,
+          phoneWebhookUrl: null as string | null,
+          browserOnly: true,
+        },
   };
 }

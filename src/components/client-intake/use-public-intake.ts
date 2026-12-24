@@ -1,0 +1,118 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
+
+export type IntakeQuestion = {
+  id: string;
+  prompt: string;
+  whyItMatters?: string;
+};
+
+export type IntakeVoiceMeta = {
+  phoneNumber: string | null;
+  voicePin: string | null;
+  phoneWebhookUrl: string | null;
+  browserOnly?: boolean;
+};
+
+export type IntakeMeta = {
+  firmName: string;
+  caseTitle: string | null;
+  label: string | null;
+  complete: boolean;
+  progress: number;
+  pendingQuestions: IntakeQuestion[];
+  evidenceNeeds: Array<{ title: string; reason: string }>;
+  voice?: IntakeVoiceMeta;
+};
+
+export function usePublicIntake(token: string) {
+  const [meta, setMeta] = useState<IntakeMeta | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [questions, setQuestions] = useState<IntakeQuestion[]>([]);
+  const [complete, setComplete] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [evidenceNeeds, setEvidenceNeeds] = useState<IntakeMeta["evidenceNeeds"]>([]);
+  const [unavailable, setUnavailable] = useState(false);
+
+  const loadMeta = useCallback(async () => {
+    const res = await fetch(`/api/public/intake/${token}`);
+    if (!res.ok) {
+      setUnavailable(true);
+      return;
+    }
+    const data = await res.json();
+    const m = data.meta as IntakeMeta;
+    setMeta(m);
+    setQuestions(m.pendingQuestions ?? []);
+    setComplete(m.complete);
+    setProgress(m.progress ?? 0);
+    setEvidenceNeeds(m.evidenceNeeds ?? []);
+    setUnavailable(false);
+  }, [token]);
+
+  useEffect(() => {
+    void (async () => {
+      setLoading(true);
+      await loadMeta();
+      setLoading(false);
+    })();
+  }, [loadMeta]);
+
+  const submitTurn = useCallback(
+    async (payload: {
+      narrative?: string;
+      answer?: { questionId: string; answer: string };
+    }) => {
+      setSubmitting(true);
+      try {
+        const res = await fetch(`/api/public/intake/${token}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? "Could not save your answers");
+        setQuestions(data.nextQuestions ?? []);
+        setComplete(Boolean(data.complete));
+        setProgress(data.progress ?? (data.complete ? 100 : progress));
+        if (data.evidenceRequests?.length) {
+          setEvidenceNeeds(data.evidenceRequests);
+        }
+        if (data.complete) {
+          await loadMeta();
+        }
+        return data as {
+          complete: boolean;
+          nextQuestions: IntakeQuestion[];
+          progress: number;
+        };
+      } catch (e) {
+        const message = e instanceof Error ? e.message : "Something went wrong";
+        toast.error(message);
+        throw e;
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [token, loadMeta, progress],
+  );
+
+  return {
+    meta,
+    loading,
+    submitting,
+    questions,
+    complete,
+    progress,
+    evidenceNeeds,
+    unavailable,
+    loadMeta,
+    submitTurn,
+    setQuestions,
+    setComplete,
+    setProgress,
+  };
+}

@@ -1,92 +1,33 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Loader2, CheckCircle2 } from "lucide-react";
+import { Loader2, CheckCircle2, MessageSquare, Mic } from "lucide-react";
 import { toast } from "sonner";
 import { Logo } from "@/components/brand/logo";
+import { usePublicIntake } from "@/components/client-intake/use-public-intake";
+import { PublicIntakeVoicePanel } from "@/components/client-intake/public-intake-voice-panel";
 
-type IntakeQuestion = {
-  id: string;
-  prompt: string;
-  whyItMatters?: string;
-};
-
-type IntakeMeta = {
-  firmName: string;
-  caseTitle: string | null;
-  label: string | null;
-  complete: boolean;
-  progress: number;
-  pendingQuestions: IntakeQuestion[];
-  evidenceNeeds: Array<{ title: string; reason: string }>;
-};
+type IntakeMode = "type" | "talk";
 
 export function PublicIntakeFlow({ token }: { token: string }) {
-  const [meta, setMeta] = useState<IntakeMeta | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
+  const {
+    meta,
+    loading,
+    submitting,
+    questions,
+    complete,
+    progress,
+    evidenceNeeds,
+    unavailable,
+    submitTurn,
+  } = usePublicIntake(token);
+
+  const [mode, setMode] = useState<IntakeMode>("type");
   const [narrative, setNarrative] = useState("");
-  const [questions, setQuestions] = useState<IntakeQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [complete, setComplete] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [evidenceNeeds, setEvidenceNeeds] = useState<IntakeMeta["evidenceNeeds"]>([]);
-  const [unavailable, setUnavailable] = useState(false);
-
-  const loadMeta = useCallback(async () => {
-    const res = await fetch(`/api/public/intake/${token}`);
-    if (!res.ok) {
-      setUnavailable(true);
-      return;
-    }
-    const data = await res.json();
-    const m = data.meta as IntakeMeta;
-    setMeta(m);
-    setQuestions(m.pendingQuestions ?? []);
-    setComplete(m.complete);
-    setProgress(m.progress ?? 0);
-    setEvidenceNeeds(m.evidenceNeeds ?? []);
-  }, [token]);
-
-  useEffect(() => {
-    void (async () => {
-      setLoading(true);
-      await loadMeta();
-      setLoading(false);
-    })();
-  }, [loadMeta]);
-
-  const submitTurn = async (payload: {
-    narrative?: string;
-    answer?: { questionId: string; answer: string };
-  }) => {
-    setSubmitting(true);
-    try {
-      const res = await fetch(`/api/public/intake/${token}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Could not save your answers");
-      setQuestions(data.nextQuestions ?? []);
-      setComplete(Boolean(data.complete));
-      setProgress(data.progress ?? (data.complete ? 100 : progress));
-      if (data.evidenceRequests?.length) {
-        setEvidenceNeeds(data.evidenceRequests);
-      }
-      if (data.complete) {
-        await loadMeta();
-      }
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Something went wrong");
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
   if (loading) {
     return (
@@ -123,9 +64,7 @@ export function PublicIntakeFlow({ token }: { token: string }) {
         <h1 className="mt-2 font-heading text-[28px] font-semibold leading-tight tracking-[-0.03em] text-navy-950 sm:text-[32px]">
           {meta.caseTitle ? `Tell us about ${meta.caseTitle}` : "Tell us what happened"}
         </h1>
-        {meta.label && (
-          <p className="mt-2 text-sm text-ink-600">For {meta.label}</p>
-        )}
+        {meta.label && <p className="mt-2 text-sm text-ink-600">For {meta.label}</p>}
         <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-ink-700">
           Answer at your own pace. Your responses go directly to your legal team—no account needed.
         </p>
@@ -143,42 +82,44 @@ export function PublicIntakeFlow({ token }: { token: string }) {
           </div>
         </div>
 
+        {!complete && (
+          <div
+            className="mt-8 inline-flex rounded-lg border border-navy-950/12 bg-white p-1"
+            role="tablist"
+            aria-label="Intake input mode"
+          >
+            <ModeTab
+              active={mode === "talk"}
+              onClick={() => setMode("talk")}
+              icon={<Mic className="h-4 w-4" />}
+              label="Talk"
+              ariaControls="intake-talk-panel"
+            />
+            <ModeTab
+              active={mode === "type"}
+              onClick={() => setMode("type")}
+              icon={<MessageSquare className="h-4 w-4" />}
+              label="Type"
+              ariaControls="intake-type-panel"
+            />
+          </div>
+        )}
+
         {complete ? (
-          <div className="mt-10 rounded-2xl border border-emerald-900/15 bg-emerald-50/80 p-6 sm:p-8">
-            <div className="flex items-start gap-3">
-              <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-800" />
-              <div>
-                <h2 className="font-heading text-lg font-semibold text-emerald-950">
-                  Thank you — we have what we need for now
-                </h2>
-                <p className="mt-2 text-sm leading-relaxed text-emerald-900/90">
-                  Your legal team will review your answers and reach out if anything else is needed.
-                </p>
-                {evidenceNeeds.length > 0 && (
-                  <div className="mt-6">
-                    <p className="text-sm font-semibold text-emerald-950">
-                      Documents to gather (if you have them)
-                    </p>
-                    <ul className="mt-3 space-y-2">
-                      {evidenceNeeds.map((item) => (
-                        <li
-                          key={item.title}
-                          className="rounded-lg border border-emerald-900/10 bg-white/60 px-3 py-2 text-sm text-ink-800"
-                        >
-                          <span className="font-medium">{item.title}</span>
-                          {item.reason && (
-                            <span className="mt-0.5 block text-ink-600">{item.reason}</span>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            </div>
+          <CompleteCard evidenceNeeds={evidenceNeeds} />
+        ) : mode === "talk" ? (
+          <div id="intake-talk-panel" className="mt-8" role="tabpanel" aria-label="Talk intake">
+            <PublicIntakeVoicePanel
+              token={token}
+              meta={meta}
+              questions={questions}
+              complete={complete}
+              submitting={submitting}
+              onSubmitTurn={submitTurn}
+            />
           </div>
         ) : questions.length === 0 ? (
-          <div className="mt-10 space-y-3">
+          <div id="intake-type-panel" className="mt-10 space-y-3" role="tabpanel" aria-label="Type intake">
             <Label htmlFor="client-narrative" className="text-sm font-medium text-navy-950">
               In your own words, what is this matter about?
             </Label>
@@ -201,7 +142,7 @@ export function PublicIntakeFlow({ token }: { token: string }) {
             </Button>
           </div>
         ) : (
-          <div className="mt-10 space-y-6">
+          <div id="intake-type-panel" className="mt-10 space-y-6" role="tabpanel" aria-label="Type intake">
             {questions.map((q) => (
               <div key={q.id} className="space-y-2">
                 <Label className="text-sm font-medium text-navy-950">{q.prompt}</Label>
@@ -239,6 +180,80 @@ export function PublicIntakeFlow({ token }: { token: string }) {
           </div>
         )}
       </main>
+    </div>
+  );
+}
+
+function ModeTab({
+  active,
+  onClick,
+  icon,
+  label,
+  ariaControls,
+}: {
+  active: boolean;
+  onClick: () => void;
+  icon: ReactNode;
+  label: string;
+  ariaControls: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      aria-controls={ariaControls}
+      className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
+        active
+          ? "bg-navy-950 text-white"
+          : "text-ink-700 hover:bg-navy-950/5"
+      }`}
+      onClick={onClick}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+}
+
+function CompleteCard({
+  evidenceNeeds,
+}: {
+  evidenceNeeds: Array<{ title: string; reason: string }>;
+}) {
+  return (
+    <div className="mt-10 rounded-2xl border border-emerald-900/15 bg-emerald-50/80 p-6 sm:p-8">
+      <div className="flex items-start gap-3">
+        <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-800" />
+        <div>
+          <h2 className="font-heading text-lg font-semibold text-emerald-950">
+            Thank you — we have what we need for now
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-emerald-900/90">
+            Your legal team will review your answers and reach out if anything else is needed.
+          </p>
+          {evidenceNeeds.length > 0 && (
+            <div className="mt-6">
+              <p className="text-sm font-semibold text-emerald-950">
+                Documents to gather (if you have them)
+              </p>
+              <ul className="mt-3 space-y-2">
+                {evidenceNeeds.map((item) => (
+                  <li
+                    key={item.title}
+                    className="rounded-lg border border-emerald-900/10 bg-white/60 px-3 py-2 text-sm text-ink-800"
+                  >
+                    <span className="font-medium">{item.title}</span>
+                    {item.reason && (
+                      <span className="mt-0.5 block text-ink-600">{item.reason}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
