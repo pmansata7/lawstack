@@ -28,6 +28,7 @@ model Organization {
   firmTemplates       FirmTemplate[]
   analyticsEvents     AnalyticsEvent[]
   clientIntakeLinks   ClientIntakeLink[]
+  evalRuns            EvalRun[]
 
   @@map("organizations")
 }
@@ -544,3 +545,74 @@ model AiSetting {
 
   @@map("ai_settings")
 }
+
+// ─── Evaluation Runs (Admin) ─────────────────────────────────────────
+
+enum EvalRunStatus {
+  RUNNING
+  PASSED
+  FAILED
+  ERROR
+}
+
+model EvalRun {
+  id                String        @id @default(cuid())
+  organizationId    String        @map("organization_id")
+  triggeredByUserId String?       @map("triggered_by_user_id")
+  triggeredByEmail  String?       @map("triggered_by_email")
+  source            String        @default("admin_ui") // admin_ui / cli / api / ci
+  mode              String        @default("deterministic") // deterministic / live / all
+  status            EvalRunStatus @default(RUNNING)
+  suiteFilter       String?       @map("suite_filter")
+  provider          String?
+  model             String?
+  totalCases        Int           @default(0) @map("total_cases")
+  passedCases       Int           @default(0) @map("passed_cases")
+  failedCases       Int           @default(0) @map("failed_cases")
+  skippedCases      Int           @default(0) @map("skipped_cases")
+  passRate          Float         @default(0) @map("pass_rate")
+  avgScore          Float         @default(0) @map("avg_score")
+  durationMs        Int           @default(0) @map("duration_ms")
+  promptTokens      Int           @default(0) @map("prompt_tokens")
+  completionTokens  Int           @default(0) @map("completion_tokens")
+  summary           Json?
+  errorMessage      String?       @map("error_message")
+  startedAt         DateTime      @default(now()) @map("started_at")
+  completedAt       DateTime?     @map("completed_at")
+  createdAt         DateTime      @default(now()) @map("created_at")
+
+  organization      Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  results           EvalCaseResult[]
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, status])
+  @@map("eval_runs")
+}
+
+model EvalCaseResult {
+  id               String   @id @default(cuid())
+  evalRunId        String   @map("eval_run_id")
+  suiteId          String   @map("suite_id")
+  suiteName        String   @map("suite_name")
+  caseId           String   @map("case_id")
+  caseName         String   @map("case_name")
+  category         String   @default("deterministic") // deterministic / live_ai
+  passed           Boolean
+  skipped          Boolean  @default(false)
+  score            Float    @default(0)
+  durationMs       Int      @default(0) @map("duration_ms")
+  promptTokens     Int      @default(0) @map("prompt_tokens")
+  completionTokens Int      @default(0) @map("completion_tokens")
+  assertions       Json     @default("[]")
+  input            Json?
+  output           Json?
+  error            String?  @db.Text
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  evalRun          EvalRun  @relation(fields: [evalRunId], references: [id], onDelete: Cascade)
+
+  @@index([evalRunId])
+  @@index([suiteId, caseId])
+  @@map("eval_case_results")
+}
+

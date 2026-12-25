@@ -1,6 +1,9 @@
+import { getSession } from "@/lib/auth/session";
 import { AnalyticsDashboard } from "@/components/settings/analytics-dashboard";
 
-export default function AnalyticsSettingsPage() {
+export default async function AnalyticsSettingsPage() {
+  const session = await getSession();
+
   return (
     <div className="mx-auto max-w-5xl p-6 sm:p-8">
       <p className="section-kicker">Configure</p>
@@ -11,7 +14,7 @@ export default function AnalyticsSettingsPage() {
         Onboarding and activation metrics for the last 30 days.
       </p>
       <div className="mt-8">
-        <AnalyticsDashboard />
+        <AnalyticsDashboard isSuperAdmin={Boolean(session?.isSuperAdmin)} />
       </div>
     </div>
   );

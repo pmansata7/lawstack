@@ -11,6 +11,7 @@ import {
   ChevronDown,
   ChevronRight,
   FileText,
+  FlaskConical,
   FolderOpen,
   Home,
   Inbox,
@@ -368,7 +369,7 @@ export function DashboardSidebar({
               Admin
             </p>
             {(() => {
-              const active = isPathActive(SUPER_ADMIN_PATH, false);
+              const active = isPathActive(SUPER_ADMIN_PATH, true);
               return (
                 <Link
                   href={SUPER_ADMIN_PATH}
@@ -396,6 +397,28 @@ export function DashboardSidebar({
                     )}
                   >
                     {aiReady ? "Ready" : "Setup"}
+                  </span>
+                </Link>
+              );
+            })()}
+            {(() => {
+              const evalsHref = `${SUPER_ADMIN_PATH}/evals`;
+              const active = isPathActive(evalsHref, false);
+              return (
+                <Link
+                  href={evalsHref}
+                  onClick={onNavigate}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "flex items-center justify-between rounded-xl px-3 py-2 text-[13.5px] font-medium transition-all",
+                    active
+                      ? "bg-navy-950 text-white shadow-xs"
+                      : "text-ink-700 hover:bg-white/70 hover:text-navy-950",
+                  )}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <FlaskConical className="h-4 w-4 shrink-0" />
+                    Evals
                   </span>
                 </Link>
               );

@@ -1,81 +1,114 @@
 /**
- * Lightweight eval harness — run with: npx tsx evals/run-eval.ts
- * Does not call live AI unless EVAL_LIVE=1 and API keys are set.
+ * Lawstack Evaluation Harness CLI
+ * Run with:
+ *   npm run eval
+ *   npx tsx evals/run-eval.ts --mode=deterministic|live|all [--suite=<suiteId>] [--json]
+ *
+ * Does not call live AI unless --mode=live / --mode=all or EVAL_LIVE=1 is set.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { normalizeCaseIntake } from "../src/lib/ai/intake-schemas";
-import { getIntakeQuestionsForClaims } from "../src/lib/legal/intake-requirements";
-import { getProceduralRulePack, mergeProceduralChecklist } from "../src/lib/legal/procedural-rule-packs";
+import { getProviderFromEnv } from "../src/lib/ai/provider";
+import { getEvalCatalog, isValidSuiteId, runEvals } from "../src/lib/evals/runner";
+import { formatEvalDuration } from "../src/lib/evals/scoring";
+import type { EvalMode } from "../src/lib/evals/types";
 
-type Fixture = {
-  title: string;
-  jurisdiction: string;
-  claimTypes: string[];
-  narrative: string;
-  minFactsAfterIntake: number;
-};
+function parseArgs(argv: string[]) {
+  let mode: EvalMode = process.env.EVAL_LIVE === "1" ? "all" : "deterministic";
+  let suiteId: string | null = null;
+  let jsonOutput = false;
 
-function loadFixture(name: string): Fixture {
-  const path = join(process.cwd(), "evals/fixtures", name);
-  return JSON.parse(readFileSync(path, "utf8")) as Fixture;
+  for (const arg of argv) {
+    if (arg.startsWith("--mode=")) {
+      const value = arg.slice("--mode=".length);
+      if (value === "deterministic" || value === "live" || value === "all") {
+        mode = value;
+      }
+    } else if (arg.startsWith("--suite=")) {
+      suiteId = arg.slice("--suite=".length) || null;
+    } else if (arg === "--json") {
+      jsonOutput = true;
+    }
+  }
+
+  return { mode, suiteId, jsonOutput };
+}
+
+function verifyLegacySmokeFixtureExists() {
+  const path = join(process.cwd(), "evals/fixtures/smoke-case.json");
+  const fixture = JSON.parse(readFileSync(path, "utf8")) as {
+    title?: string;
+    jurisdiction?: string;
+  };
+  if (!fixture.title || !fixture.jurisdiction) {
+    throw new Error("evals/fixtures/smoke-case.json is missing required fields");
+  }
 }
 
 async function main() {
-  const fixture = loadFixture("smoke-case.json");
-  const questions = getIntakeQuestionsForClaims(fixture.claimTypes);
-  const pack = getProceduralRulePack(fixture.jurisdiction);
-  const merged = mergeProceduralChecklist([], pack);
+  verifyLegacySmokeFixtureExists();
 
-  const intake = normalizeCaseIntake({
-    title: fixture.title,
-    courtType: "SMALL_CLAIMS",
-    jurisdiction: fixture.jurisdiction,
-    courtName: "",
-    caseNumber: "",
-    plaintiff: "Tenant",
-    defendant: "Landlord",
-    opposingParty: "Landlord",
-    claimTypes: fixture.claimTypes,
-    notes: "eval",
-  });
+  const { mode, suiteId, jsonOutput } = parseArgs(process.argv.slice(2));
 
-  const checks: Array<{ name: string; pass: boolean }> = [
-    { name: "intake title preserved", pass: intake.title === fixture.title },
-    {
-      name: "claim-specific questions exist",
-      pass: questions.length >= fixture.minFactsAfterIntake,
-    },
-    {
-      name: "procedural pack merged",
-      pass: merged.length >= (pack?.items.length ?? 0),
-    },
-  ];
-
-  if (process.env.EVAL_LIVE === "1") {
-    const { getProviderFromEnv } = await import("../src/lib/ai/provider");
-    const provider = getProviderFromEnv();
-    const res = await provider.generateCompletion(
-      [
-        { role: "system", content: "Return JSON { ok: true }" },
-        { role: "user", content: "ping" },
-      ],
-      { maxTokens: 32 },
-    );
-    checks.push({
-      name: "live provider responds",
-      pass: res.content.length > 0,
-    });
-  }
-
-  const failed = checks.filter((c) => !c.pass);
-  for (const c of checks) {
-    console.log(c.pass ? "✓" : "✗", c.name);
-  }
-  if (failed.length) {
+  if (suiteId && !isValidSuiteId(suiteId)) {
+    const valid = getEvalCatalog()
+      .map((s) => s.id)
+      .join(", ");
+    console.error(`Unknown suite "${suiteId}". Valid suites: ${valid}`);
     process.exit(1);
   }
-  console.log("Eval harness passed.");
+
+  const wantsLive = mode === "live" || mode === "all";
+  const provider = wantsLive ? getProviderFromEnv() : null;
+
+  const report = await runEvals({
+    mode,
+    suiteId,
+    provider,
+    providerName: wantsLive ? (process.env.AI_PROVIDER ?? "openai") : null,
+    modelName: wantsLive ? (process.env.AI_MODEL ?? null) : null,
+  });
+
+  if (jsonOutput) {
+    console.log(JSON.stringify(report, null, 2));
+  } else {
+    console.log(
+      `\nLawstack Eval Harness — mode=${report.mode}${suiteId ? ` suite=${suiteId}` : ""}`,
+    );
+    console.log("─".repeat(64));
+
+    for (const suite of report.suites) {
+      const icon = suite.failed === 0 ? "✓" : "✗";
+      console.log(
+        `${icon} ${suite.suiteName} [${suite.suiteId}] — ${suite.passed}/${suite.total - suite.skipped} passed (${suite.avgScore}% avg, ${formatEvalDuration(suite.durationMs)})`,
+      );
+      for (const r of report.results.filter((x) => x.suiteId === suite.suiteId)) {
+        const badge = r.skipped ? "○" : r.passed ? "  ✓" : "  ✗";
+        console.log(
+          `${badge} ${r.caseName} — score ${r.score}% (${formatEvalDuration(r.durationMs)})`,
+        );
+        if (!r.passed && !r.skipped) {
+          for (const a of r.assertions.filter((item) => !item.pass)) {
+            console.log(
+              `      FAILED: ${a.name}${a.expected ? ` (expected: ${a.expected}, actual: ${a.actual ?? ""})` : ""}${a.detail ? ` — ${a.detail}` : ""}`,
+            );
+          }
+          if (r.error) {
+            console.log(`      ERROR: ${r.error}`);
+          }
+        }
+      }
+    }
+
+    console.log("─".repeat(64));
+    console.log(
+      `Summary: ${report.status} | ${report.passedCases}/${report.totalCases - report.skippedCases} passed (${report.passRate}%) | Avg score: ${report.avgScore}% | Duration: ${formatEvalDuration(report.durationMs)}`,
+    );
+  }
+
+  if (report.failedCases > 0) {
+    process.exit(1);
+  }
 }
 
 main().catch((e) => {

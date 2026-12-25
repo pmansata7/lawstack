@@ -3,6 +3,7 @@ import { getSession } from "@/lib/auth/session";
 import { isSuperAdminSession, SUPER_ADMIN_PATH } from "@/lib/auth/super-admin";
 import { getWorkspaceSidebarContext } from "@/lib/workspace/get-workspace-context";
 import { WorkspaceShell } from "@/components/dashboard/workspace-shell";
+import { AdminSubNav } from "@/components/admin/admin-sub-nav";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +34,7 @@ export default async function AdminLayout({
       latestCase={sidebarContext.latestCase}
       aiReady={sidebarContext.aiReady}
     >
+      <AdminSubNav />
       {children}
     </WorkspaceShell>
   );
