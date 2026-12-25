@@ -21,6 +21,22 @@ import {
   renderSupabaseStaticTemplate,
   verifyStandardWebhookSignature,
 } from "../src/lib/email/supabase-hook.ts";
+import {
+  isValidOtpCode,
+  normalizeOtpCode,
+} from "../src/lib/auth/otp.ts";
+
+describe("auth OTP code normalization", () => {
+  it("strips spaces/formatting and validates 6- to 8-digit Supabase OTP codes", () => {
+    assert.equal(normalizeOtpCode("2 7 2 7 2 1 4 1"), "27272141");
+    assert.equal(normalizeOtpCode(" 482-916 "), "482916");
+    assert.equal(normalizeOtpCode("1234567890"), "12345678");
+    assert.equal(isValidOtpCode("2 7 2 7 2 1 4 1"), true);
+    assert.equal(isValidOtpCode("482916"), true);
+    assert.equal(isValidOtpCode("12345"), false);
+    assert.equal(isValidOtpCode(""), false);
+  });
+});
 
 function signWebhook(body, webhookId, timestampSec, secret) {
   const key = decodeWebhookSecret(secret);
