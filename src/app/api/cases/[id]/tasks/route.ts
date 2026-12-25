@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import { sendTaskAssignedEmail } from "@/lib/email/senders";
 
 export async function GET(
   _req: NextRequest,
@@ -27,24 +28,52 @@ export async function POST(
   const { id } = await params;
   const body = await req.json();
 
-  const caseExists = await prisma.case.findFirst({
+  const matter = await prisma.case.findFirst({
     where: { id, organizationId: session.orgId },
-    select: { id: true },
+    select: { id: true, title: true },
   });
-  if (!caseExists) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (!matter) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  const assigneeEmail =
+    typeof body.assigneeEmail === "string" && body.assigneeEmail.trim()
+      ? body.assigneeEmail.trim()
+      : null;
 
   const task = await prisma.caseTask.create({
     data: {
       caseId: id,
       title: body.title,
       description: body.description ?? null,
-      assigneeEmail: body.assigneeEmail ?? null,
+      assigneeEmail,
       claimElement: body.claimElement ?? null,
       status: body.status ?? "OPEN",
       dueDate: body.dueDate ? new Date(body.dueDate) : null,
       createdByEmail: session.email,
     },
   });
+
+  if (
+    assigneeEmail &&
+    assigneeEmail.includes("@") &&
+    assigneeEmail.toLowerCase() !== session.email.toLowerCase()
+  ) {
+    try {
+      await sendTaskAssignedEmail({
+        to: assigneeEmail,
+        caseId: matter.id,
+        caseTitle: matter.title,
+        taskTitle: task.title,
+        taskDescription: task.description,
+        claimElement: task.claimElement,
+        dueDate: task.dueDate,
+        assignedByEmail: session.email,
+        firmName: session.orgName,
+        siteUrl: req.nextUrl.origin,
+      });
+    } catch (emailError) {
+      console.error("[email] Task assignment email failed:", emailError);
+    }
+  }
 
   return NextResponse.json({ task });
 }

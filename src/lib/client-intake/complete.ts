@@ -11,6 +11,7 @@ import {
   type EvidenceNeed,
 } from "@/lib/client-intake/types";
 import type { PartyRole } from "@prisma/client";
+import { sendClientIntakeCompletedEmail } from "@/lib/email/senders";
 
 function asPrefill(raw: unknown): ClientIntakePrefill | null {
   if (!raw || typeof raw !== "object") return null;
@@ -55,11 +56,48 @@ function toFactsSuggestion(
   };
 }
 
+async function notifyAttorneyIntakeCompleted(params: {
+  link: ClientIntakeLink;
+  caseId: string;
+  caseTitle: string;
+  accumulated: AccumulatedClientIntake;
+  evidenceNeeds: EvidenceNeed[];
+}) {
+  const recipient = params.link.createdByEmail?.trim();
+  if (!recipient || !recipient.includes("@")) return;
+
+  try {
+    const org = await prisma.organization.findUnique({
+      where: { id: params.link.organizationId },
+      select: { name: true },
+    });
+
+    await sendClientIntakeCompletedEmail({
+      to: recipient,
+      caseId: params.caseId,
+      caseTitle: params.caseTitle,
+      clientLabel: params.link.label,
+      firmName: org?.name ?? null,
+      factsCount: params.accumulated.facts.length,
+      timelineCount: params.accumulated.timeline.length,
+      witnessesCount: params.accumulated.witnesses.length,
+      damagesCount: params.accumulated.damages.length,
+      evidenceRequests: params.evidenceNeeds
+        .map((item) => item.title?.trim())
+        .filter((item): item is string => Boolean(item)),
+    });
+  } catch (emailError) {
+    console.error("[email] Client intake completion email failed:", emailError);
+  }
+}
+
 export async function finalizeClientIntakeLink(
   link: ClientIntakeLink,
   evidenceNeeds: EvidenceNeed[],
 ): Promise<{ caseId: string }> {
   const now = new Date();
+  const accumulated = asAccumulated(link.accumulatedIntake);
+
   if (link.caseId) {
     await prisma.clientIntakeLink.update({
       where: { id: link.id },
@@ -70,6 +108,20 @@ export async function finalizeClientIntakeLink(
         evidenceNeeds: evidenceNeeds as object,
       },
     });
+
+    const existingCase = await prisma.case.findUnique({
+      where: { id: link.caseId },
+      select: { title: true },
+    });
+
+    await notifyAttorneyIntakeCompleted({
+      link,
+      caseId: link.caseId,
+      caseTitle: existingCase?.title ?? link.label ?? "Client Matter",
+      accumulated,
+      evidenceNeeds,
+    });
+
     return { caseId: link.caseId };
   }
 
@@ -97,7 +149,6 @@ export async function finalizeClientIntakeLink(
     claims,
   });
 
-  const accumulated = asAccumulated(link.accumulatedIntake);
   if (
     accumulated.facts.length > 0 ||
     accumulated.timeline.length > 0 ||
@@ -137,6 +188,14 @@ export async function finalizeClientIntakeLink(
       intakePhase: "complete",
       evidenceNeeds: evidenceNeeds as object,
     },
+  });
+
+  await notifyAttorneyIntakeCompleted({
+    link,
+    caseId: newCase.id,
+    caseTitle: newCase.title,
+    accumulated,
+    evidenceNeeds,
   });
 
   return { caseId: newCase.id };

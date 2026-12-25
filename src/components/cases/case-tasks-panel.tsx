@@ -18,6 +18,7 @@ type Task = {
 export function CaseTasksPanel({ caseId }: { caseId: string }) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [title, setTitle] = useState("");
+  const [assigneeEmail, setAssigneeEmail] = useState("");
   const [loading, setLoading] = useState(false);
 
   const load = async () => {
@@ -35,14 +36,22 @@ export function CaseTasksPanel({ caseId }: { caseId: string }) {
     if (!title.trim()) return;
     setLoading(true);
     try {
+      const trimmedAssignee = assigneeEmail.trim();
       const res = await fetch(`/api/cases/${caseId}/tasks`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title }),
+        body: JSON.stringify({
+          title,
+          assigneeEmail: trimmedAssignee || null,
+        }),
       });
       if (!res.ok) throw new Error("Failed");
       setTitle("");
+      setAssigneeEmail("");
       await load();
+      if (trimmedAssignee) {
+        toast.success(`Task created and emailed to ${trimmedAssignee}`);
+      }
     } catch {
       toast.error("Could not create task");
     } finally {
@@ -66,21 +75,30 @@ export function CaseTasksPanel({ caseId }: { caseId: string }) {
         Matter tasks
       </h3>
       <p className="mt-0.5 text-xs text-ink-500">
-        Assign element gaps to paralegals or co-counsel.
+        Assign element gaps to paralegals or co-counsel—assignees are notified by email.
       </p>
-      <div className="mt-3.5 flex gap-2">
+      <div className="mt-3.5 space-y-2">
+        <div className="flex gap-2">
+          <Input
+            placeholder="e.g. Obtain medical records for causation"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+          <Button type="button" size="icon" onClick={addTask} disabled={loading}>
+            {loading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Plus className="h-4 w-4" />
+            )}
+          </Button>
+        </div>
         <Input
-          placeholder="e.g. Obtain medical records for causation"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          type="email"
+          placeholder="Assignee email (optional, e.g. paralegal@firm.com)"
+          value={assigneeEmail}
+          onChange={(e) => setAssigneeEmail(e.target.value)}
+          className="h-9 text-xs"
         />
-        <Button type="button" size="icon" onClick={addTask} disabled={loading}>
-          {loading ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Plus className="h-4 w-4" />
-          )}
-        </Button>
       </div>
       <ul className="mt-3.5 space-y-2">
         {tasks.map((task) => (
@@ -88,13 +106,20 @@ export function CaseTasksPanel({ caseId }: { caseId: string }) {
             key={task.id}
             className="flex items-center justify-between gap-2 rounded-xl bg-surface/75 px-3 py-2.5 text-sm"
           >
-            <button
-              type="button"
-              className="text-left font-medium text-navy-950"
-              onClick={() => toggleDone(task)}
-            >
-              {task.title}
-            </button>
+            <div className="min-w-0">
+              <button
+                type="button"
+                className="text-left font-medium text-navy-950"
+                onClick={() => toggleDone(task)}
+              >
+                {task.title}
+              </button>
+              {task.assigneeEmail && (
+                <p className="truncate text-[11.5px] text-ink-500">
+                  Assigned to {task.assigneeEmail}
+                </p>
+              )}
+            </div>
             <Badge variant={task.status === "DONE" ? "secondary" : "outline"}>
               {task.status}
             </Badge>

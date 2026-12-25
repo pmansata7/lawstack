@@ -13,6 +13,10 @@ import {
   twilioIntakeWebhookUrl,
 } from "@/lib/client-intake/voice-config";
 import { ensureClientIntakeVoicePin } from "@/lib/client-intake/ensure-voice-pin";
+import { sendClientIntakeInviteEmail } from "@/lib/email/senders";
+import { z } from "zod";
+
+const optionalEmailSchema = z.string().trim().email();
 
 export async function GET(req: NextRequest) {
   const session = await getSessionFromRequest(req);
@@ -64,6 +68,18 @@ export async function POST(req: NextRequest) {
   const partyRole =
     body.partyRole === "DEFENDANT" ? ("DEFENDANT" as PartyRole) : ("PLAINTIFF" as PartyRole);
 
+  let clientEmail: string | null = null;
+  if (typeof body.clientEmail === "string" && body.clientEmail.trim()) {
+    const parsedEmail = optionalEmailSchema.safeParse(body.clientEmail);
+    if (!parsedEmail.success) {
+      return NextResponse.json(
+        { error: "Enter a valid client email address." },
+        { status: 400 },
+      );
+    }
+    clientEmail = parsedEmail.data;
+  }
+
   let expiresAt: Date | null = null;
   if (typeof body.expiresInDays === "number" && body.expiresInDays > 0) {
     expiresAt = new Date(Date.now() + body.expiresInDays * 86_400_000);
@@ -86,11 +102,56 @@ export async function POST(req: NextRequest) {
     });
 
     const origin = req.nextUrl.origin;
+    const url = clientIntakeAbsoluteUrl(link.token, origin);
+
+    let emailSent = false;
+    let emailError: string | undefined;
+
+    if (clientEmail) {
+      const [org, matter] = await Promise.all([
+        prisma.organization.findUnique({
+          where: { id: session.orgId },
+          select: { name: true },
+        }),
+        caseId
+          ? prisma.case.findFirst({
+              where: { id: caseId, organizationId: session.orgId },
+              select: { title: true },
+            })
+          : Promise.resolve(null),
+      ]);
+
+      const sendResult = await sendClientIntakeInviteEmail({
+        to: clientEmail,
+        firmName: org?.name ?? session.orgName,
+        intakeUrl: url,
+        clientName: link.label,
+        caseTitle: matter?.title ?? null,
+        attorneyEmail: session.email,
+        expiresAt: link.expiresAt,
+        voicePhoneNumber: isTwilioVoiceConfigured() ? getTwilioPhoneNumber() : null,
+        voicePin: isTwilioVoiceConfigured() ? link.voicePin : null,
+        siteUrl: origin,
+      });
+
+      if (sendResult.ok) {
+        emailSent = true;
+        await logAnalyticsEvent(session.orgId, session.id, "intake.client_link_emailed", {
+          caseId,
+          linkId: link.id,
+        });
+      } else {
+        emailError = sendResult.error;
+      }
+    }
+
     return NextResponse.json({
       link: {
         ...link,
-        url: clientIntakeAbsoluteUrl(link.token, origin),
+        url,
       },
+      emailSent,
+      emailError,
     });
   } catch (error) {
     if (error instanceof Error && error.message === "Case not found") {

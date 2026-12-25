@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import { sendTaskAssignedEmail } from "@/lib/email/senders";
 
 export async function PATCH(
   req: NextRequest,
@@ -13,15 +14,23 @@ export async function PATCH(
 
   const existing = await prisma.caseTask.findFirst({
     where: { id: taskId, caseId: id, case: { organizationId: session.orgId } },
+    include: { case: { select: { title: true } } },
   });
   if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  const nextAssignee =
+    body.assigneeEmail === undefined
+      ? existing.assigneeEmail
+      : typeof body.assigneeEmail === "string" && body.assigneeEmail.trim()
+        ? body.assigneeEmail.trim()
+        : null;
 
   const task = await prisma.caseTask.update({
     where: { id: taskId },
     data: {
       title: body.title ?? existing.title,
       description: body.description ?? existing.description,
-      assigneeEmail: body.assigneeEmail ?? existing.assigneeEmail,
+      assigneeEmail: nextAssignee,
       claimElement: body.claimElement ?? existing.claimElement,
       status: body.status ?? existing.status,
       dueDate:
@@ -32,6 +41,30 @@ export async function PATCH(
             : existing.dueDate,
     },
   });
+
+  if (
+    nextAssignee &&
+    nextAssignee.includes("@") &&
+    nextAssignee.toLowerCase() !== (existing.assigneeEmail ?? "").toLowerCase() &&
+    nextAssignee.toLowerCase() !== session.email.toLowerCase()
+  ) {
+    try {
+      await sendTaskAssignedEmail({
+        to: nextAssignee,
+        caseId: id,
+        caseTitle: existing.case.title,
+        taskTitle: task.title,
+        taskDescription: task.description,
+        claimElement: task.claimElement,
+        dueDate: task.dueDate,
+        assignedByEmail: session.email,
+        firmName: session.orgName,
+        siteUrl: req.nextUrl.origin,
+      });
+    } catch (emailError) {
+      console.error("[email] Task reassignment email failed:", emailError);
+    }
+  }
 
   return NextResponse.json({ task });
 }

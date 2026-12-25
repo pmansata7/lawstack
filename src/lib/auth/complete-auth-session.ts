@@ -50,6 +50,7 @@ export async function provisionOrgForAuthenticatedUser(
       email: user.email,
       orgName,
       orgType: user.user_metadata?.org_type as string | undefined,
+      fullName: user.user_metadata?.full_name as string | undefined,
     });
   } catch (provisionError) {
     console.error("Auth org provision error:", provisionError);
