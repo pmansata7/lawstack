@@ -8,7 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { getAuthFetchHeaders } from "@/lib/auth/auth-fetch-headers";
 
-export function AnalyticsDashboard() {
+export function AnalyticsDashboard({
+  isSuperAdmin = false,
+}: {
+  isSuperAdmin?: boolean;
+}) {
   const [summary, setSummary] = useState<{
     casesCreated: number;
     draftsGenerated: number;
@@ -98,12 +102,18 @@ export function AnalyticsDashboard() {
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="outline" asChild>
-              <Link href={evalRunId ? `/admin/evals?run=${evalRunId}` : "/admin/evals"}>
-                Open Admin Evals
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            </Button>
+            {isSuperAdmin && (
+              <Button size="sm" variant="outline" asChild>
+                <Link
+                  href={
+                    evalRunId ? `/admin/evals?run=${evalRunId}` : "/admin/evals"
+                  }
+                >
+                  Open Admin Evals
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </Button>
+            )}
             <Button size="sm" onClick={runEval} disabled={evalLoading}>
               {evalLoading && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
               Run deterministic evals

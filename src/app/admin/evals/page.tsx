@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
+import { isSuperAdminSession, SUPER_ADMIN_PATH } from "@/lib/auth/super-admin";
 import { prisma } from "@/lib/prisma";
 import { getEvalCatalog } from "@/lib/evals/runner";
 import { roundScore } from "@/lib/evals/scoring";
@@ -28,7 +30,12 @@ export default async function AdminEvalsPage({
   searchParams: Promise<{ run?: string }>;
 }) {
   const session = await getSession();
-  if (!session) return null;
+  if (!session) {
+    redirect(`/login?redirect=${encodeURIComponent(`${SUPER_ADMIN_PATH}/evals`)}`);
+  }
+  if (!isSuperAdminSession(session)) {
+    redirect("/dashboard");
+  }
 
   const { run: requestedRunId } = await searchParams;
   const catalog = getEvalCatalog();

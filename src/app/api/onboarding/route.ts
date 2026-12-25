@@ -16,6 +16,7 @@ export async function GET() {
     const data = await getWorkspaceOnboarding(session.id, session.orgId, {
       orgType: session.orgType,
       role: session.role,
+      isSuperAdmin: session.isSuperAdmin,
     });
     return NextResponse.json(data);
   } catch (error) {
@@ -45,6 +46,7 @@ export async function PATCH(request: Request) {
     const snapshot = await getWorkspaceOnboarding(session.id, session.orgId, {
       orgType: session.orgType,
       role: session.role,
+      isSuperAdmin: session.isSuperAdmin,
     });
     return NextResponse.json({ ...snapshot, progress });
   } catch (error) {

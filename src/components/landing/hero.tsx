@@ -181,7 +181,6 @@ export function Hero() {
 
                 <Button
                   className="mt-4 h-10 w-full rounded-xl bg-navy-950 text-[13px] font-semibold text-white hover:bg-navy-900"
-                  type="button"
                   asChild
                 >
                   <Link href="/signup">Generate draft</Link>

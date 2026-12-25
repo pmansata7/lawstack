@@ -1,6 +1,9 @@
+import { getSession } from "@/lib/auth/session";
 import { IntegrationsPanel } from "@/components/settings/integrations-panel";
 
-export default function IntegrationsSettingsPage() {
+export default async function IntegrationsSettingsPage() {
+  const session = await getSession();
+
   return (
     <div className="mx-auto max-w-4xl p-6 sm:p-8">
       <p className="section-kicker">Configure</p>
@@ -11,7 +14,7 @@ export default function IntegrationsSettingsPage() {
         Transcripts, practice management, and export connectors.
       </p>
       <div className="mt-8 max-w-2xl">
-        <IntegrationsPanel />
+        <IntegrationsPanel isSuperAdmin={Boolean(session?.isSuperAdmin)} />
       </div>
     </div>
   );

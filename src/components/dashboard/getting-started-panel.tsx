@@ -155,8 +155,9 @@ export function GettingStartedPanel({ welcome }: { welcome?: boolean }) {
             {showWelcome ? "Welcome — your workspace is ready" : "Finish setup"}
           </h2>
           <p className="mt-1 text-sm text-ink-600">
-            Four steps to your first export-ready pleading. Most teams start with
-            the example matter, then swap in a real client narrative.
+            Complete these steps to reach your first export-ready pleading. Most
+            teams start with the example matter, then swap in a real client
+            narrative.
           </p>
         </div>
         <Button

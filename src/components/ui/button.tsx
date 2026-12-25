@@ -47,7 +47,7 @@ interface ButtonProps
 }
 
 type LinkLikeChildProps = {
-  href?: string
+  href?: string | Record<string, unknown>
   className?: string
   onClick?: React.MouseEventHandler<HTMLElement>
 }
@@ -56,7 +56,10 @@ function isLinkLikeChild(
   child: React.ReactElement,
 ): child is React.ReactElement<LinkLikeChildProps> {
   const childProps = child.props as LinkLikeChildProps
-  return typeof childProps.href === "string"
+  return (
+    typeof childProps.href === "string" ||
+    (typeof childProps.href === "object" && childProps.href !== null)
+  )
 }
 
 function Button({
@@ -74,7 +77,17 @@ function Button({
     // render element. On Next.js <Link> (an <a>), that invalid attribute can
     // prevent navigation on mobile Safari — style links without button semantics.
     if (isLinkLikeChild(children)) {
-      const { disabled, onClick, ...linkProps } = props
+      const {
+        disabled,
+        onClick,
+        type: _buttonType,
+        nativeButton: _nativeButton,
+        focusableWhenDisabled: _focusableWhenDisabled,
+        ...linkProps
+      } = props
+      void _buttonType
+      void _nativeButton
+      void _focusableWhenDisabled
       const childOnClick = children.props.onClick
       const needsClickHandler = Boolean(disabled || onClick || childOnClick)
       const mergedProps: Record<string, unknown> = {

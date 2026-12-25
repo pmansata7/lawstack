@@ -46,6 +46,7 @@ export function buildOnboardingSteps(input: {
   manualSteps: Partial<Record<OnboardingStepId, boolean>>;
   orgType?: string;
   role?: string;
+  isSuperAdmin?: boolean;
 }): OnboardingStepView[] {
   const orgType = input.orgType ?? "LAW_FIRM";
   const role = input.role ?? "ATTORNEY";
@@ -68,17 +69,20 @@ export function buildOnboardingSteps(input: {
       ? "Upload documents and complete adaptive intake Q&A for the attorney."
       : "Add facts, uploads, timeline, witnesses, and damages—then map them to claim elements.";
 
-  return [
-    {
+  const steps: OnboardingStepView[] = [];
+
+  if (input.isSuperAdmin) {
+    steps.push({
       id: "configure_ai",
-      title: orgType === "COURT" ? "Connect AI (optional)" : "Connect AI",
+      title: "Configure AI keys",
       description:
-        orgType === "COURT"
-          ? "Courts can use server keys for self-help intake; firms should add org API keys."
-          : "Add your firm’s API key or use server env keys so intake, analysis, and drafting can run.",
-      href: "/settings/ai",
+        "Verify platform env keys or add organization overrides in Super Admin so intake, analysis, and drafting can run.",
+      href: "/admin",
       done: input.aiReady || Boolean(input.manualSteps.configure_ai),
-    },
+    });
+  }
+
+  steps.push(
     {
       id: "open_matter",
       title: "Open a matter",
@@ -101,7 +105,9 @@ export function buildOnboardingSteps(input: {
       href: "/dashboard",
       done: runAnalysisDone,
     },
-  ];
+  );
+
+  return steps;
 }
 
 export function onboardingComplete(steps: OnboardingStepView[]): boolean {

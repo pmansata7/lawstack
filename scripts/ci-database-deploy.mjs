@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { ensurePrismaEnv } from "./ensure-prisma-env.mjs";
 import {
   BASELINE_MIGRATION,
+  getFailedMigrationToResolveAsApplied,
   shouldResolveBaselineOnDeployFailure,
 } from "./vercel-build-helpers.mjs";
 
@@ -52,7 +53,24 @@ function runMigrateDeploy() {
     console.warn(
       `[ci-database-deploy] P3005: marking baseline ${BASELINE_MIGRATION} as applied, then retrying.`,
     );
-    run("npx", ["prisma", "migrate", "resolve", "--applied", BASELINE_MIGRATION]);
+    run("npx", ["prisma", "migrate", "resolve", "--applied", BASELINE_MIGRATION], {
+      inherit: false,
+    });
+    result = run("npx", ["prisma", "migrate", "deploy"], { inherit: false });
+    if (result.status === 0) {
+      return;
+    }
+  }
+
+  const retryOutput = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
+  const failedMigration = getFailedMigrationToResolveAsApplied(retryOutput);
+  if (failedMigration) {
+    console.warn(
+      `[ci-database-deploy] P3009: marking Supabase-applied migration ${failedMigration} as applied, then retrying.`,
+    );
+    run("npx", ["prisma", "migrate", "resolve", "--applied", failedMigration], {
+      inherit: false,
+    });
     result = run("npx", ["prisma", "migrate", "deploy"], { inherit: false });
   }
 

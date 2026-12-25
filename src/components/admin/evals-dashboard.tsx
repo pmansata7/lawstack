@@ -213,7 +213,7 @@ export function AdminEvalsDashboard({
 
     if (runMode === "live" && !aiProvider.configured) {
       toast.error(
-        "Configure an AI provider in Settings → AI Provider before running Live AI evals.",
+        "Configure an AI provider in Admin → API Keys & AI before running Live AI evals.",
       );
       return;
     }
@@ -437,7 +437,7 @@ export function AdminEvalsDashboard({
                     )}
                     title={
                       disabled
-                        ? "Configure an AI provider in Settings → AI Provider first"
+                        ? "Configure an AI provider in Admin → API Keys & AI first"
                         : undefined
                     }
                   >
@@ -486,10 +486,10 @@ export function AdminEvalsDashboard({
           <div className="flex items-center gap-2.5">
             {!aiProvider.configured && (
               <Link
-                href="/settings/ai"
+                href="/admin"
                 className="text-xs font-medium text-brand-600 hover:underline"
               >
-                Configure AI key for live evals →
+                Configure AI key in Admin →
               </Link>
             )}
             <Button

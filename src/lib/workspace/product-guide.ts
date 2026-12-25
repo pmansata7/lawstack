@@ -115,13 +115,13 @@ export const PRODUCT_CAPABILITIES: readonly ProductCapability[] = [
     linkLabel: "Try AI intake",
   },
   {
-    id: "pluggable-models",
-    eyebrow: "AI routing",
-    title: "Pluggable model providers",
+    id: "client-intake",
+    eyebrow: "Client portal",
+    title: "Guided client intake links",
     description:
-      "Route intake, legal analysis, drafting, and Whisper or Granola transcripts across OpenAI, OpenRouter, Anthropic, or AWS Bedrock.",
-    href: "/settings/ai",
-    linkLabel: "Configure AI",
+      "Share a firm intake URL or one-off matter link so prospective clients complete guided web or voice intake before attorney review.",
+    href: "/dashboard/intake",
+    linkLabel: "Open client intake",
   },
   {
     id: "firm-templates",

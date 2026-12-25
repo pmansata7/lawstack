@@ -160,7 +160,7 @@ export async function POST(
       return NextResponse.json(
         {
           error:
-            "Add a Granola API key in Settings → AI to import notes from Granola.",
+            "Granola sync is not configured for this workspace. Upload a Granola JSON export file instead, or contact your Lawstack administrator.",
         },
         { status: 400 },
       );

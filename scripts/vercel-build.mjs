@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { ensurePrismaEnv } from "./ensure-prisma-env.mjs";
 import {
   BASELINE_MIGRATION,
+  getFailedMigrationToResolveAsApplied,
   shouldResolveBaselineOnDeployFailure,
 } from "./vercel-build-helpers.mjs";
 
@@ -35,7 +36,7 @@ function run(command, args, { inherit = true } = {}) {
 }
 
 function runMigrateDeploy() {
-  const result = run("npx", ["prisma", "migrate", "deploy"], { inherit: false });
+  let result = run("npx", ["prisma", "migrate", "deploy"], { inherit: false });
   if (result.status === 0) {
     return;
   }
@@ -46,12 +47,29 @@ function runMigrateDeploy() {
       `[vercel-build] P3005: production DB already has schema but no Prisma migration history. ` +
         `Marking baseline "${BASELINE_MIGRATION}" as applied, then retrying deploy.`,
     );
-    run("npx", ["prisma", "migrate", "resolve", "--applied", BASELINE_MIGRATION]);
-    const retry = run("npx", ["prisma", "migrate", "deploy"], { inherit: false });
-    if (retry.status !== 0) {
-      process.exit(retry.status ?? 1);
+    run("npx", ["prisma", "migrate", "resolve", "--applied", BASELINE_MIGRATION], {
+      inherit: false,
+    });
+    result = run("npx", ["prisma", "migrate", "deploy"], { inherit: false });
+    if (result.status === 0) {
+      return;
     }
-    return;
+  }
+
+  const retryOutput = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
+  const failedMigration = getFailedMigrationToResolveAsApplied(retryOutput);
+  if (failedMigration) {
+    console.warn(
+      `[vercel-build] P3009: "${failedMigration}" was already applied by supabase/migrations. ` +
+        `Marking it as applied, then retrying deploy.`,
+    );
+    run("npx", ["prisma", "migrate", "resolve", "--applied", failedMigration], {
+      inherit: false,
+    });
+    result = run("npx", ["prisma", "migrate", "deploy"], { inherit: false });
+    if (result.status === 0) {
+      return;
+    }
   }
 
   process.exit(result.status ?? 1);
@@ -61,4 +79,7 @@ if (process.env.VERCEL_ENV === "production") {
   runMigrateDeploy();
 }
 
-run("npx", ["next", "build"]);
+const build = run("npx", ["next", "build"]);
+if (build.status !== 0) {
+  process.exit(build.status ?? 1);
+}

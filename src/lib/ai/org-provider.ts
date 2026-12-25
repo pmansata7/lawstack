@@ -9,7 +9,7 @@ import {
 export class AiNotConfiguredError extends Error {
   constructor() {
     super(
-      "AI is not configured. Add an API key in Settings → AI, or set OPENAI_API_KEY, OPENROUTER_API_KEY, or ANTHROPIC_API_KEY in the server environment.",
+      "AI is not configured for this workspace. Please contact your Lawstack administrator.",
     );
     this.name = "AiNotConfiguredError";
   }

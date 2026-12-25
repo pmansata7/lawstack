@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionFromRequest } from "@/lib/auth/session-from-request";
+import { isSuperAdminSession } from "@/lib/auth/super-admin";
 import { isValidSuiteId } from "@/lib/evals/runner";
 import { formatEvalDuration, isAdminRole } from "@/lib/evals/scoring";
 import {
@@ -21,9 +22,9 @@ export async function POST(req: NextRequest) {
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!isAdminRole(session.role)) {
+  if (!isSuperAdminSession(session) && !isAdminRole(session.role)) {
     return NextResponse.json(
-      { error: "Admin access required (OWNER or ADMIN role)." },
+      { error: "Admin access required." },
       { status: 403 },
     );
   }
@@ -58,7 +59,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "Live AI evals require a configured AI provider in Settings → AI Provider or server environment keys.",
+            "Live AI evals require a configured AI provider in Admin → API Keys & AI or server environment keys.",
         },
         { status: 400 },
       );

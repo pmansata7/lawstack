@@ -1,13 +1,9 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ShieldAlert } from "lucide-react";
 import { getSession } from "@/lib/auth/session";
+import { isSuperAdminSession, SUPER_ADMIN_PATH } from "@/lib/auth/super-admin";
 import { getWorkspaceSidebarContext } from "@/lib/workspace/get-workspace-context";
 import { WorkspaceShell } from "@/components/dashboard/workspace-shell";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { isAdminRole } from "@/lib/evals/scoring";
-import { formatRoleLabel } from "@/lib/workspace/product-guide";
+import { AdminSubNav } from "@/components/admin/admin-sub-nav";
 
 export const dynamic = "force-dynamic";
 
@@ -18,11 +14,14 @@ export default async function AdminLayout({
 }) {
   const session = await getSession();
   if (!session) {
-    redirect("/login");
+    redirect(`/login?redirect=${encodeURIComponent(SUPER_ADMIN_PATH)}`);
+  }
+
+  if (!isSuperAdminSession(session)) {
+    redirect("/dashboard");
   }
 
   const sidebarContext = await getWorkspaceSidebarContext(session.orgId);
-  const authorized = isAdminRole(session.role);
 
   return (
     <WorkspaceShell
@@ -30,48 +29,13 @@ export default async function AdminLayout({
       orgType={session.orgType}
       email={session.email}
       role={session.role}
+      isSuperAdmin={session.isSuperAdmin}
       caseCount={sidebarContext.caseCount}
       latestCase={sidebarContext.latestCase}
       aiReady={sidebarContext.aiReady}
     >
-      {authorized ? (
-        children
-      ) : (
-        <div className="mx-auto max-w-2xl p-6 sm:p-8">
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2.5 text-navy-950">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-destructive/10 text-destructive">
-                  <ShieldAlert className="h-5 w-5" />
-                </span>
-                <CardTitle>Admin access required</CardTitle>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4 text-sm text-ink-600">
-              <p>
-                The Lawstack Admin area and Evaluation console are restricted to
-                organization owners and administrators.
-              </p>
-              <p>
-                Your current role in{" "}
-                <span className="font-medium text-navy-950">
-                  {session.orgName}
-                </span>{" "}
-                is{" "}
-                <span className="font-medium text-navy-950">
-                  {formatRoleLabel(session.role)}
-                </span>
-                .
-              </p>
-              <div className="pt-1">
-                <Button asChild variant="outline" size="sm">
-                  <Link href="/dashboard">Return to workspace</Link>
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+      <AdminSubNav />
+      {children}
     </WorkspaceShell>
   );
 }
