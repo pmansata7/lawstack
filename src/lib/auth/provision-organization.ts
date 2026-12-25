@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import type { OrgType } from "@prisma/client";
+import { sendWelcomeEmail } from "@/lib/email/senders";
 
 const VALID_ORG_TYPES = new Set<string>(["LAW_FIRM", "IN_HOUSE", "COURT"]);
 
@@ -15,11 +16,13 @@ export async function provisionOrganizationForUser({
   email,
   orgName,
   orgType,
+  fullName,
 }: {
   userId: string;
   email: string;
   orgName: string;
   orgType?: string;
+  fullName?: string | null;
 }) {
   const existing = await prisma.orgMember.findFirst({
     where: { userId },
@@ -30,10 +33,12 @@ export async function provisionOrganizationForUser({
     return { orgId: existing.organizationId, created: false as const };
   }
 
+  const normalizedType = normalizeOrgType(orgType);
+
   const org = await prisma.organization.create({
     data: {
       name: orgName,
-      type: normalizeOrgType(orgType),
+      type: normalizedType,
     },
   });
 
@@ -51,6 +56,17 @@ export async function provisionOrganizationForUser({
       organizationId: org.id,
     },
   });
+
+  try {
+    await sendWelcomeEmail({
+      to: email,
+      orgName: org.name,
+      orgType: normalizedType,
+      fullName: fullName ?? null,
+    });
+  } catch (welcomeError) {
+    console.error("[email] Welcome email failed:", welcomeError);
+  }
 
   return { orgId: org.id, created: true as const };
 }

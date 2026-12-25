@@ -10,6 +10,7 @@ export type AnalyticsEventName =
   | "intake.question_answered"
   | "intake.session_completed"
   | "intake.client_link_created"
+  | "intake.client_link_emailed"
   | "intake.client_submission_started"
   | "intake.client_submission_completed"
   | "analysis.run"

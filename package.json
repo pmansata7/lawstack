@@ -16,7 +16,8 @@
     "db:rls": "prisma db execute --schema prisma/schema.prisma --file supabase/rls-policies.sql",
     "db:ci-deploy": "node scripts/ci-database-deploy.mjs",
     "db:ci-rls": "node scripts/ci-apply-rls.mjs",
-    "eval": "npx tsx evals/run-eval.ts"
+    "eval": "npx tsx evals/run-eval.ts",
+    "email:templates": "npx tsx scripts/generate-supabase-email-templates.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.128.0",
@@ -40,6 +41,7 @@
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "react-hook-form": "^7.89.0",
+    "resend": "^6.51.2",
     "shadcn": "^4.21.0",
     "sonner": "^2.0.8",
     "tailwind-merge": "^3.7.0",

@@ -12,7 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Copy, Link2, Loader2, Ban, Phone } from "lucide-react";
+import { Copy, Link2, Loader2, Ban, Phone, Mail, Send } from "lucide-react";
 import { toast } from "sonner";
 import { getAuthFetchHeaders } from "@/lib/auth/auth-fetch-headers";
 import type { ClientIntakeLinkStatus } from "@prisma/client";
@@ -52,7 +52,11 @@ export function ClientIntakeSharePanel({
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [label, setLabel] = useState("");
+  const [clientEmail, setClientEmail] = useState("");
   const [expiresInDays, setExpiresInDays] = useState<string>("30");
+  const [emailingLinkId, setEmailingLinkId] = useState<string | null>(null);
+  const [rowEmailValue, setRowEmailValue] = useState("");
+  const [sendingRowEmail, setSendingRowEmail] = useState(false);
   const [voiceSharing, setVoiceSharing] = useState<VoiceSharing>({
     enabled: false,
     phoneNumber: null,
@@ -88,6 +92,7 @@ export function ClientIntakeSharePanel({
     setCreating(true);
     try {
       const headers = await getAuthFetchHeaders();
+      const trimmedEmail = clientEmail.trim();
       const res = await fetch("/api/client-intake-links", {
         method: "POST",
         credentials: "same-origin",
@@ -95,13 +100,23 @@ export function ClientIntakeSharePanel({
         body: JSON.stringify({
           caseId: caseId ?? null,
           label: label.trim() || null,
+          clientEmail: trimmedEmail || null,
           expiresInDays: expiresInDays === "none" ? null : Number(expiresInDays),
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Failed to create link");
-      toast.success("Client intake link created");
+
+      if (trimmedEmail && data.emailSent) {
+        toast.success(`Intake link created and emailed to ${trimmedEmail}`);
+      } else if (trimmedEmail && data.emailError) {
+        toast.warning(`Link created, but email failed: ${data.emailError}`);
+      } else {
+        toast.success("Client intake link created");
+      }
+
       setLabel("");
+      setClientEmail("");
       await loadLinks();
       if (data.link?.url) {
         await navigator.clipboard.writeText(data.link.url);
@@ -111,6 +126,36 @@ export function ClientIntakeSharePanel({
       toast.error(e instanceof Error ? e.message : "Failed to create link");
     } finally {
       setCreating(false);
+    }
+  };
+
+  const sendEmailForExistingLink = async (link: LinkRow) => {
+    const targetEmail = rowEmailValue.trim();
+    if (!targetEmail) {
+      toast.error("Enter a client email address.");
+      return;
+    }
+    setSendingRowEmail(true);
+    try {
+      const headers = await getAuthFetchHeaders();
+      const res = await fetch(`/api/client-intake-links/${link.id}/send-email`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers,
+        body: JSON.stringify({
+          email: targetEmail,
+          clientName: link.label,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Could not send email");
+      toast.success(`Intake invitation emailed to ${targetEmail}`);
+      setEmailingLinkId(null);
+      setRowEmailValue("");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not send email");
+    } finally {
+      setSendingRowEmail(false);
     }
   };
 
@@ -158,7 +203,7 @@ export function ClientIntakeSharePanel({
         </div>
       </div>
 
-      <div className="mt-5 grid gap-3 sm:grid-cols-2">
+      <div className="mt-5 grid gap-3 sm:grid-cols-3">
         <div className="space-y-1.5">
           <Label htmlFor="client-intake-label">Client name (optional)</Label>
           <Input
@@ -166,6 +211,16 @@ export function ClientIntakeSharePanel({
             placeholder="e.g. Jane Smith"
             value={label}
             onChange={(e) => setLabel(e.target.value)}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="client-intake-email">Client email (optional)</Label>
+          <Input
+            id="client-intake-email"
+            type="email"
+            placeholder="client@example.com"
+            value={clientEmail}
+            onChange={(e) => setClientEmail(e.target.value)}
           />
         </div>
         <div className="space-y-1.5">
@@ -194,7 +249,7 @@ export function ClientIntakeSharePanel({
         onClick={() => void createLink()}
       >
         {creating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-        Create link
+        {clientEmail.trim() ? "Create & email link" : "Create link"}
       </Button>
 
       {loading ? (
@@ -203,60 +258,133 @@ export function ClientIntakeSharePanel({
         </div>
       ) : links.length > 0 ? (
         <ul className="mt-6 divide-y divide-navy-950/8 rounded-xl border border-navy-950/10 bg-white">
-          {links.slice(0, caseId ? 5 : 3).map((link) => (
-            <li key={link.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="truncate text-sm font-medium text-navy-950">
-                    {link.label || "Client link"}
-                  </span>
-                  <Badge variant="secondary" className="font-normal">
-                    {link.revokedAt ? "Revoked" : statusLabel[link.status]}
-                  </Badge>
-                </div>
-                <p className="mt-0.5 truncate font-mono text-xs text-ink-500">{link.url}</p>
-                {voiceSharing.enabled && voiceSharing.phoneNumber && link.voicePin && (
-                  <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-600">
-                    <Phone className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                    <span>
-                      Phone intake:{" "}
-                      <a
-                        className="font-medium text-navy-950"
-                        href={`tel:${voiceSharing.phoneNumber}`}
+          {links.slice(0, caseId ? 5 : 3).map((link) => {
+            const isActive = !link.revokedAt && link.status !== "COMPLETED";
+            const isEmailingThis = emailingLinkId === link.id;
+            return (
+              <li key={link.id} className="px-4 py-3">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="truncate text-sm font-medium text-navy-950">
+                        {link.label || "Client link"}
+                      </span>
+                      <Badge variant="secondary" className="font-normal">
+                        {link.revokedAt ? "Revoked" : statusLabel[link.status]}
+                      </Badge>
+                    </div>
+                    <p className="mt-0.5 truncate font-mono text-xs text-ink-500">
+                      {link.url}
+                    </p>
+                    {voiceSharing.enabled && voiceSharing.phoneNumber && link.voicePin && (
+                      <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-600">
+                        <Phone className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                        <span>
+                          Phone intake:{" "}
+                          <a
+                            className="font-medium text-navy-950"
+                            href={`tel:${voiceSharing.phoneNumber}`}
+                          >
+                            {voiceSharing.phoneNumber}
+                          </a>{" "}
+                          · code{" "}
+                          <span className="font-mono font-medium text-navy-950">
+                            {link.voicePin}
+                          </span>
+                        </span>
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    {isActive && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={isEmailingThis ? "default" : "outline"}
+                        onClick={() => {
+                          if (isEmailingThis) {
+                            setEmailingLinkId(null);
+                            setRowEmailValue("");
+                          } else {
+                            setEmailingLinkId(link.id);
+                            setRowEmailValue("");
+                          }
+                        }}
                       >
-                        {voiceSharing.phoneNumber}
-                      </a>{" "}
-                      · code{" "}
-                      <span className="font-mono font-medium text-navy-950">{link.voicePin}</span>
-                    </span>
-                  </p>
-                )}
-              </div>
-              <div className="flex shrink-0 gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={Boolean(link.revokedAt)}
-                  onClick={() => void copyUrl(link.url)}
-                >
-                  <Copy className="mr-1.5 h-3.5 w-3.5" />
-                  Copy
-                </Button>
-                {!link.revokedAt && link.status !== "COMPLETED" && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => void revokeLink(link.id)}
+                        <Mail className="mr-1.5 h-3.5 w-3.5" />
+                        Email
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={Boolean(link.revokedAt)}
+                      onClick={() => void copyUrl(link.url)}
+                    >
+                      <Copy className="mr-1.5 h-3.5 w-3.5" />
+                      Copy
+                    </Button>
+                    {isActive && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => void revokeLink(link.id)}
+                      >
+                        <Ban className="mr-1.5 h-3.5 w-3.5" />
+                        Revoke
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+                {isEmailingThis && (
+                  <form
+                    className="mt-3 flex flex-col gap-2 rounded-xl bg-surface/80 p-3 sm:flex-row sm:items-center"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void sendEmailForExistingLink(link);
+                    }}
                   >
-                    <Ban className="mr-1.5 h-3.5 w-3.5" />
-                    Revoke
-                  </Button>
+                    <Input
+                      type="email"
+                      required
+                      placeholder="client@example.com"
+                      value={rowEmailValue}
+                      onChange={(e) => setRowEmailValue(e.target.value)}
+                      className="h-9 bg-white text-sm"
+                    />
+                    <div className="flex shrink-0 gap-2">
+                      <Button
+                        type="submit"
+                        size="sm"
+                        disabled={sendingRowEmail}
+                      >
+                        {sendingRowEmail ? (
+                          <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Send className="mr-1.5 h-3.5 w-3.5" />
+                        )}
+                        Send invite
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setEmailingLinkId(null);
+                          setRowEmailValue("");
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </form>
                 )}
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <p className="mt-6 text-sm text-ink-600">No links yet.</p>

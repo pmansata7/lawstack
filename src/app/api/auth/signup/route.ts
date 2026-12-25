@@ -4,7 +4,7 @@ import { provisionOrganizationForUser } from "@/lib/auth/provision-organization"
 
 export async function POST(req: NextRequest) {
   try {
-    const { userId, email, orgName, orgType } = await req.json();
+    const { userId, email, fullName, orgName, orgType } = await req.json();
 
     if (!userId || !email) {
       return NextResponse.json(
@@ -32,6 +32,9 @@ export async function POST(req: NextRequest) {
     const resolvedOrgType =
       orgType ?? (user.user_metadata?.org_type as string | undefined);
 
+    const resolvedFullName =
+      fullName ?? (user.user_metadata?.full_name as string | undefined);
+
     const resolvedEmail = user.email ?? email;
 
     const result = await provisionOrganizationForUser({
@@ -39,6 +42,7 @@ export async function POST(req: NextRequest) {
       email: resolvedEmail,
       orgName: resolvedOrgName,
       orgType: resolvedOrgType,
+      fullName: resolvedFullName,
     });
 
     return NextResponse.json(result);
