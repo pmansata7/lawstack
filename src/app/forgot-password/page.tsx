@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, Suspense } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { getAuthCallbackUrl } from "@/lib/auth/site-url";
+import { isValidOtpCode, normalizeOtpCode } from "@/lib/auth/otp";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,7 +17,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Loader2 } from "lucide-react";
+import { Loader2, MailCheck } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { toast } from "sonner";
 
@@ -28,8 +30,11 @@ export default function ForgotPasswordPage() {
 }
 
 function ForgotPasswordContent() {
+  const router = useRouter();
   const [email, setEmail] = useState("");
+  const [otpCode, setOtpCode] = useState("");
   const [loading, setLoading] = useState(false);
+  const [verifyingCode, setVerifyingCode] = useState(false);
   const [sent, setSent] = useState(false);
 
   const handleReset = async (e: React.FormEvent) => {
@@ -37,7 +42,7 @@ function ForgotPasswordContent() {
     setLoading(true);
 
     const supabase = createSupabaseBrowserClient();
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
       redirectTo: getAuthCallbackUrl("/auth/update-password"),
     });
 
@@ -49,7 +54,35 @@ function ForgotPasswordContent() {
     }
 
     setSent(true);
-    toast.success("Check your email for a password reset link.");
+    setOtpCode("");
+    toast.success("Check your email for a password reset link or code.");
+  };
+
+  const handleVerifyResetCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanCode = normalizeOtpCode(otpCode);
+    if (!isValidOtpCode(cleanCode)) {
+      toast.error("Enter the 6- or 8-digit reset code from your email.");
+      return;
+    }
+
+    setVerifyingCode(true);
+    const supabase = createSupabaseBrowserClient();
+    const { error } = await supabase.auth.verifyOtp({
+      email: email.trim(),
+      token: cleanCode,
+      type: "recovery",
+    });
+
+    if (error) {
+      toast.error(error.message);
+      setVerifyingCode(false);
+      return;
+    }
+
+    toast.success("Code verified. Choose a new password.");
+    router.push("/auth/update-password");
+    router.refresh();
   };
 
   return (
@@ -64,12 +97,12 @@ function ForgotPasswordContent() {
             <Logo />
           </div>
           <CardTitle className="text-[22px] font-semibold tracking-[-0.025em]">
-            Reset password
+            {sent ? "Check your inbox" : "Reset password"}
           </CardTitle>
           <CardDescription className="text-[14px]">
             {sent
-              ? "If an account exists for that email, we sent a reset link."
-              : "Enter your email and we will send you a link to choose a new password."}
+              ? "Click the reset link in your email, or enter the one-time reset code below."
+              : "Enter your email and we will send you a link and code to choose a new password."}
           </CardDescription>
         </CardHeader>
         {!sent ? (
@@ -109,24 +142,62 @@ function ForgotPasswordContent() {
             </CardFooter>
           </form>
         ) : (
-          <CardFooter className="flex flex-col gap-3.5 rounded-b-3xl bg-transparent px-7 pt-4 pb-8">
-            <Button
-              type="button"
-              variant="outline"
-              className="h-10 w-full rounded-xl"
-              onClick={() => setSent(false)}
-            >
-              Send another link
-            </Button>
-            <p className="pt-1 text-center text-[13.5px] text-ink-500">
-              <Link
-                href="/login"
-                className="font-semibold text-navy-950 hover:text-brand-600"
+          <form onSubmit={handleVerifyResetCode}>
+            <CardContent className="space-y-4 px-7 py-5">
+              <div className="flex items-center gap-2.5 rounded-xl bg-brand-50 px-3.5 py-2.5 text-[13px] text-navy-950">
+                <MailCheck className="h-4 w-4 shrink-0 text-brand-600" />
+                <span className="truncate">
+                  Sent to <strong className="font-semibold">{email.trim()}</strong>
+                </span>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="reset-otp-code">Password reset code</Label>
+                <Input
+                  id="reset-otp-code"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  placeholder="00000000"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(normalizeOtpCode(e.target.value))}
+                  className="h-12 text-center font-mono text-lg font-semibold tracking-[0.28em]"
+                  autoFocus
+                  required
+                />
+              </div>
+            </CardContent>
+            <CardFooter className="flex flex-col gap-3 rounded-b-3xl bg-transparent px-7 pt-1 pb-8">
+              <Button
+                type="submit"
+                className="h-10 w-full rounded-xl font-semibold"
+                disabled={verifyingCode || !isValidOtpCode(otpCode)}
               >
-                Back to sign in
-              </Link>
-            </p>
-          </CardFooter>
+                {verifyingCode && (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                )}
+                Verify code &amp; reset password
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-10 w-full rounded-xl"
+                onClick={() => {
+                  setSent(false);
+                  setOtpCode("");
+                }}
+              >
+                Send another link
+              </Button>
+              <p className="pt-1 text-center text-[13.5px] text-ink-500">
+                <Link
+                  href="/login"
+                  className="font-semibold text-navy-950 hover:text-brand-600"
+                >
+                  Back to sign in
+                </Link>
+              </p>
+            </CardFooter>
+          </form>
         )}
       </Card>
     </div>
