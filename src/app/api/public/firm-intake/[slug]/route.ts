@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getOrganizationForPublicFirmIntake } from "@/lib/client-intake/firm-intake-session";
+import {
+  FIRM_INTAKE_COOKIE,
+  FirmIntakeRateLimitError,
+  firmIntakeCookieOptions,
+  getOrganizationForPublicFirmIntake,
+  resolveFirmIntakeTokenForOrg,
+} from "@/lib/client-intake/firm-intake-session";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 function clientIp(req: NextRequest): string {
@@ -34,4 +40,44 @@ export async function GET(
     firmName: org.name,
     slug: org.intakeSlug,
   });
+}
+
+/** Starts or resumes a browser's firm intake session and persists its httpOnly cookie. */
+export async function POST(
+  req: NextRequest,
+  { params }: { params: Promise<{ slug: string }> },
+) {
+  const { slug } = await params;
+  const org = await getOrganizationForPublicFirmIntake(slug);
+  if (!org) {
+    return NextResponse.json({ error: "Intake is not available." }, { status: 404 });
+  }
+
+  const existingToken = req.cookies.get(FIRM_INTAKE_COOKIE)?.value?.trim() || null;
+
+  let token: string;
+  try {
+    token = await resolveFirmIntakeTokenForOrg(org, {
+      clientIp: clientIp(req),
+      existingToken,
+    });
+  } catch (error) {
+    if (error instanceof FirmIntakeRateLimitError || (error instanceof Error && error.message === "rate_limited")) {
+      const retryAfterSec = error instanceof FirmIntakeRateLimitError ? error.retryAfterSec : 60;
+      return NextResponse.json(
+        { error: "rate_limited" },
+        { status: 429, headers: { "Retry-After": String(retryAfterSec) } },
+      );
+    }
+    throw error;
+  }
+
+  const response = NextResponse.json(
+    { token },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+  if (existingToken !== token) {
+    response.cookies.set(FIRM_INTAKE_COOKIE, token, firmIntakeCookieOptions());
+  }
+  return response;
 }

@@ -36,23 +36,40 @@ function linkUsableForFirmSession(
   return true;
 }
 
+export class FirmIntakeRateLimitError extends Error {
+  readonly retryAfterSec: number;
+
+  constructor(retryAfterSec = 60) {
+    super("rate_limited");
+    this.name = "FirmIntakeRateLimitError";
+    this.retryAfterSec = retryAfterSec;
+  }
+}
+
+export async function findUsableFirmIntakeTokenForOrg(
+  organizationId: string,
+  existingToken?: string | null,
+): Promise<string | null> {
+  const existing = existingToken?.trim();
+  if (!existing) return null;
+  const link = await getClientIntakeLinkByToken(existing);
+  return linkUsableForFirmSession(link, organizationId) ? link!.token : null;
+}
+
 export async function resolveFirmIntakeTokenForOrg(
   org: Pick<Organization, "id" | "intakeSlug">,
   options: { clientIp?: string; existingToken?: string | null },
 ): Promise<string> {
-  const existing = options.existingToken?.trim();
-  if (existing) {
-    const link = await getClientIntakeLinkByToken(existing);
-    if (linkUsableForFirmSession(link, org.id)) {
-      return link!.token;
-    }
+  const usable = await findUsableFirmIntakeTokenForOrg(org.id, options.existingToken);
+  if (usable) {
+    return usable;
   }
 
   if (options.clientIp) {
     const slugKey = org.intakeSlug ?? org.id;
     const limit = checkRateLimit(`firm-intake-create:${slugKey}:${options.clientIp}`, 8, 3_600_000);
     if (!limit.allowed) {
-      throw new Error("rate_limited");
+      throw new FirmIntakeRateLimitError(limit.retryAfterSec ?? 60);
     }
   }
 
