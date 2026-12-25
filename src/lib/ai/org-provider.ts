@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import {
   createAiProvider,
   getProviderFromEnv,
+  resolveEnvProviderConfig,
   type AiProvider,
   type IAiProvider,
 } from "@/lib/ai/provider";
@@ -16,17 +17,7 @@ export class AiNotConfiguredError extends Error {
 }
 
 function hasEnvAiCredentials(): boolean {
-  const provider = (process.env.AI_PROVIDER ?? "openai") as AiProvider;
-  if (provider === "bedrock") {
-    return Boolean(
-      process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY,
-    );
-  }
-  return Boolean(
-    process.env.OPENAI_API_KEY ??
-      process.env.OPENROUTER_API_KEY ??
-      process.env.ANTHROPIC_API_KEY,
-  );
+  return resolveEnvProviderConfig() !== null;
 }
 
 export async function getAiProviderForOrganization(

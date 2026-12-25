@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { parseCompletionJson } from "@/lib/ai/parse-completion-json";
 import {
   createAiProvider,
   getProviderFromEnv,
@@ -25,9 +26,5 @@ export async function resolveOrgAiProvider(
 }
 
 export function parseAiJson(content: string): unknown {
-  let jsonStr = content.trim();
-  if (jsonStr.startsWith("```")) {
-    jsonStr = jsonStr.replace(/^```(?:json)?\n?/, "").replace(/\n?```$/, "");
-  }
-  return JSON.parse(jsonStr);
+  return parseCompletionJson<unknown>(content);
 }
