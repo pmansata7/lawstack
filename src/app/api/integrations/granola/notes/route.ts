@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       {
         error:
-          "Add a Granola API key in Settings → AI (Connectors → API keys in Granola).",
+          "Granola sync is not configured for this workspace. Upload a Granola JSON export file instead, or contact your Lawstack administrator.",
         configured: false,
       },
       { status: 400 },

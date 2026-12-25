@@ -10,7 +10,6 @@ import {
   Building2,
   ChevronDown,
   ChevronRight,
-  Cpu,
   FileText,
   FolderOpen,
   Home,
@@ -18,12 +17,14 @@ import {
   LogOut,
   Plug,
   Plus,
+  ShieldCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/brand/logo";
 import { ExampleCaseButton } from "@/components/dashboard/example-case-button";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { SUPER_ADMIN_PATH } from "@/lib/auth/super-admin";
 import {
   WORKFLOW_STAGES,
   formatOrgTypeLabel,
@@ -39,6 +40,7 @@ export interface DashboardSidebarProps {
   orgType: string;
   email: string;
   role?: string;
+  isSuperAdmin?: boolean;
   caseCount?: number;
   latestCase?: {
     id: string;
@@ -58,7 +60,6 @@ const PRIMARY_NAV = [
 ] as const;
 
 const SETTINGS_NAV = [
-  { href: "/settings/ai", label: "AI Provider", icon: Cpu, exact: false },
   {
     href: "/settings/templates",
     label: "Firm Templates",
@@ -85,6 +86,7 @@ export function DashboardSidebar({
   orgType,
   email,
   role = "ATTORNEY",
+  isSuperAdmin = false,
   caseCount = 0,
   latestCase = null,
   aiReady = false,
@@ -354,7 +356,35 @@ export function DashboardSidebar({
                   <item.icon className="h-4 w-4 shrink-0" />
                   {item.label}
                 </span>
-                {item.href === "/settings/ai" && (
+              </Link>
+            );
+          })}
+        </nav>
+
+        {/* Super Admin navigation — strictly hidden from non-super-admin accounts */}
+        {isSuperAdmin && (
+          <nav aria-label="Super Admin" className="space-y-1">
+            <p className="px-3 pb-1 text-[11px] font-semibold text-ink-400">
+              Admin
+            </p>
+            {(() => {
+              const active = isPathActive(SUPER_ADMIN_PATH, false);
+              return (
+                <Link
+                  href={SUPER_ADMIN_PATH}
+                  onClick={onNavigate}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "flex items-center justify-between rounded-xl px-3 py-2 text-[13.5px] font-medium transition-all",
+                    active
+                      ? "bg-navy-950 text-white shadow-xs"
+                      : "text-ink-700 hover:bg-white/70 hover:text-navy-950",
+                  )}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <ShieldCheck className="h-4 w-4 shrink-0" />
+                    Super Admin
+                  </span>
                   <span
                     className={cn(
                       "rounded-full px-2 py-0.5 text-[10.5px] font-semibold",
@@ -367,11 +397,11 @@ export function DashboardSidebar({
                   >
                     {aiReady ? "Ready" : "Setup"}
                   </span>
-                )}
-              </Link>
-            );
-          })}
-        </nav>
+                </Link>
+              );
+            })()}
+          </nav>
+        )}
       </div>
 
       {/* Organization identity & sign out */}

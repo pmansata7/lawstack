@@ -23,6 +23,7 @@ export default async function SettingsLayout({
       orgType={session.orgType}
       email={session.email}
       role={session.role}
+      isSuperAdmin={session.isSuperAdmin}
       caseCount={sidebarContext.caseCount}
       latestCase={sidebarContext.latestCase}
       aiReady={sidebarContext.aiReady}

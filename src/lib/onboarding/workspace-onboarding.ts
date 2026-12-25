@@ -24,7 +24,7 @@ function hasEnvAiCredentials(): boolean {
 export async function getWorkspaceOnboarding(
   userId: string,
   organizationId: string,
-  context?: { orgType?: string; role?: string },
+  context?: { orgType?: string; role?: string; isSuperAdmin?: boolean },
 ): Promise<{
   progress: OnboardingProgress;
   steps: OnboardingStepView[];
@@ -78,14 +78,20 @@ export async function getWorkspaceOnboarding(
     manualSteps: progress.manualSteps,
     orgType: context?.orgType,
     role: context?.role,
+    isSuperAdmin: context?.isSuperAdmin,
   });
 
   const primaryCaseId = orgCases[0]?.id;
   if (primaryCaseId) {
     const factsHref = `/cases/${primaryCaseId}/facts`;
     const analysisHref = `/cases/${primaryCaseId}/analysis`;
-    steps[2] = { ...steps[2], href: factsHref };
-    steps[3] = { ...steps[3], href: analysisHref };
+    for (let i = 0; i < steps.length; i++) {
+      if (steps[i].id === "build_record") {
+        steps[i] = { ...steps[i], href: factsHref };
+      } else if (steps[i].id === "run_analysis") {
+        steps[i] = { ...steps[i], href: analysisHref };
+      }
+    }
   }
 
   const showPanel =

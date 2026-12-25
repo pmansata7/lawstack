@@ -1,42 +1,75 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth/session";
+import { getSessionFromRequest } from "@/lib/auth/session-from-request";
+import { isSuperAdminSession } from "@/lib/auth/super-admin";
+import {
+  isValidAiProvider,
+  updateOrganizationAiSettingForSuperAdmin,
+} from "@/lib/admin/ai-settings-admin";
 import { prisma } from "@/lib/prisma";
 
 export async function PATCH(req: NextRequest) {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const session = await getSessionFromRequest(req);
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (!isSuperAdminSession(session)) {
+    return NextResponse.json(
+      { error: "Forbidden: super admin access required" },
+      { status: 403 },
+    );
+  }
 
-  const body = await req.json();
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object") {
+    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  }
 
-  const updated = await prisma.aiSetting.upsert({
-    where: { organizationId: session.orgId },
-    create: {
-      organizationId: session.orgId,
-      provider: body.provider ?? "openai",
-      apiKey: body.apiKey,
-      granolaApiKey: body.granolaApiKey,
-      model: body.model ?? "gpt-4o",
-      analysisModel: body.analysisModel || null,
-      draftingModel: body.draftingModel || null,
-      temperature: body.temperature ?? 0.7,
-    },
-    update: {
-      provider: body.provider,
-      apiKey: body.apiKey || undefined,
-      granolaApiKey: body.granolaApiKey || undefined,
-      model: body.model,
-      analysisModel: body.analysisModel || null,
-      draftingModel: body.draftingModel || null,
-      temperature: body.temperature,
-    },
+  if (body.provider !== undefined && !isValidAiProvider(body.provider)) {
+    return NextResponse.json({ error: "Invalid AI provider" }, { status: 400 });
+  }
+
+  const updated = await updateOrganizationAiSettingForSuperAdmin({
+    organizationId: session.orgId,
+    provider: typeof body.provider === "string" ? body.provider : undefined,
+    model: typeof body.model === "string" ? body.model : undefined,
+    analysisModel:
+      typeof body.analysisModel === "string" || body.analysisModel === null
+        ? body.analysisModel
+        : undefined,
+    draftingModel:
+      typeof body.draftingModel === "string" || body.draftingModel === null
+        ? body.draftingModel
+        : undefined,
+    temperature:
+      typeof body.temperature === "number" ? body.temperature : undefined,
+    apiKey: typeof body.apiKey === "string" ? body.apiKey : undefined,
+    granolaApiKey:
+      typeof body.granolaApiKey === "string" ? body.granolaApiKey : undefined,
+    clearApiKey: Boolean(body.clearApiKey),
+    clearGranolaApiKey: Boolean(body.clearGranolaApiKey),
   });
+
+  if (!updated) {
+    return NextResponse.json(
+      { error: "Organization not found" },
+      { status: 404 },
+    );
+  }
 
   return NextResponse.json({ settings: updated });
 }
 
-export async function GET() {
-  const session = await getSession();
-  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+export async function GET(req: NextRequest) {
+  const session = await getSessionFromRequest(req);
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  if (!isSuperAdminSession(session)) {
+    return NextResponse.json(
+      { error: "Forbidden: super admin access required" },
+      { status: 403 },
+    );
+  }
 
   const settings = await prisma.aiSetting.findUnique({
     where: { organizationId: session.orgId },

@@ -7,7 +7,7 @@ import type { TranscriptSegment } from "@/lib/transcripts/format-segments";
 export class TranscriptionNotConfiguredError extends Error {
   constructor() {
     super(
-      "Audio transcription requires an OpenAI API key in Settings → AI (Whisper), or OPENAI_API_KEY on the server.",
+      "Audio transcription is not configured for this workspace. Please contact your Lawstack administrator.",
     );
     this.name = "TranscriptionNotConfiguredError";
   }

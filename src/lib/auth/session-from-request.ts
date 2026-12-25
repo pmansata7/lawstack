@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { getRequestUser } from "@/lib/auth/get-request-user";
 import { provisionOrganizationForUser } from "@/lib/auth/provision-organization";
 import type { SessionUser } from "@/lib/auth/session";
+import { isSuperAdminEmail } from "@/lib/auth/super-admin";
 import { prisma } from "@/lib/prisma";
 
 async function memberToSession(
@@ -22,6 +23,7 @@ async function memberToSession(
     orgName: member.organization.name,
     orgType: member.organization.type,
     role: member.role,
+    isSuperAdmin: isSuperAdminEmail(email),
   };
 }
 
@@ -31,7 +33,7 @@ export async function getSessionFromRequest(
   const user = await getRequestUser(req);
   if (!user?.email) return null;
 
-  let session = await memberToSession(user.id, user.email);
+  const session = await memberToSession(user.id, user.email);
   if (session) return session;
 
   const orgName = user.user_metadata?.org_name as string | undefined;

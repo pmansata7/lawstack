@@ -1,5 +1,6 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { isSuperAdminEmail } from "@/lib/auth/super-admin";
 import { prisma } from "@/lib/prisma";
 
 export interface SessionUser {
@@ -9,6 +10,7 @@ export interface SessionUser {
   orgName: string;
   orgType: string;
   role: string;
+  isSuperAdmin: boolean;
 }
 
 export async function getSession(): Promise<SessionUser | null> {
@@ -44,6 +46,7 @@ export async function getSession(): Promise<SessionUser | null> {
       orgName: member.organization.name,
       orgType: member.organization.type,
       role: member.role,
+      isSuperAdmin: isSuperAdminEmail(user.email),
     };
   } catch (error) {
     console.error("getSession error:", error);
