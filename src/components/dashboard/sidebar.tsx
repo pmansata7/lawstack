@@ -12,18 +12,21 @@ import {
   ChevronRight,
   Cpu,
   FileText,
+  FlaskConical,
   FolderOpen,
   Home,
   Inbox,
   LogOut,
   Plug,
   Plus,
+  ShieldCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/brand/logo";
 import { ExampleCaseButton } from "@/components/dashboard/example-case-button";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { isAdminRole } from "@/lib/evals/scoring";
 import {
   WORKFLOW_STAGES,
   formatOrgTypeLabel,
@@ -78,6 +81,11 @@ const SETTINGS_NAV = [
     exact: false,
   },
   { href: "/settings", label: "Organization", icon: Building2, exact: true },
+] as const;
+
+const ADMIN_NAV = [
+  { href: "/admin", label: "Overview", icon: ShieldCheck, exact: true },
+  { href: "/admin/evals", label: "Evals", icon: FlaskConical, exact: false },
 ] as const;
 
 export function DashboardSidebar({
@@ -372,6 +380,37 @@ export function DashboardSidebar({
             );
           })}
         </nav>
+
+        {/* Admin navigation (OWNER / ADMIN only) */}
+        {isAdminRole(role) && (
+          <nav aria-label="Admin" className="space-y-1">
+            <p className="px-3 pb-1 text-[11px] font-semibold text-ink-400">
+              Admin
+            </p>
+            {ADMIN_NAV.map((item) => {
+              const active = isPathActive(item.href, item.exact);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={onNavigate}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "flex items-center justify-between rounded-xl px-3 py-2 text-[13.5px] font-medium transition-all",
+                    active
+                      ? "bg-navy-950 text-white shadow-xs"
+                      : "text-ink-700 hover:bg-white/70 hover:text-navy-950",
+                  )}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <item.icon className="h-4 w-4 shrink-0" />
+                    {item.label}
+                  </span>
+                </Link>
+              );
+            })}
+          </nav>
+        )}
       </div>
 
       {/* Organization identity & sign out */}

@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { ArrowRight, FlaskConical, Loader2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Loader2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { getAuthFetchHeaders } from "@/lib/auth/auth-fetch-headers";
 
 export function AnalyticsDashboard() {
@@ -15,12 +17,17 @@ export function AnalyticsDashboard() {
     events: Array<{ name: string; count: number }>;
   } | null>(null);
   const [evalOutput, setEvalOutput] = useState<string | null>(null);
+  const [evalRunId, setEvalRunId] = useState<string | null>(null);
+  const [evalStatus, setEvalStatus] = useState<string | null>(null);
   const [evalLoading, setEvalLoading] = useState(false);
 
   useEffect(() => {
     void (async () => {
       const headers = await getAuthFetchHeaders();
-      const res = await fetch("/api/analytics/summary", { credentials: "same-origin", headers });
+      const res = await fetch("/api/analytics/summary", {
+        credentials: "same-origin",
+        headers,
+      });
       if (res.ok) setSummary(await res.json());
     })();
   }, []);
@@ -29,9 +36,19 @@ export function AnalyticsDashboard() {
     setEvalLoading(true);
     try {
       const headers = await getAuthFetchHeaders();
-      const res = await fetch("/api/evals/run", { method: "POST", credentials: "same-origin", headers });
+      const res = await fetch("/api/evals/run", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          ...headers,
+        },
+        body: JSON.stringify({ mode: "deterministic" }),
+      });
       const data = await res.json();
       setEvalOutput(data.output ?? data.error ?? "No output");
+      setEvalRunId(data.run?.id ?? null);
+      setEvalStatus(data.run?.status ?? (data.ok ? "PASSED" : "FAILED"));
     } finally {
       setEvalLoading(false);
     }
@@ -48,7 +65,9 @@ export function AnalyticsDashboard() {
         <MetricCard title="Intake completed" value={summary.intakeCompleted} />
       </div>
       <Card>
-        <CardHeader><CardTitle className="text-base">Event breakdown</CardTitle></CardHeader>
+        <CardHeader>
+          <CardTitle className="text-base">Event breakdown</CardTitle>
+        </CardHeader>
         <CardContent className="text-sm">
           <ul className="space-y-1">
             {summary.events.map((e) => (
@@ -61,16 +80,41 @@ export function AnalyticsDashboard() {
         </CardContent>
       </Card>
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle className="text-base">Eval harness</CardTitle>
-          <Button size="sm" onClick={runEval} disabled={evalLoading}>
-            {evalLoading && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
-            Run smoke eval
-          </Button>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2">
+            <FlaskConical className="h-4 w-4 text-brand-600" />
+            <CardTitle className="text-base">Evaluation suite</CardTitle>
+            {evalStatus && (
+              <Badge
+                variant={evalStatus === "PASSED" ? "secondary" : "destructive"}
+                className={
+                  evalStatus === "PASSED"
+                    ? "bg-success-500/10 text-success-500"
+                    : undefined
+                }
+              >
+                {evalStatus}
+              </Badge>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="outline" asChild>
+              <Link href={evalRunId ? `/admin/evals?run=${evalRunId}` : "/admin/evals"}>
+                Open Admin Evals
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </Button>
+            <Button size="sm" onClick={runEval} disabled={evalLoading}>
+              {evalLoading && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
+              Run deterministic evals
+            </Button>
+          </div>
         </CardHeader>
         {evalOutput && (
           <CardContent>
-            <pre className="max-h-48 overflow-auto rounded bg-muted p-3 text-xs">{evalOutput}</pre>
+            <pre className="max-h-56 overflow-auto rounded-xl bg-muted p-3 font-mono text-xs">
+              {evalOutput}
+            </pre>
           </CardContent>
         )}
       </Card>
@@ -82,7 +126,9 @@ function MetricCard({ title, value }: { title: string; value: number }) {
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-sm font-medium text-ink-500">{title}</CardTitle>
+        <CardTitle className="text-sm font-medium text-ink-500">
+          {title}
+        </CardTitle>
       </CardHeader>
       <CardContent>
         <p className="font-heading text-3xl font-bold tracking-[-0.03em] text-navy-950 tabular-nums">

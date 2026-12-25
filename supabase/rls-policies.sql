@@ -25,6 +25,8 @@ ALTER TABLE client_intake_links ENABLE ROW LEVEL SECURITY;
 ALTER TABLE firm_templates ENABLE ROW LEVEL SECURITY;
 ALTER TABLE case_tasks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE analytics_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE eval_runs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE eval_case_results ENABLE ROW LEVEL SECURITY;
 
 -- ─── Organizations ─────────────────────────────────────────────────
 DROP POLICY IF EXISTS "org_members_can_read_orgs" ON organizations;
@@ -459,6 +461,53 @@ CREATE POLICY "members_can_insert_analytics_events" ON analytics_events
       SELECT 1 FROM org_members m
       WHERE m.organization_id = analytics_events.organization_id
         AND m.user_id = auth.uid()::text
+    )
+  );
+
+-- ─── Eval Runs & Case Results (Admin) ───────────────────────────────
+DROP POLICY IF EXISTS "admins_can_read_eval_runs" ON eval_runs;
+CREATE POLICY "admins_can_read_eval_runs" ON eval_runs
+  FOR SELECT USING (
+    EXISTS (
+      SELECT 1 FROM org_members m
+      WHERE m.organization_id = eval_runs.organization_id
+        AND m.user_id = auth.uid()::text
+        AND m.role IN ('OWNER', 'ADMIN')
+    )
+  );
+
+DROP POLICY IF EXISTS "admins_can_modify_eval_runs" ON eval_runs;
+CREATE POLICY "admins_can_modify_eval_runs" ON eval_runs
+  FOR ALL USING (
+    EXISTS (
+      SELECT 1 FROM org_members m
+      WHERE m.organization_id = eval_runs.organization_id
+        AND m.user_id = auth.uid()::text
+        AND m.role IN ('OWNER', 'ADMIN')
+    )
+  );
+
+DROP POLICY IF EXISTS "admins_can_read_eval_case_results" ON eval_case_results;
+CREATE POLICY "admins_can_read_eval_case_results" ON eval_case_results
+  FOR SELECT USING (
+    EXISTS (
+      SELECT 1 FROM eval_runs r
+      JOIN org_members m ON m.organization_id = r.organization_id
+      WHERE r.id = eval_case_results.eval_run_id
+        AND m.user_id = auth.uid()::text
+        AND m.role IN ('OWNER', 'ADMIN')
+    )
+  );
+
+DROP POLICY IF EXISTS "admins_can_modify_eval_case_results" ON eval_case_results;
+CREATE POLICY "admins_can_modify_eval_case_results" ON eval_case_results
+  FOR ALL USING (
+    EXISTS (
+      SELECT 1 FROM eval_runs r
+      JOIN org_members m ON m.organization_id = r.organization_id
+      WHERE r.id = eval_case_results.eval_run_id
+        AND m.user_id = auth.uid()::text
+        AND m.role IN ('OWNER', 'ADMIN')
     )
   );
 
