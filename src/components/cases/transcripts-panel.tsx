@@ -23,6 +23,7 @@ import {
   RefreshCw,
   CloudDownload,
 } from "lucide-react";
+import Link from "next/link";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { getAuthFetchHeaders } from "@/lib/auth/auth-fetch-headers";
@@ -161,7 +162,11 @@ export function TranscriptsPanel({
     setGranolaLoading(true);
     setGranolaError(null);
     try {
-      const res = await fetch("/api/integrations/granola/notes");
+      const headers = await getAuthFetchHeaders();
+      const res = await fetch("/api/integrations/granola/notes", {
+        credentials: "same-origin",
+        headers,
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setGranolaNotes([]);
@@ -379,20 +384,28 @@ export function TranscriptsPanel({
                 <CloudDownload className="h-4 w-4 text-primary" />
                 Import from Granola
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={granolaLoading}
-                onClick={() => void loadGranolaNotes()}
-              >
-                {granolaLoading ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                ) : (
-                  <RefreshCw className="mr-2 h-4 w-4" />
-                )}
-                Load notes
-              </Button>
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/settings/integrations"
+                  className="text-xs font-medium text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                >
+                  Personal API key
+                </Link>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={granolaLoading}
+                  onClick={() => void loadGranolaNotes()}
+                >
+                  {granolaLoading ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <RefreshCw className="mr-2 h-4 w-4" />
+                  )}
+                  Load notes
+                </Button>
+              </div>
             </div>
             {granolaError && (
               <p className="text-sm text-destructive">{granolaError}</p>

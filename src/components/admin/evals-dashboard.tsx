@@ -213,7 +213,7 @@ export function AdminEvalsDashboard({
 
     if (runMode === "live" && !aiProvider.configured) {
       toast.error(
-        "Configure an AI provider in Admin → API Keys & AI before running Live AI evals.",
+        "Configure platform AI environment keys (see Admin → Platform Keys & AI) before running Live AI evals.",
       );
       return;
     }
@@ -437,7 +437,7 @@ export function AdminEvalsDashboard({
                     )}
                     title={
                       disabled
-                        ? "Configure an AI provider in Admin → API Keys & AI first"
+                        ? "Configure platform AI keys (Admin → Platform Keys & AI) first"
                         : undefined
                     }
                   >

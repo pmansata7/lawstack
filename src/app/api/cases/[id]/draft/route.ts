@@ -95,11 +95,7 @@ export async function POST(
   }
 
   try {
-    const provider = await resolveOrgAiProvider(
-      session.orgId,
-      (await prisma.aiSetting.findUnique({ where: { organizationId: session.orgId } }))
-        ?.draftingModel,
-    );
+    const provider = await resolveOrgAiProvider(session.orgId);
 
     const result = await provider.generateCompletion(
       [

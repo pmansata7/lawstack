@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { hasPlatformAiCredentials } from "@/lib/ai/provider";
 import {
   buildOnboardingSteps,
   onboardingComplete,
@@ -6,20 +7,6 @@ import {
   type OnboardingProgress,
   type OnboardingStepView,
 } from "@/lib/onboarding/state";
-
-function hasEnvAiCredentials(): boolean {
-  const provider = process.env.AI_PROVIDER ?? "openai";
-  if (provider === "bedrock") {
-    return Boolean(
-      process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY,
-    );
-  }
-  return Boolean(
-    process.env.OPENAI_API_KEY ??
-      process.env.OPENROUTER_API_KEY ??
-      process.env.ANTHROPIC_API_KEY,
-  );
-}
 
 export async function getWorkspaceOnboarding(
   userId: string,
@@ -37,11 +24,7 @@ export async function getWorkspaceOnboarding(
 
   const progress = parseOnboardingProgress(member?.onboarding);
 
-  const [aiSetting, caseAgg, orgCases] = await Promise.all([
-    prisma.aiSetting.findUnique({
-      where: { organizationId },
-      select: { apiKey: true },
-    }),
+  const [caseAgg, orgCases] = await Promise.all([
     prisma.case.aggregate({
       where: { organizationId },
       _count: { id: true },
@@ -63,7 +46,7 @@ export async function getWorkspaceOnboarding(
     }),
   ]);
 
-  const aiReady = Boolean(aiSetting?.apiKey) || hasEnvAiCredentials();
+  const aiReady = hasPlatformAiCredentials();
   const caseCount = caseAgg._count.id;
   const hasFactsOrEvidence = orgCases.some(
     (c) => c._count.facts > 0 || c._count.evidence > 0,

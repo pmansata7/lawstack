@@ -13,8 +13,9 @@ import {
 import { AdminApiKeysPanel } from "@/components/admin/admin-api-keys-panel";
 
 export const metadata: Metadata = {
-  title: "Super Admin — API Keys & AI · Lawstack",
-  description: "Super admin controls for Lawstack API keys and AI provider routing.",
+  title: "Super Admin — Platform Keys & AI · Lawstack",
+  description:
+    "Super admin status for Lawstack platform environment keys and organization AI model routing.",
 };
 
 export default async function AdminPage() {

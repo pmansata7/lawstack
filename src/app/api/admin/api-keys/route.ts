@@ -48,7 +48,10 @@ export async function PATCH(req: NextRequest) {
 
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object") {
-    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid request body" },
+      { status: 400 },
+    );
   }
 
   let organizationId =
@@ -90,11 +93,7 @@ export async function PATCH(req: NextRequest) {
         : undefined,
     temperature:
       typeof body.temperature === "number" ? body.temperature : undefined,
-    apiKey: typeof body.apiKey === "string" ? body.apiKey : undefined,
-    granolaApiKey:
-      typeof body.granolaApiKey === "string" ? body.granolaApiKey : undefined,
-    clearApiKey: Boolean(body.clearApiKey),
-    clearGranolaApiKey: Boolean(body.clearGranolaApiKey),
+    resetToPlatformDefault: Boolean(body.resetToPlatformDefault),
   });
 
   if (!updated) {

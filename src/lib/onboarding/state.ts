@@ -74,9 +74,9 @@ export function buildOnboardingSteps(input: {
   if (input.isSuperAdmin) {
     steps.push({
       id: "configure_ai",
-      title: "Configure AI keys",
+      title: "Configure platform AI",
       description:
-        "Verify platform env keys or add organization overrides in Super Admin so intake, analysis, and drafting can run.",
+        "Verify platform environment keys and AI model routing in Super Admin so intake, analysis, and drafting can run.",
       href: "/admin",
       done: input.aiReady || Boolean(input.manualSteps.configure_ai),
     });

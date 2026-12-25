@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "Live AI evals require a configured AI provider in Admin → API Keys & AI or server environment keys.",
+            "Live AI evals require configured platform environment keys (see Admin → Platform Keys & AI).",
         },
         { status: 400 },
       );

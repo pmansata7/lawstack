@@ -20,13 +20,6 @@ async function main() {
     update: {},
   });
 
-  // Create AI settings
-  await prisma.aiSetting.upsert({
-    where: { organizationId: org.id },
-    create: { organizationId: org.id },
-    update: {},
-  });
-
   // Create demo case
   const demoCase = await prisma.case.create({
     data: {

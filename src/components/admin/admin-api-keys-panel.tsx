@@ -1,18 +1,18 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   Building2,
   CheckCircle2,
-  Eye,
-  EyeOff,
-  KeyRound,
   Loader2,
+  RotateCcw,
   Save,
   Server,
   ShieldCheck,
-  Trash2,
+  SlidersHorizontal,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -40,8 +40,13 @@ import type {
   PlatformEnvStatus,
   SanitizedOrgAiSetting,
 } from "@/lib/admin/ai-settings-admin";
+import type { AiProvider } from "@/lib/ai/provider";
 
-const PROVIDERS = [
+const PROVIDERS: ReadonlyArray<{
+  value: AiProvider;
+  label: string;
+  models: readonly string[];
+}> = [
   {
     value: "openai",
     label: "OpenAI (GPT-4o, GPT-4 Turbo)",
@@ -78,7 +83,7 @@ const PROVIDERS = [
       "meta.llama3-70b-instruct-v1:0",
     ],
   },
-] as const;
+];
 
 const ENV_PROVIDER_ROWS: Array<{
   key: keyof PlatformEnvStatus["providers"];
@@ -93,7 +98,12 @@ const ENV_PROVIDER_ROWS: Array<{
     label: "AWS Bedrock",
     envVar: "AWS_ACCESS_KEY_ID / SECRET",
   },
-  { key: "granola", label: "Granola", envVar: "GRANOLA_API_KEY" },
+  { key: "resend", label: "Resend Email", envVar: "RESEND_API_KEY" },
+  {
+    key: "twilio",
+    label: "Twilio Voice Intake",
+    envVar: "TWILIO_ACCOUNT_SID / AUTH_TOKEN",
+  },
 ];
 
 interface AdminApiKeysPanelProps {
@@ -124,7 +134,9 @@ export function AdminApiKeysPanel({
     organizations[0] ??
     null;
 
-  const [provider, setProvider] = useState(selectedOrg?.provider ?? "openai");
+  const [provider, setProvider] = useState<AiProvider>(
+    selectedOrg?.provider ?? platformEnv.defaultProvider,
+  );
   const [model, setModel] = useState(selectedOrg?.model ?? "gpt-4o");
   const [analysisModel, setAnalysisModel] = useState(
     selectedOrg?.analysisModel ?? "",
@@ -135,9 +147,6 @@ export function AdminApiKeysPanel({
   const [temperature, setTemperature] = useState(
     selectedOrg?.temperature ?? 0.7,
   );
-  const [apiKey, setApiKey] = useState("");
-  const [granolaApiKey, setGranolaApiKey] = useState("");
-  const [showKey, setShowKey] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const syncFormForOrg = (org: SanitizedOrgAiSetting | undefined) => {
@@ -147,9 +156,6 @@ export function AdminApiKeysPanel({
     setAnalysisModel(org.analysisModel);
     setDraftingModel(org.draftingModel);
     setTemperature(org.temperature);
-    setApiKey("");
-    setGranolaApiKey("");
-    setShowKey(false);
   };
 
   const handleSelectOrg = (orgId: string | null) => {
@@ -161,15 +167,13 @@ export function AdminApiKeysPanel({
 
   const currentProvider = PROVIDERS.find((p) => p.value === provider);
   const availableModels = currentProvider
-    ? currentProvider.models.includes(model as never)
+    ? currentProvider.models.includes(model)
       ? [...currentProvider.models]
       : [model, ...currentProvider.models].filter(Boolean)
     : [model].filter(Boolean);
+  const selectedProviderHasEnvKey = platformEnv.providers[provider];
 
-  const submitUpdate = async (extra?: {
-    clearApiKey?: boolean;
-    clearGranolaApiKey?: boolean;
-  }) => {
+  const submitUpdate = async (extra?: { resetToPlatformDefault?: boolean }) => {
     if (!selectedOrg) return;
     setSaving(true);
     try {
@@ -178,24 +182,25 @@ export function AdminApiKeysPanel({
         method: "PATCH",
         credentials: "same-origin",
         headers,
-        body: JSON.stringify({
-          organizationId: selectedOrg.organizationId,
-          provider,
-          model,
-          analysisModel,
-          draftingModel,
-          temperature,
-          apiKey: extra?.clearApiKey ? undefined : apiKey || undefined,
-          granolaApiKey: extra?.clearGranolaApiKey
-            ? undefined
-            : granolaApiKey || undefined,
-          clearApiKey: extra?.clearApiKey ?? false,
-          clearGranolaApiKey: extra?.clearGranolaApiKey ?? false,
-        }),
+        body: JSON.stringify(
+          extra?.resetToPlatformDefault
+            ? {
+                organizationId: selectedOrg.organizationId,
+                resetToPlatformDefault: true,
+              }
+            : {
+                organizationId: selectedOrg.organizationId,
+                provider,
+                model,
+                analysisModel,
+                draftingModel,
+                temperature,
+              },
+        ),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(json.error ?? "Failed to update API keys");
+        throw new Error(json.error ?? "Failed to update AI routing");
       }
 
       const updated = json.settings as SanitizedOrgAiSetting;
@@ -206,16 +211,14 @@ export function AdminApiKeysPanel({
       );
       syncFormForOrg(updated);
       toast.success(
-        extra?.clearApiKey
-          ? "Saved AI API key removed — falling back to platform env"
-          : extra?.clearGranolaApiKey
-            ? "Saved Granola API key removed"
-            : `Updated API keys for ${updated.organizationName}`,
+        extra?.resetToPlatformDefault
+          ? `Reset ${updated.organizationName} to platform AI defaults`
+          : `Updated AI routing for ${updated.organizationName}`,
       );
       router.refresh();
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Failed to save API keys",
+        error instanceof Error ? error.message : "Failed to save AI routing",
       );
     } finally {
       setSaving(false);
@@ -233,11 +236,19 @@ export function AdminApiKeysPanel({
           </span>
         </div>
         <h1 className="heading-display mt-2 text-[28px] sm:text-[32px]">
-          API Keys &amp; AI Configuration
+          Platform Keys &amp; AI Routing
         </h1>
         <p className="mt-1.5 max-w-2xl text-[14.5px] leading-relaxed text-ink-600">
-          Centralized credential management for Lawstack. Law firm, in-house,
-          and court workspaces cannot view or edit API keys.
+          All AI, Whisper transcription, email, and voice credentials are
+          managed centrally as server-side platform environment keys. Personal
+          Granola keys are managed per user under{" "}
+          <Link
+            href="/settings/integrations"
+            className="font-medium text-navy-950 underline underline-offset-2"
+          >
+            Settings → Integrations
+          </Link>
+          .
         </p>
       </div>
 
@@ -249,8 +260,9 @@ export function AdminApiKeysPanel({
             Platform Environment Keys
           </CardTitle>
           <CardDescription>
-            Server-side deployment defaults. Workspaces without an organization
-            override automatically use these credentials.
+            Server-side deployment credentials shared across all workspaces.
+            Rotate or update these in your hosting environment (e.g. Vercel
+            Environment Variables).
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -298,17 +310,17 @@ export function AdminApiKeysPanel({
         </CardContent>
       </Card>
 
-      {/* Organization overrides */}
+      {/* Organization model routing */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <KeyRound className="h-4 w-4 text-primary" />
-            Organization API Key Overrides
+            <SlidersHorizontal className="h-4 w-4 text-primary" />
+            Organization AI Model Routing
           </CardTitle>
           <CardDescription>
-            Optionally override the AI provider, model routing, or Granola API
-            key for a specific organization. Keys are write-only and never
-            returned to the browser.
+            Optionally override the AI provider, model routing, or temperature
+            for a specific organization. All requests authenticate with the
+            platform environment keys above.
           </CardDescription>
         </CardHeader>
 
@@ -322,7 +334,10 @@ export function AdminApiKeysPanel({
               {/* Organization picker */}
               <div className="space-y-2">
                 <Label htmlFor="admin-org-select">Target Organization</Label>
-                <Select value={selectedOrg.organizationId} onValueChange={handleSelectOrg}>
+                <Select
+                  value={selectedOrg.organizationId}
+                  onValueChange={handleSelectOrg}
+                >
                   <SelectTrigger id="admin-org-select">
                     <SelectValue />
                   </SelectTrigger>
@@ -332,8 +347,11 @@ export function AdminApiKeysPanel({
                         key={org.organizationId}
                         value={org.organizationId}
                       >
-                        {org.organizationName} ({formatOrgTypeLabel(org.organizationType)})
-                        {org.hasApiKey ? " · Custom AI key" : " · Platform env"}
+                        {org.organizationName} (
+                        {formatOrgTypeLabel(org.organizationType)})
+                        {org.hasCustomRouting
+                          ? " · Custom routing"
+                          : " · Platform defaults"}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -350,13 +368,13 @@ export function AdminApiKeysPanel({
                     {selectedOrg.memberCount === 1 ? "member" : "members"}
                   </span>
                   <span>·</span>
-                  {selectedOrg.hasApiKey ? (
+                  {selectedOrg.hasCustomRouting ? (
                     <span className="inline-flex items-center gap-1 font-medium text-success-500">
                       <CheckCircle2 className="h-3.5 w-3.5" />
-                      Org AI key set
+                      Custom routing active
                     </span>
                   ) : (
-                    <span>Using platform env AI key</span>
+                    <span>Using platform default routing</span>
                   )}
                 </div>
               </div>
@@ -369,7 +387,7 @@ export function AdminApiKeysPanel({
                 <Select
                   value={provider}
                   onValueChange={(value: string | null) => {
-                    const nextProvider = value ?? "openai";
+                    const nextProvider = (value ?? "openai") as AiProvider;
                     setProvider(nextProvider);
                     const firstModel =
                       PROVIDERS.find((p) => p.value === nextProvider)
@@ -384,110 +402,22 @@ export function AdminApiKeysPanel({
                     {PROVIDERS.map((p) => (
                       <SelectItem key={p.value} value={p.value}>
                         {p.label}
+                        {platformEnv.providers[p.value]
+                          ? ""
+                          : " (platform key not set)"}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
+                {!selectedProviderHasEnvKey && (
+                  <p className="flex items-center gap-1.5 text-xs text-amber-700">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    No platform environment key is configured for {provider}.
+                    Requests will fall back to the configured platform default (
+                    {platformEnv.defaultProvider}) until its env key is added.
+                  </p>
+                )}
               </div>
-
-              {/* AI API Key */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <Label htmlFor="admin-apiKey">
-                    Provider API Key{" "}
-                    {selectedOrg.hasApiKey && (
-                      <span className="text-xs font-normal text-success-500">
-                        (configured — enter a new key to replace)
-                      </span>
-                    )}
-                  </Label>
-                  {selectedOrg.hasApiKey && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      disabled={saving}
-                      onClick={() => void submitUpdate({ clearApiKey: true })}
-                      className="text-xs text-destructive hover:text-destructive"
-                    >
-                      <Trash2 className="mr-1 h-3 w-3" />
-                      Clear key
-                    </Button>
-                  )}
-                </div>
-                <div className="flex gap-2">
-                  <Input
-                    id="admin-apiKey"
-                    type={showKey ? "text" : "password"}
-                    placeholder={
-                      selectedOrg.hasApiKey ? "••••••••••••" : "sk-..."
-                    }
-                    value={apiKey}
-                    onChange={(e) => setApiKey(e.target.value)}
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon"
-                    aria-label={showKey ? "Hide API key" : "Show API key"}
-                    onClick={() => setShowKey((prev) => !prev)}
-                  >
-                    {showKey ? (
-                      <EyeOff className="h-4 w-4" />
-                    ) : (
-                      <Eye className="h-4 w-4" />
-                    )}
-                  </Button>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Leave empty to keep the current setting, or clear the key to
-                  fall back to server environment credentials.
-                </p>
-              </div>
-
-              {/* Granola API Key */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <Label htmlFor="admin-granolaApiKey">
-                    Granola API Key{" "}
-                    {selectedOrg.hasGranolaApiKey && (
-                      <span className="text-xs font-normal text-success-500">
-                        (configured — enter a new key to replace)
-                      </span>
-                    )}
-                  </Label>
-                  {selectedOrg.hasGranolaApiKey && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      disabled={saving}
-                      onClick={() =>
-                        void submitUpdate({ clearGranolaApiKey: true })
-                      }
-                      className="text-xs text-destructive hover:text-destructive"
-                    >
-                      <Trash2 className="mr-1 h-3 w-3" />
-                      Clear key
-                    </Button>
-                  )}
-                </div>
-                <Input
-                  id="admin-granolaApiKey"
-                  type="password"
-                  placeholder={
-                    selectedOrg.hasGranolaApiKey ? "••••••••••••" : "grn_..."
-                  }
-                  value={granolaApiKey}
-                  onChange={(e) => setGranolaApiKey(e.target.value)}
-                />
-                <p className="text-xs text-muted-foreground">
-                  From Granola → Settings → Connectors → API keys. Used to
-                  browse and import meeting transcripts into cases.
-                </p>
-              </div>
-
-              <Separator />
 
               {/* Default Model */}
               <div className="space-y-2">
@@ -562,18 +492,33 @@ export function AdminApiKeysPanel({
                 </div>
               </div>
 
-              <Button
-                type="button"
-                onClick={() => void submitUpdate()}
-                disabled={saving}
-              >
-                {saving ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                ) : (
-                  <Save className="mr-2 h-4 w-4" />
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  type="button"
+                  onClick={() => void submitUpdate()}
+                  disabled={saving}
+                >
+                  {saving ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Save className="mr-2 h-4 w-4" />
+                  )}
+                  Save Routing
+                </Button>
+                {selectedOrg.hasCustomRouting && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() =>
+                      void submitUpdate({ resetToPlatformDefault: true })
+                    }
+                    disabled={saving}
+                  >
+                    <RotateCcw className="mr-2 h-4 w-4" />
+                    Reset to Platform Defaults
+                  </Button>
                 )}
-                Save Configuration
-              </Button>
+              </div>
             </>
           )}
         </CardContent>

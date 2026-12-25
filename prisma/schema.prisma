@@ -528,14 +528,15 @@ model AnalyticsEvent {
   @@map("analytics_events")
 }
 
-// ─── AI Provider Settings ───────────────────────────────────────────
+// ─── AI Provider Routing Settings ───────────────────────────────────
+// All AI provider API keys are platform environment variables (OPENAI_API_KEY,
+// OPENROUTER_API_KEY, ANTHROPIC_API_KEY, AWS_ACCESS_KEY_ID/SECRET).
+// Legacy nullable api_key and granola_api_key columns in ai_settings are unused.
 
 model AiSetting {
   id              String   @id @default(cuid())
   organizationId  String   @unique @map("organization_id")
   provider        String   @default("openai") // openai / openrouter / anthropic / bedrock
-  apiKey          String?  @map("api_key") // encrypted
-  granolaApiKey   String?  @map("granola_api_key")
   model           String   @default("gpt-4o")
   analysisModel   String?  @map("analysis_model")
   draftingModel   String?  @map("drafting_model")
@@ -544,6 +545,19 @@ model AiSetting {
   updatedAt       DateTime @updatedAt @map("updated_at")
 
   @@map("ai_settings")
+}
+
+// ─── Per-User Integrations ──────────────────────────────────────────
+// Personal connector credentials scoped strictly to the owning Supabase user.
+
+model UserIntegration {
+  id            String   @id @default(cuid())
+  userId        String   @unique @map("user_id")
+  granolaApiKey String?  @map("granola_api_key")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("user_integrations")
 }
 
 // ─── Evaluation Runs (Admin) ─────────────────────────────────────────
