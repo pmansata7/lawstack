@@ -24,7 +24,6 @@ import {
   CloudDownload,
 } from "lucide-react";
 import { toast } from "sonner";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getAuthFetchHeaders } from "@/lib/auth/auth-fetch-headers";
 
@@ -125,7 +124,7 @@ export function TranscriptsPanel({
         description:
           data.transcript?.status === "READY"
             ? "Transcript generated with Whisper."
-            : "Saved — add OpenAI key in Settings to auto-transcribe.",
+            : "Saved — automatic transcription is not enabled on this workspace yet.",
       });
       setRecordingTitle("");
       router.refresh();
@@ -295,14 +294,7 @@ export function TranscriptsPanel({
           <CardTitle className="text-base">Recordings & transcripts</CardTitle>
           <CardDescription>
             Record calls, import Granola or other transcript files, then analyze
-            a chosen transcript into case facts. Configure{" "}
-            <Link
-              href="/settings/ai"
-              className="font-medium text-primary underline-offset-2 hover:underline"
-            >
-              AI & Granola API keys
-            </Link>{" "}
-            in Settings.
+            a chosen transcript into case facts.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -340,8 +332,8 @@ export function TranscriptsPanel({
                 )}
               </div>
               <p className="text-xs text-muted-foreground">
-                Uses your browser microphone. OpenAI (Whisper) in Settings
-                transcribes after save.
+                Uses your browser microphone. Saved recordings are automatically
+                transcribed when voice transcription is enabled.
               </p>
             </div>
 

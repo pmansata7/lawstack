@@ -7,7 +7,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, Sparkles } from "lucide-react";
-import Link from "next/link";
 
 export type NarrativeSamplePrompt = {
   label: string;
@@ -122,15 +121,7 @@ export function NarrativeIntakeCard({
           <p className="text-xs text-muted-foreground">
             {uploadedDocumentCount > 0
               ? "All uploaded documents are included automatically when you generate."
-              : "Upload documents below, or describe the case in at least a few sentences."}{" "}
-            AI uses your org provider from{" "}
-            <Link
-              href="/settings/ai"
-              className="font-medium text-primary underline-offset-2 hover:underline"
-            >
-              Settings → AI
-            </Link>
-            .
+              : "Upload documents below, or describe the case in at least a few sentences."}
           </p>
         </div>
 

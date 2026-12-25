@@ -32,10 +32,13 @@ import {
   type WorkspaceCaseSummary,
 } from "@/lib/workspace/product-guide";
 
+import { SUPER_ADMIN_PATH } from "@/lib/auth/super-admin";
+
 interface SignedInLandingProps {
   orgName: string;
   orgType: string;
   role: string;
+  isSuperAdmin?: boolean;
   aiReady: boolean;
   aiProviderLabel: string;
   cases: WorkspaceCaseSummary[];
@@ -46,6 +49,7 @@ export function SignedInLanding({
   orgName,
   orgType,
   role,
+  isSuperAdmin = false,
   aiReady,
   aiProviderLabel,
   cases,
@@ -97,12 +101,12 @@ export function SignedInLanding({
                 icon={<Sparkles className="h-3.5 w-3.5" />}
               />
 
-              {!aiReady && (
+              {!aiReady && isSuperAdmin && (
                 <Link
-                  href="/settings/ai"
+                  href={SUPER_ADMIN_PATH}
                   className="inline-flex items-center gap-1.5 px-2 text-[13.5px] font-semibold text-brand-600 hover:underline"
                 >
-                  Connect AI provider
+                  Configure AI keys
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               )}
@@ -149,15 +153,23 @@ export function SignedInLanding({
                   AI engine
                 </dt>
                 <dd className="min-w-0 truncate text-[12px] font-semibold">
-                  <Link
-                    href="/settings/ai"
-                    className={cn(
-                      "hover:underline",
-                      aiReady ? "text-success-500" : "text-gold-400",
-                    )}
-                  >
-                    {aiProviderLabel}
-                  </Link>
+                  {isSuperAdmin ? (
+                    <Link
+                      href={SUPER_ADMIN_PATH}
+                      className={cn(
+                        "hover:underline",
+                        aiReady ? "text-success-500" : "text-gold-400",
+                      )}
+                    >
+                      {aiProviderLabel}
+                    </Link>
+                  ) : (
+                    <span
+                      className={aiReady ? "text-success-500" : "text-ink-500"}
+                    >
+                      {aiReady ? "Ready" : "Unavailable"}
+                    </span>
+                  )}
                 </dd>
               </div>
 

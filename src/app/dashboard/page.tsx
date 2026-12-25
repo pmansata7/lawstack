@@ -77,8 +77,15 @@ export default async function DashboardPage() {
       orgName={session.orgName}
       orgType={session.orgType}
       role={session.role}
+      isSuperAdmin={session.isSuperAdmin}
       aiReady={sidebarContext.aiReady}
-      aiProviderLabel={sidebarContext.aiProviderLabel}
+      aiProviderLabel={
+        session.isSuperAdmin
+          ? sidebarContext.aiProviderLabel
+          : sidebarContext.aiReady
+            ? "Ready"
+            : "Unavailable"
+      }
       cases={serializedCases}
       loadError={loadError}
     />

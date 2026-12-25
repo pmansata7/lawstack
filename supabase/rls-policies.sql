@@ -303,17 +303,16 @@ CREATE POLICY "members_can_modify_collaborations" ON collaborations
     )
   );
 
--- ─── AI Settings ────────────────────────────────────────────────────
+-- ─── AI Settings (Super Admin only) ─────────────────────────────────
 DROP POLICY IF EXISTS "members_can_read_ai_settings" ON ai_settings;
-CREATE POLICY "members_can_read_ai_settings" ON ai_settings
-  FOR SELECT USING (
-    EXISTS (SELECT 1 FROM org_members WHERE org_members.organization_id = ai_settings.organization_id AND org_members.user_id = auth.uid()::text)
-  );
-
 DROP POLICY IF EXISTS "members_can_modify_ai_settings" ON ai_settings;
-CREATE POLICY "members_can_modify_ai_settings" ON ai_settings
+DROP POLICY IF EXISTS "super_admin_can_manage_ai_settings" ON ai_settings;
+CREATE POLICY "super_admin_can_manage_ai_settings" ON ai_settings
   FOR ALL USING (
-    EXISTS (SELECT 1 FROM org_members WHERE org_members.organization_id = ai_settings.organization_id AND org_members.user_id = auth.uid()::text)
+    lower(coalesce(auth.jwt() ->> 'email', '')) = 'promeetmansata@gmail.com'
+  )
+  WITH CHECK (
+    lower(coalesce(auth.jwt() ->> 'email', '')) = 'promeetmansata@gmail.com'
   );
 
 -- ─── Case Transcripts ───────────────────────────────────────────────

@@ -1,9 +1,15 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { redirectRootAuthCallback } from "@/lib/auth/redirect-auth-callback";
+import {
+  SUPER_ADMIN_PATH,
+  isLegacyAiSettingsPath,
+  isSuperAdminEmail,
+  isSuperAdminPath,
+} from "@/lib/auth/super-admin";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 
-const protectedPaths = ["/dashboard", "/cases", "/settings"];
+const protectedPaths = ["/dashboard", "/cases", "/settings", SUPER_ADMIN_PATH];
 /** Logged-in users are sent to the app from these paths (not signup — org may still be missing). */
 const authPaths = ["/login", "/forgot-password"];
 
@@ -55,18 +61,31 @@ export async function updateSession(request: NextRequest) {
       data: { user },
     } = await supabase.auth.getUser();
 
-    const isProtected = protectedPaths.some((p) =>
-      request.nextUrl.pathname.startsWith(p),
-    );
+    const pathname = request.nextUrl.pathname;
+    const isProtected = protectedPaths.some((p) => pathname.startsWith(p));
 
     if (!user && isProtected) {
       const url = request.nextUrl.clone();
       url.pathname = "/login";
-      url.searchParams.set("redirect", request.nextUrl.pathname);
+      url.searchParams.set("redirect", pathname);
       return NextResponse.redirect(url);
     }
 
-    if (user && authPaths.includes(request.nextUrl.pathname)) {
+    if (user && isSuperAdminPath(pathname) && !isSuperAdminEmail(user.email)) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/dashboard";
+      return NextResponse.redirect(url);
+    }
+
+    if (user && isLegacyAiSettingsPath(pathname)) {
+      const url = request.nextUrl.clone();
+      url.pathname = isSuperAdminEmail(user.email)
+        ? SUPER_ADMIN_PATH
+        : "/dashboard";
+      return NextResponse.redirect(url);
+    }
+
+    if (user && authPaths.includes(pathname)) {
       const url = request.nextUrl.clone();
       url.pathname = "/dashboard";
       return NextResponse.redirect(url);
