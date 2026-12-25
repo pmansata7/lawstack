@@ -1,6 +1,6 @@
 import {
-  getProviderFromEnv,
-  type AiProvider,
+  createAiProvider,
+  resolveEnvProviderConfig,
   type IAiProvider,
 } from "@/lib/ai/provider";
 
@@ -17,22 +17,8 @@ export class PlatformClientIntakeNotConfiguredError extends Error {
   }
 }
 
-function hasPlatformAiCredentials(): boolean {
-  const provider = (process.env.AI_PROVIDER ?? "openai") as AiProvider;
-  if (provider === "bedrock") {
-    return Boolean(
-      process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY,
-    );
-  }
-  return Boolean(
-    process.env.OPENAI_API_KEY ??
-      process.env.OPENROUTER_API_KEY ??
-      process.env.ANTHROPIC_API_KEY,
-  );
-}
-
 export function isPlatformClientIntakeAiConfigured(): boolean {
-  return hasPlatformAiCredentials();
+  return resolveEnvProviderConfig() !== null;
 }
 
 export function isPlatformOpenAiTtsConfigured(): boolean {
@@ -43,8 +29,9 @@ export function isPlatformOpenAiTtsConfigured(): boolean {
  * Public client intake only — always uses Lawstack deployment env keys, never org AiSetting.
  */
 export function resolvePlatformClientIntakeProvider(): IAiProvider {
-  if (!hasPlatformAiCredentials()) {
+  const resolved = resolveEnvProviderConfig();
+  if (!resolved) {
     throw new PlatformClientIntakeNotConfiguredError();
   }
-  return getProviderFromEnv();
+  return createAiProvider(resolved.provider, resolved.apiKey, resolved.model);
 }

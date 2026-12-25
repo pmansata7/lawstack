@@ -53,6 +53,63 @@ export interface IAiProvider {
   ): AsyncGenerator<string>;
 }
 
+const NO_CUSTOM_TEMPERATURE_MODEL_RE =
+  /claude-(?:opus|sonnet|haiku|fable|mythos)-5|\b(?:o1|o3|o4|gpt-5|gpt-6)/i;
+
+const CLAUDE_5_THINKING_MODEL_RE =
+  /claude-(?:opus|sonnet|haiku|fable|mythos)-5/i;
+
+export function modelDisallowsCustomTemperature(model: string): boolean {
+  return NO_CUSTOM_TEMPERATURE_MODEL_RE.test(model);
+}
+
+export function isClaude5ThinkingModel(model: string): boolean {
+  return CLAUDE_5_THINKING_MODEL_RE.test(model);
+}
+
+export function buildOpenAIChatParams(
+  providerName: AiProvider,
+  model: string,
+  messages: ChatMessage[],
+  options?: CompletionOptions,
+): Record<string, unknown> {
+  const disallowTemp = modelDisallowsCustomTemperature(model);
+  const isClaude5 = isClaude5ThinkingModel(model);
+  const params: Record<string, unknown> = {
+    model,
+    messages,
+  };
+
+  if (!disallowTemp) {
+    params.temperature = options?.temperature ?? 0.7;
+  }
+
+  if (options?.maxTokens !== undefined) {
+    // Claude 5.x adaptive thinking shares max_tokens with the visible reply,
+    // so small budgets (e.g. 2048) can exhaust tokens before emitting JSON.
+    const effectiveMaxTokens = isClaude5
+      ? Math.max(options.maxTokens, 8192)
+      : options.maxTokens;
+    if (providerName === "openai" && disallowTemp) {
+      params.max_completion_tokens = effectiveMaxTokens;
+    } else {
+      params.max_tokens = effectiveMaxTokens;
+    }
+  }
+
+  if (
+    providerName === "openrouter" &&
+    isClaude5 &&
+    options?.temperature !== undefined &&
+    options.temperature <= 0.3
+  ) {
+    // Keep structured JSON extraction turns fast on adaptive-thinking models.
+    params.reasoning = { effort: "low" };
+  }
+
+  return params;
+}
+
 // ─── OpenAI Provider ──────────────────────────────────────────────────
 
 export class OpenAIProvider implements IAiProvider {
@@ -66,10 +123,10 @@ export class OpenAIProvider implements IAiProvider {
     options?: { baseURL?: string; providerName?: AiProvider },
   ) {
     const siteUrl =
-      process.env.NEXT_PUBLIC_SITE_URL ?? "https://lawstack.app";
+      process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://lawstack.app";
     const isOpenRouter = options?.baseURL === OPENROUTER_BASE_URL;
     this.client = new OpenAI({
-      apiKey,
+      apiKey: apiKey.trim(),
       baseURL: options?.baseURL,
       ...(isOpenRouter
         ? {
@@ -81,19 +138,18 @@ export class OpenAIProvider implements IAiProvider {
         : {}),
     });
     this.name = options?.providerName ?? "openai";
-    this.defaultModel = model;
+    this.defaultModel = model.trim();
   }
 
   async generateCompletion(
     messages: ChatMessage[],
     options?: CompletionOptions,
   ): Promise<CompletionResult> {
-    const response = await this.client.chat.completions.create({
-      model: options?.model ?? this.defaultModel,
-      messages,
-      temperature: options?.temperature ?? 0.7,
-      max_tokens: options?.maxTokens,
-    });
+    const model = (options?.model ?? this.defaultModel).trim();
+    const params = buildOpenAIChatParams(this.name, model, messages, options);
+    const response = await this.client.chat.completions.create(
+      params as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming,
+    );
 
     return {
       content: response.choices[0]?.message?.content ?? "",
@@ -108,13 +164,14 @@ export class OpenAIProvider implements IAiProvider {
     messages: ChatMessage[],
     options?: CompletionOptions,
   ): AsyncGenerator<string> {
-    const stream = await this.client.chat.completions.create({
-      model: options?.model ?? this.defaultModel,
-      messages,
-      temperature: options?.temperature ?? 0.7,
-      max_tokens: options?.maxTokens,
+    const model = (options?.model ?? this.defaultModel).trim();
+    const params = {
+      ...buildOpenAIChatParams(this.name, model, messages, options),
       stream: true,
-    });
+    };
+    const stream = await this.client.chat.completions.create(
+      params as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming,
+    );
 
     for await (const chunk of stream) {
       const delta = chunk.choices[0]?.delta?.content;
@@ -131,21 +188,27 @@ export class AnthropicProvider implements IAiProvider {
   private defaultModel: string;
 
   constructor(apiKey: string, model = "claude-sonnet-4-20250514") {
-    this.client = new Anthropic({ apiKey });
-    this.defaultModel = model;
+    this.client = new Anthropic({ apiKey: apiKey.trim() });
+    this.defaultModel = model.trim();
   }
 
   async generateCompletion(
     messages: ChatMessage[],
     options?: CompletionOptions,
   ): Promise<CompletionResult> {
+    const model = (options?.model ?? this.defaultModel).trim();
+    const disallowTemp = modelDisallowsCustomTemperature(model);
+    const requestedMaxTokens = options?.maxTokens ?? 4096;
+    const maxTokens = isClaude5ThinkingModel(model)
+      ? Math.max(requestedMaxTokens, 8192)
+      : requestedMaxTokens;
     const systemMessage = messages.find((m) => m.role === "system");
     const userMessages = messages.filter((m) => m.role !== "system");
 
     const response = await this.client.messages.create({
-      model: options?.model ?? this.defaultModel,
-      max_tokens: options?.maxTokens ?? 4096,
-      temperature: options?.temperature ?? 0.7,
+      model,
+      max_tokens: maxTokens,
+      ...(disallowTemp ? {} : { temperature: options?.temperature ?? 0.7 }),
       system: systemMessage?.content,
       messages: userMessages.map((m) => ({
         role: m.role as "user" | "assistant",
@@ -171,13 +234,19 @@ export class AnthropicProvider implements IAiProvider {
     messages: ChatMessage[],
     options?: CompletionOptions,
   ): AsyncGenerator<string> {
+    const model = (options?.model ?? this.defaultModel).trim();
+    const disallowTemp = modelDisallowsCustomTemperature(model);
+    const requestedMaxTokens = options?.maxTokens ?? 4096;
+    const maxTokens = isClaude5ThinkingModel(model)
+      ? Math.max(requestedMaxTokens, 8192)
+      : requestedMaxTokens;
     const systemMessage = messages.find((m) => m.role === "system");
     const userMessages = messages.filter((m) => m.role !== "system");
 
     const stream = this.client.messages.stream({
-      model: options?.model ?? this.defaultModel,
-      max_tokens: options?.maxTokens ?? 4096,
-      temperature: options?.temperature ?? 0.7,
+      model,
+      max_tokens: maxTokens,
+      ...(disallowTemp ? {} : { temperature: options?.temperature ?? 0.7 }),
       system: systemMessage?.content,
       messages: userMessages.map((m) => ({
         role: m.role as "user" | "assistant",
@@ -270,17 +339,28 @@ export class BedrockProvider implements IAiProvider {
 
 // ─── Provider Factory ─────────────────────────────────────────────────
 
-export function resolveEnvApiKey(provider: AiProvider): string {
+export interface ResolvedEnvProviderConfig {
+  provider: AiProvider;
+  apiKey: string;
+  model: string;
+}
+
+export function resolveEnvApiKey(
+  provider: AiProvider,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
   switch (provider) {
     case "openrouter":
-      return process.env.OPENROUTER_API_KEY ?? "";
+      return env.OPENROUTER_API_KEY?.trim() ?? "";
     case "anthropic":
-      return process.env.ANTHROPIC_API_KEY ?? "";
+      return env.ANTHROPIC_API_KEY?.trim() ?? "";
     case "bedrock":
-      return process.env.AWS_ACCESS_KEY_ID ?? "";
+      return env.AWS_ACCESS_KEY_ID?.trim() && env.AWS_SECRET_ACCESS_KEY?.trim()
+        ? env.AWS_ACCESS_KEY_ID.trim()
+        : "";
     case "openai":
     default:
-      return process.env.OPENAI_API_KEY ?? "";
+      return env.OPENAI_API_KEY?.trim() ?? "";
   }
 }
 
@@ -296,6 +376,61 @@ export function defaultModelForProvider(provider: AiProvider): string {
     default:
       return "gpt-4o";
   }
+}
+
+function parseAiProvider(raw: string | undefined): AiProvider | null {
+  const normalized = raw?.trim().toLowerCase();
+  if (
+    normalized === "openai" ||
+    normalized === "openrouter" ||
+    normalized === "anthropic" ||
+    normalized === "bedrock"
+  ) {
+    return normalized;
+  }
+  return null;
+}
+
+/**
+ * Resolves the active platform AI provider from server environment variables.
+ * Honors AI_PROVIDER when its matching credentials are configured; otherwise
+ * auto-detects whichever platform provider has credentials set so setting
+ * OPENROUTER_API_KEY or ANTHROPIC_API_KEY without AI_PROVIDER does not send
+ * an empty key to OpenAI.
+ */
+export function resolveEnvProviderConfig(
+  env: NodeJS.ProcessEnv = process.env,
+): ResolvedEnvProviderConfig | null {
+  const explicitProvider = parseAiProvider(env.AI_PROVIDER);
+  const envModel = env.AI_MODEL?.trim() || null;
+
+  if (explicitProvider) {
+    const apiKey = resolveEnvApiKey(explicitProvider, env);
+    if (apiKey) {
+      return {
+        provider: explicitProvider,
+        apiKey,
+        model: envModel ?? defaultModelForProvider(explicitProvider),
+      };
+    }
+  }
+
+  const candidates: AiProvider[] = ["openai", "openrouter", "anthropic", "bedrock"];
+  for (const candidate of candidates) {
+    const apiKey = resolveEnvApiKey(candidate, env);
+    if (apiKey) {
+      return {
+        provider: candidate,
+        apiKey,
+        model:
+          !explicitProvider && envModel
+            ? envModel
+            : defaultModelForProvider(candidate),
+      };
+    }
+  }
+
+  return null;
 }
 
 export function createAiProvider(
@@ -321,9 +456,14 @@ export function createAiProvider(
 }
 
 export function getProviderFromEnv(): IAiProvider {
-  const provider = (process.env.AI_PROVIDER ?? "openai") as AiProvider;
+  const resolved = resolveEnvProviderConfig();
+  if (resolved) {
+    return createAiProvider(resolved.provider, resolved.apiKey, resolved.model);
+  }
+
+  const provider = parseAiProvider(process.env.AI_PROVIDER) ?? "openai";
   const apiKey = resolveEnvApiKey(provider);
-  const model = process.env.AI_MODEL ?? defaultModelForProvider(provider);
+  const model = process.env.AI_MODEL?.trim() || defaultModelForProvider(provider);
 
   return createAiProvider(provider, apiKey, model);
 }

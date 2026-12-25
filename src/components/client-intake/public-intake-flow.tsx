@@ -22,6 +22,7 @@ export function PublicIntakeFlow({ token }: { token: string }) {
     progress,
     evidenceNeeds,
     unavailable,
+    submitError,
     submitTurn,
   } = usePublicIntake(token);
 
@@ -142,11 +143,23 @@ export function PublicIntakeFlow({ token }: { token: string }) {
               value={narrative}
               onChange={(e) => setNarrative(e.target.value)}
             />
+            {narrative.trim().length > 0 && narrative.trim().length < 20 && (
+              <p className="text-xs text-ink-600">
+                Add a bit more detail (at least 20 characters) to continue.
+              </p>
+            )}
+            {submitError && (
+              <p role="alert" className="text-sm text-red-700">
+                {submitError}
+              </p>
+            )}
             <Button
               type="button"
               className="bg-navy-950 hover:bg-navy-900"
               disabled={submitting || narrative.trim().length < 20}
-              onClick={() => void submitTurn({ narrative: narrative.trim() })}
+              onClick={() => {
+                void submitTurn({ narrative: narrative.trim() }).catch(() => {});
+              }}
             >
               {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Continue
@@ -170,6 +183,11 @@ export function PublicIntakeFlow({ token }: { token: string }) {
                 />
               </div>
             ))}
+            {submitError && (
+              <p role="alert" className="text-sm text-red-700">
+                {submitError}
+              </p>
+            )}
             <Button
               type="button"
               className="bg-navy-950 hover:bg-navy-900"
@@ -182,7 +200,7 @@ export function PublicIntakeFlow({ token }: { token: string }) {
                 }
                 void submitTurn({
                   answer: { questionId: first.id, answer: answers[first.id] },
-                });
+                }).catch(() => {});
               }}
             >
               {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
