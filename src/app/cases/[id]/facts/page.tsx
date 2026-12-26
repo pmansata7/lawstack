@@ -7,6 +7,7 @@ import { ClientIntakeSharePanel } from "@/components/client-intake/client-intake
 import { SmallClaimsGuide } from "@/components/cases/small-claims-guide";
 import { WorkflowTooltip } from "@/components/cases/workflow-tooltips";
 import { CaseTasksPanel } from "@/components/cases/case-tasks-panel";
+import { CaseTeamPanel } from "@/components/cases/case-team-panel";
 
 export default async function FactsPage({
   params,
@@ -57,8 +58,9 @@ export default async function FactsPage({
         <div className="min-w-0 lg:col-span-2">
           <FactsTabs caseId={id} initialData={caseData} />
         </div>
-        <div className="min-w-0">
-          <CaseTasksPanel caseId={id} />
+        <div className="min-w-0 space-y-4">
+          <CaseTeamPanel caseId={id} />
+          <CaseTasksPanel caseId={id} currentUserEmail={session.email} />
         </div>
       </div>
     </div>

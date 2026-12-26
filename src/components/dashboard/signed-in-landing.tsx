@@ -8,6 +8,7 @@ import {
   FileText,
   FolderOpen,
   Plus,
+  UserPlus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DashboardCaseCard } from "@/components/dashboard/case-card";
@@ -37,6 +38,8 @@ interface SignedInLandingProps {
   aiProviderLabel: string;
   cases: WorkspaceCaseSummary[];
   loadError: string | null;
+  orgMemberCount?: number;
+  canInviteTeammates?: boolean;
 }
 
 export function SignedInLanding({
@@ -48,6 +51,8 @@ export function SignedInLanding({
   aiProviderLabel,
   cases,
   loadError,
+  orgMemberCount = 1,
+  canInviteTeammates = false,
 }: SignedInLandingProps) {
   const orientation = getOrgOrientationCopy(orgType);
   const metrics = aggregateWorkspaceMetrics(cases);
@@ -114,6 +119,30 @@ export function SignedInLanding({
               )}
             </div>
           </div>
+
+          {canInviteTeammates && orgMemberCount <= 1 && (
+            <div className="mt-6 flex flex-col gap-3 rounded-2xl border border-brand-200/80 bg-brand-50/50 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-navy-950">
+                  Bring your team into Lawstack
+                </p>
+                <p className="mt-0.5 text-[13px] text-ink-600">
+                  Invite co-counsel or paralegals to share matters, assign
+                  tasks, and tag each other in draft review comments.
+                </p>
+              </div>
+              <Button
+                asChild
+                size="sm"
+                className="shrink-0 rounded-full bg-navy-950 hover:bg-navy-900"
+              >
+                <Link href="/settings/team">
+                  <UserPlus className="mr-1.5 h-3.5 w-3.5" />
+                  Invite teammate
+                </Link>
+              </Button>
+            </div>
+          )}
 
           {/* Compact Workspace Metrics Strip */}
           <dl className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">

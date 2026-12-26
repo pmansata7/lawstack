@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@prisma/client";
 import { getSession } from "@/lib/auth/session";
+import { canInviteOrgMembers } from "@/lib/auth/roles";
 import { prisma } from "@/lib/prisma";
 import { getWorkspaceSidebarContext } from "@/lib/workspace/get-workspace-context";
 import { SignedInLanding } from "@/components/dashboard/signed-in-landing";
@@ -35,7 +36,7 @@ export default async function DashboardPage() {
   let cases: DashboardCase[] = [];
   let loadError: string | null = null;
 
-  const [sidebarContext, casesResult] = await Promise.all([
+  const [sidebarContext, casesResult, orgMemberCount] = await Promise.all([
     getWorkspaceSidebarContext(session.orgId),
     prisma.case
       .findMany({
@@ -52,6 +53,7 @@ export default async function DashboardPage() {
             "Could not load cases. Confirm the database schema is up to date (run `npx prisma db push`).",
         };
       }),
+    prisma.orgMember.count({ where: { organizationId: session.orgId } }),
   ]);
 
   cases = casesResult.rows;
@@ -88,6 +90,8 @@ export default async function DashboardPage() {
       }
       cases={serializedCases}
       loadError={loadError}
+      orgMemberCount={orgMemberCount}
+      canInviteTeammates={canInviteOrgMembers(session)}
     />
   );
 }

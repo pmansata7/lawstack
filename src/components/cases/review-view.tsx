@@ -211,7 +211,7 @@ export function ReviewView({
                 {commentSection === section.heading && (
                   <div className="mt-4 rounded-lg border bg-muted/30 p-3">
                     <Textarea
-                      placeholder="Add a comment on this section..."
+                      placeholder="Add a comment — tag a teammate with @counsel@firm.com"
                       value={newComment}
                       onChange={(e) => setNewComment(e.target.value)}
                       rows={2}

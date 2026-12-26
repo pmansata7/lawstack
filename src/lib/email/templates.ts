@@ -28,7 +28,8 @@ export type EmailTemplateId =
   | "welcome"
   | "client_intake_invite"
   | "client_intake_completed"
-  | "task_assigned";
+  | "task_assigned"
+  | "draft_comment_mention";
 
 export interface EmailTemplateMeta {
   id: EmailTemplateId;
@@ -121,6 +122,13 @@ export const EMAIL_TEMPLATE_CATALOG: EmailTemplateMeta[] = [
     category: "Collaboration",
     trigger: "Task assigned to teammate",
     description: "Alerts co-counsel or paralegals when an element gap or matter task is assigned.",
+  },
+  {
+    id: "draft_comment_mention",
+    name: "Draft Comment Mention",
+    category: "Collaboration",
+    trigger: "@mention in brief review comment",
+    description: "Notifies a teammate when they are tagged in a draft review comment.",
   },
 ];
 
@@ -922,6 +930,85 @@ export function renderTaskAssignedEmail(
   };
 }
 
+// ─── 11. Draft comment @mention ─────────────────────────────────────────
+
+export interface DraftCommentMentionEmailParams {
+  caseId: string;
+  caseTitle: string;
+  draftTitle: string;
+  sectionLabel?: string | null;
+  commentExcerpt: string;
+  authorEmail: string;
+  recipientEmail: string;
+  firmName?: string | null;
+  siteUrl: string;
+}
+
+export function renderDraftCommentMentionEmail(
+  params: DraftCommentMentionEmailParams,
+): RenderedEmail {
+  const cleanSiteUrl = params.siteUrl.replace(/\/$/, "");
+  const reviewUrl = `${cleanSiteUrl}/cases/${encodeURIComponent(params.caseId)}/review`;
+  const sectionBit = params.sectionLabel?.trim()
+    ? ` on “${params.sectionLabel.trim()}”`
+    : "";
+  const subject = `${params.authorEmail} mentioned you on ${params.draftTitle}`;
+  const previewText = `New draft comment${sectionBit} on ${params.caseTitle}.`;
+
+  const rows: DocketRow[] = [
+    { label: "Matter", value: params.caseTitle },
+    { label: "Draft", value: params.draftTitle },
+    ...(params.sectionLabel?.trim()
+      ? [{ label: "Section", value: params.sectionLabel.trim() }]
+      : []),
+    { label: "From", value: params.authorEmail },
+  ];
+
+  const bodyHtml = [
+    renderParagraph(
+      `You were tagged in a review comment${sectionBit} on ${params.draftTitle}.`,
+    ),
+    renderDocketSummaryCard("Draft Comment", rows),
+    renderCalloutBanner(params.commentExcerpt.trim(), "info"),
+    renderPrimaryButton("Open draft review", reviewUrl, "navy"),
+  ].join("");
+
+  const textLines = [
+    subject,
+    "",
+    `Matter: ${params.caseTitle}`,
+    `Draft: ${params.draftTitle}`,
+    ...(params.sectionLabel?.trim()
+      ? [`Section: ${params.sectionLabel.trim()}`]
+      : []),
+    `From: ${params.authorEmail}`,
+    "",
+    params.commentExcerpt.trim(),
+    "",
+    `Open review: ${reviewUrl}`,
+    "",
+    "Lawstack · Facts first. Filings that hold up.",
+  ];
+
+  return {
+    subject,
+    previewText,
+    html: renderEmailLayout({
+      previewText,
+      badge: "Draft Review",
+      kicker: "Collaboration",
+      headline: "You were mentioned on a draft",
+      subheadline: params.draftTitle,
+      bodyHtml,
+      footerNote: "Sent when a teammate @mentions you in a draft comment.",
+      recipientEmail: params.recipientEmail,
+      siteUrl: params.siteUrl,
+      partnerLabel: params.firmName?.trim() || undefined,
+    }),
+    text: textLines.join("\n"),
+  };
+}
+
 // ─── Sample Preview Helper (for /admin/emails & test sends) ─────────────
 
 export function renderSampleEmail(
@@ -1026,6 +1113,19 @@ export function renderSampleEmail(
         claimElement: "Causation & Actual Damages",
         dueDate: "Jan 5, 2027",
         assignedByEmail: "partner@vancemercer.com",
+        recipientEmail,
+        firmName: "Vance & Mercer LLP",
+        siteUrl: base,
+      });
+    case "draft_comment_mention":
+      return renderDraftCommentMentionEmail({
+        caseId: "sample-case-id",
+        caseTitle: "Morales v. Pacific Logistics Inc.",
+        draftTitle: "Complaint — Morales v. Pacific Logistics Inc.",
+        sectionLabel: "Factual Allegations",
+        commentExcerpt:
+          "@associate@vancemercer.com please confirm the delivery timestamp matches Exhibit 3 before we finalize paragraph 14.",
+        authorEmail: "partner@vancemercer.com",
         recipientEmail,
         firmName: "Vance & Mercer LLP",
         siteUrl: base,

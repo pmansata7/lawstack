@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { OrgMemberEmailInput } from "@/components/settings/org-member-email-picker";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -15,7 +16,13 @@ type Task = {
   status: string;
 };
 
-export function CaseTasksPanel({ caseId }: { caseId: string }) {
+export function CaseTasksPanel({
+  caseId,
+  currentUserEmail,
+}: {
+  caseId: string;
+  currentUserEmail?: string;
+}) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [title, setTitle] = useState("");
   const [assigneeEmail, setAssigneeEmail] = useState("");
@@ -75,7 +82,7 @@ export function CaseTasksPanel({ caseId }: { caseId: string }) {
         Matter tasks
       </h3>
       <p className="mt-0.5 text-xs text-ink-500">
-        Assign element gaps to paralegals or co-counsel—assignees are notified by email.
+        Assign element gaps to teammates—they get an email with a link to this matter.
       </p>
       <div className="mt-3.5 space-y-2">
         <div className="flex gap-2">
@@ -98,11 +105,11 @@ export function CaseTasksPanel({ caseId }: { caseId: string }) {
             )}
           </Button>
         </div>
-        <Input
-          type="email"
-          placeholder="Assignee email (optional, e.g. paralegal@firm.com)"
+        <OrgMemberEmailInput
+          placeholder="Assignee (pick teammate or type email)"
           value={assigneeEmail}
-          onChange={(e) => setAssigneeEmail(e.target.value)}
+          onValueChange={setAssigneeEmail}
+          excludeEmail={currentUserEmail}
           className="h-10 text-base md:h-9 md:text-xs"
         />
       </div>

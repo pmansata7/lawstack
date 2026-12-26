@@ -142,7 +142,7 @@ describe("permission matrix across Super Admin, Org Admin, and End User", () => 
     assert.equal(canAccessSuperAdmin(END_USER_LAWYER_SESSION), false);
   });
 
-  it("allows Super Admin and Org Admin to manage org settings, invite users, and manage members, but denies End Users", () => {
+  it("allows Super Admin and Org Admin to manage org settings, invite users, and manage members", () => {
     for (const session of [
       SUPER_ADMIN_SESSION,
       ORG_ADMIN_OWNER_SESSION,
@@ -152,6 +152,12 @@ describe("permission matrix across Super Admin, Org Admin, and End User", () => 
       assert.equal(canInviteOrgMembers(session), true);
       assert.equal(canManageOrgMembers(session), true);
     }
+  });
+
+  it("lets lawyers and paralegals invite teammates but not manage roles; viewers cannot invite", () => {
+    assert.equal(canInviteOrgMembers(END_USER_LAWYER_SESSION), true);
+    assert.equal(canInviteOrgMembers(END_USER_PARALEGAL_SESSION), true);
+    assert.equal(canInviteOrgMembers(END_USER_VIEWER_SESSION), false);
 
     for (const session of [
       END_USER_LAWYER_SESSION,
@@ -159,7 +165,6 @@ describe("permission matrix across Super Admin, Org Admin, and End User", () => 
       END_USER_VIEWER_SESSION,
     ]) {
       assert.equal(canManageOrganization(session), false);
-      assert.equal(canInviteOrgMembers(session), false);
       assert.equal(canManageOrgMembers(session), false);
     }
   });
@@ -253,6 +258,26 @@ describe("parseOrgInvitationInput", () => {
         data: { email: "member@firm.com", role },
       });
     }
+  });
+
+  it("blocks non–Org Admins from inviting Org Admin (ADMIN) role", () => {
+    assert.deepEqual(
+      parseOrgInvitationInput(
+        { email: "boss@firm.com", role: "ADMIN" },
+        END_USER_LAWYER_SESSION,
+      ),
+      {
+        ok: false,
+        error: "Only Org Admins can invite another Org Admin.",
+      },
+    );
+    assert.equal(
+      parseOrgInvitationInput(
+        { email: "boss@firm.com", role: "ADMIN" },
+        ORG_ADMIN_SESSION,
+      ).ok,
+      true,
+    );
   });
 
   it("rejects OWNER invites, invalid roles, and invalid emails", () => {
