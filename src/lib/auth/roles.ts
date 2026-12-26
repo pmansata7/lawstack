@@ -121,8 +121,9 @@ export const ACCESS_TIER_SUMMARY: readonly {
     subtitle: "Lawyer, paralegal, or team member",
     capabilities: [
       "Creates and works on matters, evidence, transcripts, analysis, drafting, and client intake",
+      "Invites lawyers, paralegals, and viewers to the organization (Org Admins manage roles)",
       "Can update their own personal Granola API key in Integrations",
-      "Cannot invite users, modify org settings, or access platform API keys",
+      "Cannot modify organization settings or access platform API keys",
     ],
   },
 ] as const;
@@ -197,10 +198,20 @@ export function canManageOrganization(
   return isOrgAdminSession(session);
 }
 
-export function canInviteOrgMembers(
+export function canInviteOrgAdminRole(
   session: RoleSessionLike | null | undefined,
 ): boolean {
   return isOrgAdminSession(session);
+}
+
+/** Lawyers and paralegals can invite teammates; viewers are read-only. */
+export function canInviteOrgMembers(
+  session: RoleSessionLike | null | undefined,
+): boolean {
+  if (!session) return false;
+  if (isOrgAdminSession(session)) return true;
+  const role = normalizeOrgRole(session.role);
+  return role === "ATTORNEY" || role === "PARALEGAL";
 }
 
 export function canManageOrgMembers(
@@ -374,6 +385,7 @@ export function validateInviteEmail(
 
 export function parseOrgInvitationInput(
   body: unknown,
+  actor?: RoleSessionLike | null,
 ):
   | { ok: true; data: { email: string; role: InvitableOrgRole } }
   | { ok: false; error: string } {
@@ -398,6 +410,13 @@ export function parseOrgInvitationInput(
     };
   }
 
+  if (upperRole === "ADMIN" && actor && !canInviteOrgAdminRole(actor)) {
+    return {
+      ok: false,
+      error: "Only Org Admins can invite another Org Admin.",
+    };
+  }
+
   return {
     ok: true,
     data: {
@@ -405,6 +424,15 @@ export function parseOrgInvitationInput(
       role: upperRole,
     },
   };
+}
+
+export function invitableRoleOptionsForSession(
+  session: RoleSessionLike | null | undefined,
+): readonly InvitableRoleOption[] {
+  if (canInviteOrgAdminRole(session)) {
+    return INVITABLE_ROLE_OPTIONS;
+  }
+  return INVITABLE_ROLE_OPTIONS.filter((option) => option.value !== "ADMIN");
 }
 
 export type PersonalGranolaKeyPatch =

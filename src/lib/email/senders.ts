@@ -4,6 +4,7 @@ import {
   renderClientIntakeCompletedEmail,
   renderClientIntakeInviteEmail,
   renderInviteUserEmail,
+  renderDraftCommentMentionEmail,
   renderTaskAssignedEmail,
   renderWelcomeEmail,
 } from "./templates";
@@ -164,6 +165,42 @@ export async function sendTaskAssignedEmail(params: {
     tags: [
       { name: "category", value: "collaboration" },
       { name: "template", value: "task_assigned" },
+    ],
+  });
+}
+
+export async function sendDraftCommentMentionEmail(params: {
+  to: string;
+  caseId: string;
+  caseTitle: string;
+  draftTitle: string;
+  sectionLabel?: string | null;
+  commentExcerpt: string;
+  authorEmail: string;
+  firmName?: string | null;
+  siteUrl?: string;
+}): Promise<SendEmailResult> {
+  const rendered = renderDraftCommentMentionEmail({
+    caseId: params.caseId,
+    caseTitle: params.caseTitle,
+    draftTitle: params.draftTitle,
+    sectionLabel: params.sectionLabel,
+    commentExcerpt: params.commentExcerpt,
+    authorEmail: params.authorEmail,
+    recipientEmail: params.to,
+    firmName: params.firmName,
+    siteUrl: params.siteUrl ?? getEmailSiteUrl(),
+  });
+
+  return sendEmailViaResend({
+    to: params.to,
+    subject: rendered.subject,
+    html: rendered.html,
+    text: rendered.text,
+    replyTo: params.authorEmail,
+    tags: [
+      { name: "category", value: "collaboration" },
+      { name: "template", value: "draft_comment_mention" },
     ],
   });
 }

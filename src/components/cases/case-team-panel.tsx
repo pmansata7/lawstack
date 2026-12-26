@@ -1,0 +1,207 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Loader2, UserPlus, Users, X } from "lucide-react";
+import { toast } from "sonner";
+import { formatOrgRoleDisplay } from "@/lib/auth/roles";
+
+type Collaborator = {
+  id: string;
+  userId: string;
+  email: string;
+  permission: string;
+};
+
+type Member = {
+  userId: string;
+  email: string;
+  role: string;
+};
+
+export function CaseTeamPanel({ caseId }: { caseId: string }) {
+  const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [addUserId, setAddUserId] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  const load = async () => {
+    const res = await fetch(`/api/cases/${caseId}/collaborators`);
+    if (!res.ok) return;
+    const data = await res.json();
+    setCollaborators(data.collaborators ?? []);
+    setMembers(data.members ?? []);
+  };
+
+  useEffect(() => {
+    void (async () => {
+      setLoading(true);
+      await load();
+      setLoading(false);
+    })();
+  }, [caseId]);
+
+  const onTeam = new Set(collaborators.map((c) => c.userId));
+  const available = members.filter((m) => !onTeam.has(m.userId));
+
+  const addTeammate = async () => {
+    if (!addUserId) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/cases/${caseId}/collaborators`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: addUserId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? "Could not add teammate");
+      setAddUserId("");
+      await load();
+      toast.success("Teammate added to this matter");
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Could not add teammate",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const removeTeammate = async (userId: string) => {
+    setBusy(true);
+    try {
+      const res = await fetch(
+        `/api/cases/${caseId}/collaborators?userId=${encodeURIComponent(userId)}`,
+        { method: "DELETE" },
+      );
+      if (!res.ok) throw new Error("Could not remove teammate");
+      await load();
+      toast.success("Removed from matter team");
+    } catch {
+      toast.error("Could not remove teammate");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="surface-card flex items-center gap-2 p-4 text-sm text-ink-500">
+        <Loader2 className="h-4 w-4 animate-spin" />
+        Loading matter team…
+      </div>
+    );
+  }
+
+  return (
+    <div className="surface-card min-w-0 p-4 sm:p-5">
+      <div className="flex items-center gap-2">
+        <Users className="h-4 w-4 text-brand-600" />
+        <h3 className="font-heading text-base font-semibold tracking-[-0.015em] text-navy-950">
+          Matter team
+        </h3>
+      </div>
+      <p className="mt-0.5 text-xs text-ink-500">
+        Everyone in your organization can open this matter. Add co-counsel and
+        paralegals here so the active team is visible when you collaborate on
+        drafts.
+      </p>
+
+      {members.length <= 1 && (
+        <p className="mt-3 rounded-lg bg-surface/80 px-3 py-2 text-xs text-ink-600">
+          You&apos;re the only person in {members[0]?.email ? "the org" : "this workspace"} so far.{" "}
+          <a href="/settings/team" className="font-medium text-brand-700 underline-offset-2 hover:underline">
+            Invite a teammate
+          </a>{" "}
+          to share matters and tag them in brief comments.
+        </p>
+      )}
+
+      <ul className="mt-3.5 space-y-2">
+        {collaborators.length === 0 ? (
+          <li className="text-xs text-ink-500">No one pinned to this matter yet.</li>
+        ) : (
+          collaborators.map((c) => {
+            const member = members.find((m) => m.userId === c.userId);
+            return (
+              <li
+                key={c.id}
+                className="flex items-center justify-between gap-2 rounded-xl bg-surface/75 px-3 py-2 text-sm"
+              >
+                <div className="min-w-0">
+                  <p className="truncate font-medium text-navy-950">{c.email}</p>
+                  {member && (
+                    <p className="text-[11px] text-ink-500">
+                      {formatOrgRoleDisplay(member.role)}
+                    </p>
+                  )}
+                </div>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="h-8 w-8 shrink-0"
+                  disabled={busy}
+                  aria-label={`Remove ${c.email} from matter team`}
+                  onClick={() => void removeTeammate(c.userId)}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </Button>
+              </li>
+            );
+          })
+        )}
+      </ul>
+
+      {available.length > 0 && (
+        <div className="mt-3.5 flex flex-col gap-2 sm:flex-row">
+          <Select
+            value={addUserId}
+            onValueChange={(v: string | null) => setAddUserId(v ?? "")}
+            disabled={busy}
+          >
+            <SelectTrigger className="h-9 flex-1 text-xs">
+              <SelectValue placeholder="Add org teammate…" />
+            </SelectTrigger>
+            <SelectContent>
+              {available.map((m) => (
+                <SelectItem key={m.userId} value={m.userId}>
+                  {m.email} · {formatOrgRoleDisplay(m.role)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            type="button"
+            size="sm"
+            className="shrink-0"
+            disabled={busy || !addUserId}
+            onClick={() => void addTeammate()}
+          >
+            {busy ? (
+              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <UserPlus className="mr-1.5 h-3.5 w-3.5" />
+            )}
+            Add
+          </Button>
+        </div>
+      )}
+
+      {collaborators.length > 0 && (
+        <Badge variant="outline" className="mt-3 text-[10px]">
+          {collaborators.length} on matter team
+        </Badge>
+      )}
+    </div>
+  );
+}

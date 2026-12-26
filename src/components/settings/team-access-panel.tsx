@@ -44,6 +44,7 @@ import {
   formatAccessTierLabel,
   formatOrgRoleDisplay,
   INVITABLE_ROLE_OPTIONS,
+  invitableRoleOptionsForSession,
   isOrgAdminRole,
   type AccessTier,
   type InvitableOrgRole,
@@ -80,6 +81,7 @@ interface TeamAccessPanelProps {
   currentUserAccessTier: AccessTier;
   isSuperAdmin: boolean;
   canManage: boolean;
+  canInvite: boolean;
   initialMembers: TeamMemberRow[];
   initialInvitations: TeamInvitationRow[];
 }
@@ -101,6 +103,7 @@ export function TeamAccessPanel({
   currentUserAccessTier,
   isSuperAdmin,
   canManage,
+  canInvite,
   initialMembers,
   initialInvitations,
 }: TeamAccessPanelProps) {
@@ -123,12 +126,24 @@ export function TeamAccessPanel({
   const [busyInviteId, setBusyInviteId] = useState<string | null>(null);
 
   const orgAdminCount = members.filter((m) => isOrgAdminRole(m.role)).length;
-  const selectedRoleOption = INVITABLE_ROLE_OPTIONS.find(
+  const invitableRoles = invitableRoleOptionsForSession({
+    id: currentUserId,
+    email: undefined,
+    role: currentUserRole,
+    isSuperAdmin,
+  });
+  const selectedRoleOption = invitableRoles.find(
     (option) => option.value === inviteRole,
   );
   const pendingInvitations = invitations.filter(
     (inv) => inv.status === "PENDING" || inv.status === "EXPIRED",
   );
+
+  const resolvedInviteRole: InvitableOrgRole = invitableRoles.some(
+    (option) => option.value === inviteRole,
+  )
+    ? inviteRole
+    : "ATTORNEY";
 
   const copyLink = async (id: string, url: string) => {
     try {
@@ -145,7 +160,7 @@ export function TeamAccessPanel({
 
   const handleInvite = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!canManage || inviting) return;
+    if (!canInvite || inviting) return;
 
     const trimmedEmail = inviteEmail.trim().toLowerCase();
     if (!trimmedEmail) {
@@ -164,7 +179,7 @@ export function TeamAccessPanel({
         headers,
         body: JSON.stringify({
           email: trimmedEmail,
-          role: inviteRole,
+          role: resolvedInviteRole,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -386,8 +401,8 @@ export function TeamAccessPanel({
         })}
       </div>
 
-      {/* Invite User Card — Org Admin & Super Admin only */}
-      {canManage && (
+      {/* Invite User Card — Org Admins, lawyers, and paralegals */}
+      {canInvite && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
@@ -421,7 +436,7 @@ export function TeamAccessPanel({
                 <div className="space-y-1.5">
                   <Label htmlFor="invite-role">Access role</Label>
                   <Select
-                    value={inviteRole}
+                    value={resolvedInviteRole}
                     onValueChange={(value: string | null) => {
                       if (
                         value === "ADMIN" ||
@@ -440,7 +455,7 @@ export function TeamAccessPanel({
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
-                      {INVITABLE_ROLE_OPTIONS.map((option) => (
+                      {invitableRoles.map((option) => (
                         <SelectItem key={option.value} value={option.value}>
                           {option.label}
                         </SelectItem>
@@ -516,8 +531,8 @@ export function TeamAccessPanel({
         </Card>
       )}
 
-      {/* Pending Invitations — Org Admin & Super Admin only */}
-      {canManage && pendingInvitations.length > 0 && (
+      {/* Pending Invitations */}
+      {canInvite && pendingInvitations.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle className="text-base">
@@ -621,7 +636,9 @@ export function TeamAccessPanel({
               <CardDescription>
                 {canManage
                   ? "Promote end users to Org Admin or adjust member access."
-                  : "Members of your organization. Only Org Admins can invite teammates or change roles."}
+                  : canInvite
+                    ? "Invite lawyers and paralegals from the card above. Org Admins manage roles."
+                    : "Members of your organization. Ask an Org Admin if you need to invite someone."}
               </CardDescription>
             </div>
             <Button size="xs" variant="outline" asChild>

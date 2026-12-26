@@ -127,6 +127,7 @@ export default async function TeamSettingsPage() {
         currentUserAccessTier={session.accessTier}
         isSuperAdmin={session.isSuperAdmin}
         canManage={canManage}
+        canInvite={canInvite}
         initialMembers={members}
         initialInvitations={invitations}
       />
