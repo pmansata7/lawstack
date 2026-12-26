@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
-import { getCaseForOrganization } from "@/lib/cases/get-case-for-org";
+import { getCaseForSession } from "@/lib/cases/get-case-for-org";
 import { CaseNavWithWorkflow } from "@/components/cases/case-nav-workflow";
 import { CaseChatPanel } from "@/components/cases/case-chat-panel";
 import { MobileCaseStepNav } from "@/components/cases/mobile-case-step-nav";
@@ -21,7 +21,7 @@ export default async function CaseLayout({
 
   let caseData;
   try {
-    caseData = await getCaseForOrganization(id, session.orgId, {
+    caseData = await getCaseForSession(session, id, {
       _count: {
         select: {
           claims: true,

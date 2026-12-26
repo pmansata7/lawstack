@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { caseByIdWhere } from "@/lib/cases/case-access";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { logAnalyticsEvent } from "@/lib/analytics/log-event";
@@ -15,7 +16,7 @@ export async function POST(req: NextRequest) {
   }
 
   const caseData = await prisma.case.findFirst({
-    where: { id: caseId, organizationId: session.orgId },
+    where: caseByIdWhere(session, caseId),
     include: { drafts: { orderBy: { createdAt: "desc" }, take: 1 } },
   });
   if (!caseData) return NextResponse.json({ error: "Not found" }, { status: 404 });

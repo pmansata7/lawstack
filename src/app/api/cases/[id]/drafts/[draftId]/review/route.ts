@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import { caseByIdWhere } from "@/lib/cases/case-access";
 import {
   buildDraftReviewSystemPrompt,
   buildDraftReviewUserPrompt,
@@ -19,12 +20,12 @@ export async function POST(
   const { id, draftId } = await params;
 
   const draft = await prisma.draft.findFirst({
-    where: { id: draftId, caseId: id, case: { organizationId: session.orgId } },
+    where: { id: draftId, case: caseByIdWhere(session, id) },
   });
   if (!draft) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const caseData = await prisma.case.findFirst({
-    where: { id, organizationId: session.orgId },
+    where: caseByIdWhere(session, id),
   });
   const latestAnalysis = await prisma.legalAnalysis.findFirst({
     where: { caseId: id },

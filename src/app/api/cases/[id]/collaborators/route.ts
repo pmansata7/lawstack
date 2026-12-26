@@ -1,10 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import {
+  canManageCaseCollaborators,
+  caseByIdWhere,
+  type CaseAccessSession,
+} from "@/lib/cases/case-access";
 
-async function loadMatter(caseId: string, orgId: string) {
+async function loadMatter(session: CaseAccessSession, caseId: string) {
   return prisma.case.findFirst({
-    where: { id: caseId, organizationId: orgId },
+    where: caseByIdWhere(session, caseId),
     select: { id: true, title: true },
   });
 }
@@ -17,7 +22,7 @@ export async function GET(
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await params;
 
-  const matter = await loadMatter(id, session.orgId);
+  const matter = await loadMatter(session, id);
   if (!matter) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const [collaborators, members] = await Promise.all([
@@ -52,8 +57,15 @@ export async function POST(
   const { id } = await params;
   const body = await req.json().catch(() => null);
 
-  const matter = await loadMatter(id, session.orgId);
+  const matter = await loadMatter(session, id);
   if (!matter) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  if (!(await canManageCaseCollaborators(session, id))) {
+    return NextResponse.json(
+      { error: "You do not have permission to manage matter access." },
+      { status: 403 },
+    );
+  }
 
   const userId =
     body && typeof body.userId === "string" ? body.userId.trim() : "";
@@ -102,8 +114,15 @@ export async function DELETE(
     return NextResponse.json({ error: "userId is required." }, { status: 400 });
   }
 
-  const matter = await loadMatter(id, session.orgId);
+  const matter = await loadMatter(session, id);
   if (!matter) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  if (!(await canManageCaseCollaborators(session, id))) {
+    return NextResponse.json(
+      { error: "You do not have permission to manage matter access." },
+      { status: 403 },
+    );
+  }
 
   await prisma.collaboration.deleteMany({
     where: { caseId: id, userId },

@@ -11,7 +11,7 @@ import {
   getAiProviderForOrganization,
 } from "@/lib/ai/org-provider";
 import { prisma } from "@/lib/prisma";
-import { getCaseForOrganization } from "@/lib/cases/get-case-for-org";
+import { getCaseForSession } from "@/lib/cases/get-case-for-org";
 import { buildEvidenceContextForFactsIntake } from "@/lib/evidence/gather-evidence-for-intake";
 import { buildTranscriptsContextForIntake } from "@/lib/transcripts/build-transcript-context";
 import { applyFactsIntakeSuggestion } from "@/lib/cases/apply-facts-intake";
@@ -27,7 +27,7 @@ export async function POST(
     }
 
     const { id } = await params;
-    const caseData = await getCaseForOrganization(id, session.orgId, {
+    const caseData = await getCaseForSession(session, id, {
       claims: true,
     });
     if (!caseData) {

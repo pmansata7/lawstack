@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { caseByIdWhere } from "@/lib/cases/case-access";
 import { getSessionFromRequest } from "@/lib/auth/session-from-request";
 import { prisma } from "@/lib/prisma";
 import {
@@ -90,6 +91,7 @@ export async function POST(req: NextRequest) {
       organizationId: session.orgId,
       createdByUserId: session.id,
       createdByEmail: session.email,
+      access: session,
       caseId,
       label,
       partyRole,
@@ -115,7 +117,7 @@ export async function POST(req: NextRequest) {
         }),
         caseId
           ? prisma.case.findFirst({
-              where: { id: caseId, organizationId: session.orgId },
+              where: caseByIdWhere(session, caseId),
               select: { title: true },
             })
           : Promise.resolve(null),

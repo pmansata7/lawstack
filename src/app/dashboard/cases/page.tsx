@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import type { Prisma } from "@prisma/client";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import { caseListWhere } from "@/lib/cases/case-access";
 import { CasesDirectory } from "@/components/dashboard/cases-directory";
 import type { WorkspaceCaseSummary } from "@/lib/workspace/product-guide";
 
@@ -36,7 +37,7 @@ export default async function DashboardCasesPage() {
 
   try {
     cases = await prisma.case.findMany({
-      where: { organizationId: session.orgId },
+      where: caseListWhere(session),
       orderBy: { updatedAt: "desc" },
       include: casesInclude,
     });

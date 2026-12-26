@@ -111,9 +111,9 @@ export function CaseTeamPanel({ caseId }: { caseId: string }) {
         </h3>
       </div>
       <p className="mt-0.5 text-xs text-ink-500">
-        Everyone in your organization can open this matter. Add co-counsel and
-        paralegals here so the active team is visible when you collaborate on
-        drafts.
+        Grant access here so teammates can open this matter. Add co-counsel and
+        paralegals you work with so the active team is visible when you
+        collaborate on drafts.
       </p>
 
       {members.length <= 1 && (
@@ -128,7 +128,9 @@ export function CaseTeamPanel({ caseId }: { caseId: string }) {
 
       <ul className="mt-3.5 space-y-2">
         {collaborators.length === 0 ? (
-          <li className="text-xs text-ink-500">No one pinned to this matter yet.</li>
+          <li className="text-xs text-ink-500">
+            No teammates assigned—only you (and Org Admins) can open this matter.
+          </li>
         ) : (
           collaborators.map((c) => {
             const member = members.find((m) => m.userId === c.userId);

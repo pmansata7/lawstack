@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { getSession } from "@/lib/auth/session";
 import { canInviteOrgMembers } from "@/lib/auth/roles";
 import { prisma } from "@/lib/prisma";
+import { caseListWhere } from "@/lib/cases/case-access";
 import { getWorkspaceSidebarContext } from "@/lib/workspace/get-workspace-context";
 import { SignedInLanding } from "@/components/dashboard/signed-in-landing";
 import type { WorkspaceCaseSummary } from "@/lib/workspace/product-guide";
@@ -37,10 +38,10 @@ export default async function DashboardPage() {
   let loadError: string | null = null;
 
   const [sidebarContext, casesResult, orgMemberCount] = await Promise.all([
-    getWorkspaceSidebarContext(session.orgId),
+    getWorkspaceSidebarContext(session),
     prisma.case
       .findMany({
-        where: { organizationId: session.orgId },
+        where: caseListWhere(session),
         orderBy: { updatedAt: "desc" },
         include: dashboardCaseInclude,
       })

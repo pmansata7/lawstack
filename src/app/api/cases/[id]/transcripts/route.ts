@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { getCaseForOrganization } from "@/lib/cases/get-case-for-org";
+import { getCaseForSession } from "@/lib/cases/get-case-for-org";
 
 export async function GET(
   _req: NextRequest,
@@ -13,7 +13,7 @@ export async function GET(
   }
 
   const { id } = await params;
-  const caseData = await getCaseForOrganization(id, session.orgId);
+  const caseData = await getCaseForSession(session, id);
   if (!caseData) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
@@ -58,7 +58,7 @@ export async function DELETE(
     return NextResponse.json({ error: "transcriptId required" }, { status: 400 });
   }
 
-  const caseData = await getCaseForOrganization(id, session.orgId);
+  const caseData = await getCaseForSession(session, id);
   if (!caseData) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }

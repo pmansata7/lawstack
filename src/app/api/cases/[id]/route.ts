@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth/session-from-request";
 import { deleteCaseForOrganization } from "@/lib/cases/delete-case";
 import { prisma } from "@/lib/prisma";
+import { caseByIdWhere } from "@/lib/cases/case-access";
 
 const ROLES_CAN_DELETE = new Set(["OWNER", "ADMIN", "ATTORNEY", "PARALEGAL"]);
 
@@ -28,7 +29,7 @@ export async function DELETE(
       typeof body.confirmTitle === "string" ? body.confirmTitle.trim() : "";
 
     const caseRow = await prisma.case.findFirst({
-      where: { id, organizationId: session.orgId },
+      where: caseByIdWhere(session, id),
       select: { title: true },
     });
     if (!caseRow) {

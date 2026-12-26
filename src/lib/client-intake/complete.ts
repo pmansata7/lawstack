@@ -136,6 +136,8 @@ export async function finalizeClientIntakeLink(
 
   const newCase = await createCaseWithClaims({
     organizationId: link.organizationId,
+    createdByUserId: link.createdByUserId,
+    createdByEmail: link.createdByEmail,
     title: prefill.title,
     courtType: prefill.courtType,
     jurisdiction,

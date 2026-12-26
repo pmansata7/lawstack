@@ -4,6 +4,7 @@ import {
   isPreparedStatementPoolerError,
   PGBOUNCER_DATABASE_HINT,
 } from "@/lib/prisma/database-url";
+import { grantCaseCollaborator } from "@/lib/cases/case-access";
 import { prisma } from "@/lib/prisma";
 
 export type CreateCaseClaimInput = {
@@ -14,6 +15,8 @@ export type CreateCaseClaimInput = {
 
 export type CreateCaseInput = {
   organizationId: string;
+  createdByUserId: string;
+  createdByEmail: string;
   title: string;
   courtType?: CaseCourtType;
   jurisdiction: string;
@@ -56,6 +59,13 @@ export async function createCaseWithClaims(
   });
 
   try {
+    await grantCaseCollaborator({
+      caseId: created.id,
+      userId: input.createdByUserId,
+      email: input.createdByEmail,
+      permission: "edit",
+    });
+
     if (claimRows.length > 0) {
       await prisma.claim.createMany({
         data: claimRows.map((claim) => ({

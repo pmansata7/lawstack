@@ -1,5 +1,5 @@
 import { getSession } from "@/lib/auth/session";
-import { getCaseForOrganization } from "@/lib/cases/get-case-for-org";
+import { getCaseForSession } from "@/lib/cases/get-case-for-org";
 import { notFound, redirect } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -25,7 +25,7 @@ export default async function CaseSetupPage({
   if (!session) redirect("/login");
   const { id } = await params;
 
-  const caseData = await getCaseForOrganization(id, session.orgId, {
+  const caseData = await getCaseForSession(session, id, {
     claims: true,
   });
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth/session-from-request";
 import { prisma } from "@/lib/prisma";
+import { caseByIdWhere } from "@/lib/cases/case-access";
 import {
   AiNotConfiguredError,
   getAiProviderForOrganization,
@@ -49,7 +50,7 @@ export async function POST(
     }
 
     const caseData = await prisma.case.findFirst({
-      where: { id, organizationId: session.orgId },
+      where: caseByIdWhere(session, id),
       include: {
         claims: true,
         facts: true,

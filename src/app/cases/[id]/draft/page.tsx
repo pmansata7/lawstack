@@ -1,5 +1,5 @@
 import { getSession } from "@/lib/auth/session";
-import { prisma } from "@/lib/prisma";
+import { getCaseForSession } from "@/lib/cases/get-case-for-org";
 import { notFound } from "next/navigation";
 import { DraftView } from "@/components/cases/draft-view";
 import Link from "next/link";
@@ -15,9 +15,7 @@ export default async function DraftPage({
   if (!session) return null;
   const { id } = await params;
 
-  const caseData = await prisma.case.findFirst({
-    where: { id, organizationId: session.orgId },
-    include: {
+  const caseData = await getCaseForSession(session, id, {
       claims: true,
       facts: true,
       evidence: true,
@@ -29,7 +27,6 @@ export default async function DraftPage({
         orderBy: { createdAt: "desc" },
         include: { comments: true },
       },
-    },
   });
 
   if (!caseData) notFound();

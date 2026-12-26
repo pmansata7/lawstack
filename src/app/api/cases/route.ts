@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth/session-from-request";
 import { prisma } from "@/lib/prisma";
 import type { CaseCourtType } from "@/lib/legal/claim-templates";
+import { caseListWhere } from "@/lib/cases/case-access";
 import {
   createCaseWithClaims,
   getCreateCaseErrorMessage,
@@ -75,6 +76,8 @@ export async function POST(req: NextRequest) {
 
     const newCase = await createCaseWithClaims({
       organizationId: session.orgId,
+      createdByUserId: session.id,
+      createdByEmail: session.email,
       title,
       courtType: courtType as CaseCourtType | undefined,
       jurisdiction,
@@ -117,7 +120,7 @@ export async function GET(req: NextRequest) {
     }
 
     const cases = await prisma.case.findMany({
-      where: { organizationId: session.orgId },
+      where: caseListWhere(session),
       orderBy: { updatedAt: "desc" },
       include: {
         _count: {
