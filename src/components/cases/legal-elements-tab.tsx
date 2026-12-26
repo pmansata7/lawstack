@@ -73,14 +73,14 @@ export function LegalElementsTab({
           return (
             <Card key={claim.id}>
               <CardHeader>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Gavel className="h-5 w-5 text-primary" />
-                    <CardTitle className="text-base">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Gavel className="h-5 w-5 shrink-0 text-primary" />
+                    <CardTitle className="min-w-0 break-words text-base">
                       {claim.claimType}
                     </CardTitle>
                   </div>
-                  <Badge variant="secondary">
+                  <Badge variant="secondary" className="shrink-0">
                     {satisfiedCount}/{totalCount} satisfied
                   </Badge>
                 </div>
@@ -89,13 +89,15 @@ export function LegalElementsTab({
                 {elements?.map((el, idx) => (
                   <div
                     key={idx}
-                    className="flex items-start justify-between gap-3 rounded-lg border p-3"
+                    className="flex flex-wrap items-start justify-between gap-3 rounded-lg border p-3"
                   >
-                    <div className="flex items-start gap-3">
+                    <div className="flex min-w-0 flex-1 items-start gap-3">
                       <button
+                        type="button"
                         onClick={() => handleToggle(claim.id, idx)}
                         disabled={updating === `${claim.id}-${idx}`}
-                        className="mt-0.5"
+                        className="mt-0.5 shrink-0"
+                        aria-label={`Toggle ${el.element}`}
                       >
                         {updating === `${claim.id}-${idx}` ? (
                           <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
@@ -105,15 +107,15 @@ export function LegalElementsTab({
                           <Circle className="h-5 w-5 text-muted-foreground/40" />
                         )}
                       </button>
-                      <div>
-                        <p className="font-medium">{el.element}</p>
-                        <p className="text-sm text-muted-foreground">
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words font-medium">{el.element}</p>
+                        <p className="break-words text-sm text-muted-foreground">
                           {el.description}
                         </p>
                       </div>
                     </div>
                     {el.satisfied && (
-                      <Badge className="bg-green-100 text-green-800">
+                      <Badge className="shrink-0 bg-green-100 text-green-800">
                         Satisfied
                       </Badge>
                     )}

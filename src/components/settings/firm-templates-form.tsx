@@ -96,7 +96,7 @@ export function FirmTemplatesForm() {
         <Label>New firm template</Label>
         <Input placeholder="Name (e.g. Firm complaint boilerplate)" value={name} onChange={(e) => setName(e.target.value)} />
         <Select value={draftType} onValueChange={(v) => setDraftType(v ?? "COMPLAINT")}>
-          <SelectTrigger><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="COMPLAINT">Complaint</SelectItem>
             <SelectItem value="ANSWER">Answer</SelectItem>
@@ -110,7 +110,7 @@ export function FirmTemplatesForm() {
           value={boilerplate}
           onChange={(e) => setBoilerplate(e.target.value)}
         />
-        <Button type="button" onClick={create} disabled={saving}>
+        <Button type="button" className="w-full sm:w-auto" onClick={create} disabled={saving}>
           {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}
           Add template
         </Button>
@@ -118,12 +118,12 @@ export function FirmTemplatesForm() {
 
       <ul className="space-y-2">
         {templates.map((t) => (
-          <li key={t.id} className="flex items-center justify-between rounded border px-3 py-2 text-sm">
-            <div>
-              <p className="font-medium">{t.name}</p>
+          <li key={t.id} className="flex items-center justify-between gap-2 rounded border px-3 py-2.5 text-sm">
+            <div className="min-w-0 flex-1">
+              <p className="break-words font-medium">{t.name}</p>
               <p className="text-xs text-muted-foreground">{t.draftType}{t.isDefault ? " • default" : ""}</p>
             </div>
-            <Button type="button" size="icon" variant="ghost" onClick={() => remove(t.id)}>
+            <Button type="button" size="icon" variant="ghost" className="shrink-0" onClick={() => remove(t.id)}>
               <Trash2 className="h-4 w-4" />
             </Button>
           </li>

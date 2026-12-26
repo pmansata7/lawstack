@@ -423,7 +423,7 @@ export function AdminEmailsPanel({
                       sandbox="allow-same-origin"
                       className={cn(
                         "h-[680px] rounded-xl border border-border/80 bg-[#faf9f6] shadow-xs transition-all",
-                        viewMode === "mobile" ? "w-[390px]" : "w-full max-w-[680px]",
+                        viewMode === "mobile" ? "w-full max-w-[390px]" : "w-full max-w-[680px]",
                       )}
                     />
                   </div>

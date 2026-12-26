@@ -234,8 +234,8 @@ export function FactsTabs({ caseId, initialData }: FactsTabsProps) {
         onConfirm={handleApplyFromReview}
       />
 
-      <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="w-full justify-start">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="min-w-0">
+        <TabsList className="w-full justify-start overflow-x-auto no-scrollbar">
           <TabsTrigger value="facts">
             Facts ({factCount})
           </TabsTrigger>
@@ -303,7 +303,7 @@ export function FactsTabs({ caseId, initialData }: FactsTabsProps) {
       </Tabs>
 
       <div className="flex justify-end">
-        <Button asChild>
+        <Button className="h-11 w-full rounded-full sm:h-9 sm:w-auto" asChild>
           <Link href={`/cases/${caseId}/analysis`}>
             Continue to Legal Analysis
             <ArrowRight className="ml-2 h-4 w-4" />

@@ -62,22 +62,23 @@ export function DocumentsTab({
         )}
         {evidence.map((e) => (
           <Card key={e.id}>
-            <CardContent className="flex items-center justify-between gap-4 pt-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10">
+            <CardContent className="flex items-center justify-between gap-3 pt-4 sm:gap-4">
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
                   <FileText className="h-5 w-5 text-primary" />
                 </div>
-                <div>
-                  <p className="font-medium">{e.title}</p>
-                  <div className="flex gap-2 text-xs text-muted-foreground">
+                <div className="min-w-0 flex-1">
+                  <p className="break-words font-medium">{e.title}</p>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <Badge variant="outline">{e.type}</Badge>
-                    {e.fileName && <span>{e.fileName}</span>}
+                    {e.fileName && <span className="min-w-0 break-all">{e.fileName}</span>}
                   </div>
                 </div>
               </div>
               <Button
                 size="icon"
                 variant="ghost"
+                className="shrink-0"
                 onClick={() => handleDelete(e.id)}
               >
                 <Trash2 className="h-4 w-4 text-destructive" />

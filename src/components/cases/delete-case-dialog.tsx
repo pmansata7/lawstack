@@ -80,7 +80,7 @@ export function DeleteCaseDialog({
       <Button
         type="button"
         variant="outline"
-        className="border-destructive/30 text-destructive hover:bg-destructive/10"
+        className="w-full border-destructive/30 text-destructive hover:bg-destructive/10 sm:w-auto"
       >
         <Trash2 className="mr-2 h-4 w-4" />
         Delete case
@@ -105,7 +105,7 @@ export function DeleteCaseDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-2 py-2">
-          <p className="text-sm text-ink-600">
+          <p className="break-words text-sm text-ink-600">
             Type{" "}
             <span className="font-semibold text-navy-950">{caseTitle}</span> to
             confirm.
@@ -122,7 +122,7 @@ export function DeleteCaseDialog({
             disabled={loading}
           />
         </div>
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter className="gap-2">
           <Button
             type="button"
             variant="outline"

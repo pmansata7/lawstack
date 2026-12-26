@@ -32,19 +32,19 @@ export default async function AnalysisPage({
   if (!caseData) notFound();
 
   return (
-    <div className="mx-auto max-w-5xl p-6 lg:p-8">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="heading-display flex items-center gap-2 text-[26px] sm:text-[28px]">
+    <div className="mx-auto max-w-5xl p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8">
+      <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
+        <div className="min-w-0">
+          <h1 className="heading-display flex flex-wrap items-center gap-2 text-[24px] sm:text-[28px]">
             AI Legal Analysis
             <WorkflowTooltip step="analysis" />
           </h1>
-          <p className="mt-1 text-[14.5px] text-ink-600">
+          <p className="mt-1 text-[14px] text-ink-600 sm:text-[14.5px]">
             Map facts to legal elements and identify potential vulnerabilities.
           </p>
         </div>
         {caseData.analyses.length > 0 && (
-          <Button className="rounded-full px-5" asChild>
+          <Button className="h-10 w-full rounded-full px-5 sm:h-9 sm:w-auto" asChild>
             <Link href={`/cases/${id}/draft`}>
               Continue to Draft
               <ArrowRight className="ml-2 h-4 w-4" />

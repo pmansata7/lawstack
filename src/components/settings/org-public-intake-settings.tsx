@@ -140,13 +140,13 @@ export function OrgPublicIntakeSettings({ initialSlug }: { initialSlug: string |
               value={slugDraft}
               onChange={(e) => setSlugDraft(e.target.value)}
               placeholder="smith-associates"
-              className="font-mono text-sm"
+              className="font-mono"
               autoComplete="off"
             />
           </div>
           {previewPath && (
             <p className="text-xs text-muted-foreground">
-              Preview path: <span className="font-mono">{previewPath}</span>
+              Preview path: <span className="break-all font-mono">{previewPath}</span>
             </p>
           )}
           <Button type="button" size="sm" variant="secondary" disabled={saving} onClick={() => void save()}>
@@ -155,8 +155,8 @@ export function OrgPublicIntakeSettings({ initialSlug }: { initialSlug: string |
           </Button>
         </div>
 
-        <div className="flex items-center justify-between gap-4 rounded-lg border border-border px-4 py-3">
-          <div>
+        <div className="flex items-center justify-between gap-4 rounded-lg border border-border px-3.5 py-3 sm:px-4">
+          <div className="min-w-0">
             <p className="text-sm font-medium">Public intake enabled</p>
             <p className="text-xs text-muted-foreground">
               When off, your /start/ link returns not found.
@@ -164,7 +164,7 @@ export function OrgPublicIntakeSettings({ initialSlug }: { initialSlug: string |
           </div>
           <input
             type="checkbox"
-            className="h-4 w-4 rounded border-border"
+            className="h-5 w-5 shrink-0 rounded border-border"
             checked={settings.publicIntakeEnabled}
             disabled={saving || !settings.intakeSlug}
             onChange={(e) => void toggleEnabled(e.target.checked)}

@@ -33,13 +33,13 @@ export default async function CaseSetupPage({
   const isExample = caseData.title.includes("(Example)");
 
   return (
-    <div className="mx-auto max-w-4xl p-6 lg:p-8">
+    <div className="mx-auto max-w-4xl p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8">
       <CaseWorkflowGuide caseId={id} isExample={isExample} />
-      <h1 className="heading-display mb-6 text-[26px] sm:text-[28px]">
+      <h1 className="heading-display mb-5 text-[24px] sm:mb-6 sm:text-[28px]">
         Case setup
       </h1>
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:gap-6 md:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>Case Details</CardTitle>
@@ -82,8 +82,8 @@ export default async function CaseSetupPage({
               return (
                 <div key={claim.id} className="rounded-xl bg-surface/75 p-3.5">
                   <div className="flex items-center gap-2">
-                    <Gavel className="h-4 w-4 text-brand-600" />
-                    <span className="font-semibold text-navy-950">
+                    <Gavel className="h-4 w-4 shrink-0 text-brand-600" />
+                    <span className="min-w-0 break-words font-semibold text-navy-950">
                       {getClaimLabel(claim.claimType)}
                     </span>
                   </div>
@@ -91,12 +91,12 @@ export default async function CaseSetupPage({
                     {elements?.map((e) => (
                       <div
                         key={e.element}
-                        className="flex items-center gap-2 text-xs text-ink-600"
+                        className="flex items-start gap-2 text-xs text-ink-600"
                       >
                         <span
-                          className={`h-2 w-2 rounded-full ${e.satisfied ? "bg-success-500" : "bg-ink-300"}`}
+                          className={`mt-1 h-2 w-2 shrink-0 rounded-full ${e.satisfied ? "bg-success-500" : "bg-ink-300"}`}
                         />
-                        {e.element}
+                        <span className="min-w-0 break-words">{e.element}</span>
                       </div>
                     ))}
                   </div>
@@ -107,9 +107,9 @@ export default async function CaseSetupPage({
         </Card>
       </div>
 
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-4 pt-4">
+      <div className="mt-8 flex flex-col-reverse gap-3 pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
         <DeleteCaseDialog caseId={id} caseTitle={caseData.title} />
-        <Button className="rounded-full px-5" asChild>
+        <Button className="h-11 w-full rounded-full px-5 sm:h-9 sm:w-auto" asChild>
           <Link href={`/cases/${id}/facts`}>
             Continue to Facts & Evidence
             <ArrowRight className="ml-2 h-4 w-4" />
@@ -128,9 +128,9 @@ function DetailRow({
   value: ReactNode;
 }) {
   return (
-    <div className="flex justify-between">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="font-medium">{value}</span>
+    <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+      <span className="shrink-0 text-xs text-muted-foreground sm:text-sm">{label}</span>
+      <span className="min-w-0 break-words font-medium sm:text-right">{value}</span>
     </div>
   );
 }

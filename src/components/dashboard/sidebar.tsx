@@ -301,12 +301,14 @@ export function DashboardSidebar({
                           <Link
                             href={stageHref}
                             onClick={onNavigate}
-                            className="mt-2 inline-flex items-center gap-1 text-[11.5px] font-semibold text-brand-600 hover:underline"
+                            className="mt-2 inline-flex max-w-full items-center gap-1 text-[11.5px] font-semibold text-brand-600 hover:underline"
                           >
-                            {latestCase
-                              ? `Open in ${latestCase.title.split(" (")[0]}`
-                              : stage.ctaLabel}
-                            <ArrowRight className="h-3 w-3" />
+                            <span className="min-w-0 truncate">
+                              {latestCase
+                                ? `Open in ${latestCase.title.split(" (")[0]}`
+                                : stage.ctaLabel}
+                            </span>
+                            <ArrowRight className="h-3 w-3 shrink-0" />
                           </Link>
                         </div>
                       )}

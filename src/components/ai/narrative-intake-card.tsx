@@ -125,9 +125,10 @@ export function NarrativeIntakeCard({
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           <Button
             type="button"
+            className="h-10 w-full sm:h-9 sm:w-auto"
             onClick={() => runGenerate("primary")}
             disabled={loading || !narrativeOk}
           >
@@ -142,6 +143,7 @@ export function NarrativeIntakeCard({
             <Button
               type="button"
               variant="outline"
+              className="h-10 w-full sm:h-9 sm:w-auto"
               onClick={() => runGenerate("secondary")}
               disabled={loading || !narrativeOk}
             >

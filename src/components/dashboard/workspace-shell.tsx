@@ -30,18 +30,18 @@ export function WorkspaceShell({
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <div className="flex h-screen flex-col bg-paper lg:flex-row">
+    <div className="flex h-dvh flex-col overflow-x-clip bg-paper lg:flex-row">
       {/* Mobile / tablet header with left-rail drawer trigger */}
-      <header className="flex h-15 shrink-0 items-center justify-between bg-surface/95 px-4 backdrop-blur-md lg:hidden">
-        <div className="flex items-center gap-2.5">
+      <header className="flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-navy-950/[0.06] bg-surface/95 px-3 pt-[env(safe-area-inset-top)] backdrop-blur-md sm:px-4 lg:hidden">
+        <div className="flex min-w-0 items-center gap-2">
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
             <SheetTrigger
               render={
                 <Button
                   variant="ghost"
-                  size="icon-sm"
+                  size="icon"
                   aria-label="Open workspace navigation and product guide"
-                  className="text-navy-950 hover:bg-tint"
+                  className="shrink-0 text-navy-950 hover:bg-tint"
                 />
               }
             >
@@ -50,7 +50,7 @@ export function WorkspaceShell({
             <SheetContent
               side="left"
               showCloseButton
-              className="w-[19.5rem] max-w-[90vw] border-0 bg-surface p-0 sm:max-w-[19.5rem]"
+              className="h-dvh w-[19.5rem] max-w-[88vw] border-0 bg-surface p-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:max-w-[19.5rem]"
             >
               <SheetTitle className="sr-only">
                 Workspace navigation and how Lawstack works
@@ -63,13 +63,13 @@ export function WorkspaceShell({
               />
             </SheetContent>
           </Sheet>
-          <Logo href="/dashboard" />
+          <Logo href="/dashboard" className="min-w-0" />
         </div>
 
         <Button
           size="sm"
           asChild
-          className="h-8 rounded-full bg-navy-950 px-3.5 text-[12px] font-semibold text-white hover:bg-navy-900"
+          className="h-9 shrink-0 rounded-full bg-navy-950 px-3.5 text-[12.5px] font-semibold text-white hover:bg-navy-900"
         >
           <Link href="/dashboard/cases/new">
             <Plus className="h-3.5 w-3.5" />
@@ -79,12 +79,12 @@ export function WorkspaceShell({
       </header>
 
       {/* Persistent desktop left rail */}
-      <div className="hidden h-screen shrink-0 lg:flex">
+      <div className="hidden h-dvh shrink-0 lg:flex">
         <DashboardSidebar {...sidebarProps} />
       </div>
 
       {/* Main workspace viewport */}
-      <main className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-paper">
+      <main className="min-h-0 min-w-0 flex-1 overflow-x-clip overflow-y-auto bg-paper">
         {children}
       </main>
     </div>

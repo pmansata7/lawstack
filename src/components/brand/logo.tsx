@@ -15,7 +15,7 @@ export function Logo({
     <Link
       href={href}
       className={cn(
-        "group inline-flex items-center gap-2.5 text-navy-950 transition-opacity hover:opacity-90",
+        "group inline-flex items-center gap-2 text-navy-950 transition-opacity hover:opacity-90 sm:gap-2.5",
         className,
       )}
     >
@@ -23,7 +23,7 @@ export function Logo({
         <Scale className="h-4 w-4" strokeWidth={2} />
       </span>
       {showWordmark && (
-        <span className="font-heading text-[17px] font-bold tracking-[-0.03em]">
+        <span className="font-heading text-[16px] font-bold tracking-[-0.03em] sm:text-[17px]">
           Lawstack
         </span>
       )}

@@ -182,42 +182,42 @@ export function AnalysisView({ caseId, caseData }: AnalysisViewProps) {
   return (
     <div className="space-y-6">
       {/* Summary cards */}
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3 sm:gap-4">
         <Card>
-          <CardContent className="pt-6">
+          <CardContent className="pt-5 sm:pt-6">
             <div className="flex items-center gap-3">
-              <div className={`flex h-12 w-12 items-center justify-center rounded-full ${strengthConfig.color}`}>
-                <strengthConfig.icon className="h-6 w-6" />
+              <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full sm:h-12 sm:w-12 ${strengthConfig.color}`}>
+                <strengthConfig.icon className="h-5 w-5 sm:h-6 sm:w-6" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs text-muted-foreground">Claim Strength</p>
-                <p className="text-lg font-bold">{strengthConfig.label}</p>
+                <p className="truncate text-lg font-bold">{strengthConfig.label}</p>
               </div>
             </div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="pt-6">
+          <CardContent className="pt-5 sm:pt-6">
             <div className="flex items-center gap-3">
-              <div className={`flex h-12 w-12 items-center justify-center rounded-full ${riskConfig.color}`}>
-                <riskConfig.icon className="h-6 w-6" />
+              <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full sm:h-12 sm:w-12 ${riskConfig.color}`}>
+                <riskConfig.icon className="h-5 w-5 sm:h-6 sm:w-6" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs text-muted-foreground">Dismissal Risk</p>
-                <p className="text-lg font-bold">{riskConfig.label}</p>
+                <p className="truncate text-lg font-bold">{riskConfig.label}</p>
               </div>
             </div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="pt-6">
+          <CardContent className="pt-5 sm:pt-6">
             <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
-                <Scale className="h-6 w-6 text-primary" />
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 sm:h-12 sm:w-12">
+                <Scale className="h-5 w-5 text-primary sm:h-6 sm:w-6" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs text-muted-foreground">Cited Cases</p>
-                <p className="text-lg font-bold">{citedCases?.length ?? 0}</p>
+                <p className="text-lg font-bold tabular-nums">{citedCases?.length ?? 0}</p>
               </div>
             </div>
           </CardContent>
@@ -229,12 +229,12 @@ export function AnalysisView({ caseId, caseData }: AnalysisViewProps) {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <AlertCircle className="h-5 w-5 text-amber-500" />
+              <AlertCircle className="h-5 w-5 shrink-0 text-amber-500" />
               Dismissal Risk Analysis
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-sm text-muted-foreground">
+            <p className="break-words text-sm text-muted-foreground">
               {latestAnalysis.riskReasoning}
             </p>
           </CardContent>
@@ -249,9 +249,9 @@ export function AnalysisView({ caseId, caseData }: AnalysisViewProps) {
           </CardHeader>
           <CardContent className="space-y-4">
             {elementMapping.map((claim, ci) => (
-              <div key={ci} className="rounded-lg border p-4">
-                <h4 className="mb-3 font-semibold">{claim.claim}</h4>
-                <div className="space-y-2">
+              <div key={ci} className="min-w-0 rounded-lg border p-3.5 sm:p-4">
+                <h4 className="mb-3 break-words font-semibold">{claim.claim}</h4>
+                <div className="space-y-3">
                   {claim.elements?.map((el, ei) => (
                     <div key={ei} className="flex items-start gap-3">
                       {el.status === "satisfied" ? (
@@ -261,8 +261,8 @@ export function AnalysisView({ caseId, caseData }: AnalysisViewProps) {
                       ) : (
                         <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-500" />
                       )}
-                      <div className="flex-1">
-                        <p className="font-medium">{el.element}</p>
+                      <div className="min-w-0 flex-1">
+                        <p className="break-words font-medium">{el.element}</p>
                         <Badge
                           variant="outline"
                           className={`mt-1 text-xs ${
@@ -281,7 +281,7 @@ export function AnalysisView({ caseId, caseData }: AnalysisViewProps) {
                               Supporting facts:
                             </p>
                             {el.supportingFacts.map((f, fi) => (
-                              <p key={fi} className="text-xs text-muted-foreground">
+                              <p key={fi} className="break-words text-xs text-muted-foreground">
                                 • {f}
                               </p>
                             ))}
@@ -293,7 +293,7 @@ export function AnalysisView({ caseId, caseData }: AnalysisViewProps) {
                               Gaps:
                             </p>
                             {el.gaps.map((g, gi) => (
-                              <p key={gi} className="text-xs text-red-600">
+                              <p key={gi} className="break-words text-xs text-red-600">
                                 • {g}
                               </p>
                             ))}
@@ -310,19 +310,19 @@ export function AnalysisView({ caseId, caseData }: AnalysisViewProps) {
       )}
 
       {/* Strengths & Vulnerabilities */}
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-green-700">
-              <TrendingUp className="h-5 w-5" /> Strengths
+              <TrendingUp className="h-5 w-5 shrink-0" /> Strengths
             </CardTitle>
           </CardHeader>
           <CardContent>
             <ul className="space-y-2">
               {strengths?.map((s, i) => (
-                <li key={i} className="flex items-start gap-2 text-sm">
+                <li key={i} className="flex items-start gap-2 break-words text-sm">
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-600" />
-                  {s}
+                  <span className="min-w-0 flex-1">{s}</span>
                 </li>
               ))}
             </ul>
@@ -331,15 +331,15 @@ export function AnalysisView({ caseId, caseData }: AnalysisViewProps) {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-red-700">
-              <AlertTriangle className="h-5 w-5" /> Vulnerabilities
+              <AlertTriangle className="h-5 w-5 shrink-0" /> Vulnerabilities
             </CardTitle>
           </CardHeader>
           <CardContent>
             <ul className="space-y-2">
               {vulnerabilities?.map((v, i) => (
-                <li key={i} className="flex items-start gap-2 text-sm">
+                <li key={i} className="flex items-start gap-2 break-words text-sm">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
-                  {v}
+                  <span className="min-w-0 flex-1">{v}</span>
                 </li>
               ))}
             </ul>
@@ -352,15 +352,15 @@ export function AnalysisView({ caseId, caseData }: AnalysisViewProps) {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <FileText className="h-5 w-5" /> Supporting Precedent
+              <FileText className="h-5 w-5 shrink-0" /> Supporting Precedent
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             {citedCases.map((c, i) => (
               <div key={i} className="rounded-lg border p-3">
-                <p className="font-medium italic">{c.citation}</p>
-                <p className="mt-1 text-sm text-muted-foreground">{c.summary}</p>
-                <p className="mt-1 text-xs text-primary">{c.relevance}</p>
+                <p className="break-words font-medium italic">{c.citation}</p>
+                <p className="mt-1 break-words text-sm text-muted-foreground">{c.summary}</p>
+                <p className="mt-1 break-words text-xs text-primary">{c.relevance}</p>
               </div>
             ))}
           </CardContent>
@@ -373,7 +373,7 @@ export function AnalysisView({ caseId, caseData }: AnalysisViewProps) {
           <CardHeader>
             <CardTitle>Procedural Requirements</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-2">
+          <CardContent className="space-y-2.5">
             {proceduralChecklist.map((p, i) => (
               <div key={i} className="flex items-start gap-3">
                 {p.met ? (
@@ -381,10 +381,10 @@ export function AnalysisView({ caseId, caseData }: AnalysisViewProps) {
                 ) : (
                   <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-500" />
                 )}
-                <div>
-                  <p className="font-medium">{p.requirement}</p>
+                <div className="min-w-0 flex-1">
+                  <p className="break-words font-medium">{p.requirement}</p>
                   {p.notes && (
-                    <p className="text-sm text-muted-foreground">{p.notes}</p>
+                    <p className="break-words text-sm text-muted-foreground">{p.notes}</p>
                   )}
                 </div>
               </div>
@@ -396,7 +396,12 @@ export function AnalysisView({ caseId, caseData }: AnalysisViewProps) {
       <Separator />
 
       <div className="flex justify-between">
-        <Button variant="outline" onClick={handleAnalyze} disabled={loading}>
+        <Button
+          variant="outline"
+          className="h-10 w-full sm:h-9 sm:w-auto"
+          onClick={handleAnalyze}
+          disabled={loading}
+        >
           {loading ? (
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
           ) : (

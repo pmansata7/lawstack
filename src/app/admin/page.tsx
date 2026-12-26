@@ -32,7 +32,7 @@ export default async function AdminPage() {
   ]);
 
   return (
-    <div className="mx-auto max-w-4xl p-6 sm:p-8">
+    <div className="mx-auto max-w-4xl p-4 sm:p-8">
       <AdminApiKeysPanel
         superAdminEmail={SUPER_ADMIN_EMAIL}
         currentOrgId={session.orgId}

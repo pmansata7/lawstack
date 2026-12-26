@@ -212,18 +212,18 @@ export default function NewCasePage() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl p-6 sm:p-8">
+    <div className="mx-auto max-w-3xl p-4 sm:p-8">
       {/* Step indicator */}
-      <div className="mb-8 inline-flex items-center gap-2 rounded-2xl bg-surface p-1.5">
+      <div className="mb-6 grid w-full grid-cols-2 items-center gap-1.5 rounded-2xl bg-surface p-1.5 sm:mb-8 sm:inline-flex sm:w-auto sm:gap-2">
         <div
-          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-[13px] font-semibold transition-all ${
+          className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-[13px] font-semibold transition-all sm:justify-start sm:px-4 ${
             step === "case"
               ? "bg-white text-navy-950 shadow-2xs"
               : "text-ink-500"
           }`}
         >
           <span
-            className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${
+            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] ${
               step === "case"
                 ? "bg-navy-950 text-white"
                 : "bg-tint text-ink-600"
@@ -231,17 +231,17 @@ export default function NewCasePage() {
           >
             1
           </span>
-          Case Details
+          <span className="truncate">Case Details</span>
         </div>
         <div
-          className={`flex items-center gap-2 rounded-xl px-4 py-2 text-[13px] font-semibold transition-all ${
+          className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-[13px] font-semibold transition-all sm:justify-start sm:px-4 ${
             step === "claims"
               ? "bg-white text-navy-950 shadow-2xs"
               : "text-ink-500"
           }`}
         >
           <span
-            className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${
+            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] ${
               step === "claims"
                 ? "bg-navy-950 text-white"
                 : "bg-tint text-ink-600"
@@ -249,7 +249,7 @@ export default function NewCasePage() {
           >
             2
           </span>
-          Define Claims
+          <span className="truncate">Define Claims</span>
         </div>
       </div>
 
@@ -442,6 +442,7 @@ export default function NewCasePage() {
 
             <div className="flex justify-end pt-4">
               <Button
+                className="h-11 w-full sm:h-9 sm:w-auto"
                 onClick={() => setStep("claims")}
                 disabled={!caseData.title || !caseData.jurisdiction}
               >
@@ -565,10 +566,10 @@ export default function NewCasePage() {
                           : "hover:border-primary/50"
                       }`}
                     >
-                      <div className="flex items-start justify-between">
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2">
-                            <h4 className="font-medium">{c.label}</h4>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h4 className="break-words font-medium">{c.label}</h4>
                             <Badge variant="outline" className="text-xs">
                               {c.category}
                             </Badge>
@@ -590,6 +591,7 @@ export default function NewCasePage() {
                         <Button
                           size="sm"
                           variant={isSelected ? "secondary" : "outline"}
+                          className="shrink-0"
                           onClick={() => {
                             if (isSelected) {
                               setSelectedClaims(
@@ -613,11 +615,11 @@ export default function NewCasePage() {
               </div>
             </div>
 
-            <div className="flex justify-between pt-4">
-              <Button variant="outline" onClick={() => setStep("case")}>
+            <div className="flex flex-col-reverse gap-2.5 pt-4 sm:flex-row sm:justify-between">
+              <Button variant="outline" className="h-10 w-full sm:h-9 sm:w-auto" onClick={() => setStep("case")}>
                 <ArrowLeft className="mr-2 h-4 w-4" /> Back
               </Button>
-              <Button onClick={handleCreate} disabled={loading}>
+              <Button className="h-10 w-full sm:h-9 sm:w-auto" onClick={handleCreate} disabled={loading}>
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Create Case
               </Button>

@@ -137,7 +137,7 @@ export function FactsTab({
                     setNewFact({ ...newFact, category: v ?? "INCIDENT" })
                   }
                 >
-                  <SelectTrigger id="category">
+                  <SelectTrigger id="category" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -161,7 +161,7 @@ export function FactsTab({
                 />
               </div>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button onClick={handleAdd} disabled={loading}>
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Save Fact
@@ -182,10 +182,10 @@ export function FactsTab({
         )}
         {facts.map((fact) => (
           <Card key={fact.id}>
-            <CardContent className="flex items-start justify-between gap-4 pt-4">
-              <div className="flex-1">
-                <p className="text-sm">{fact.statement}</p>
-                <div className="mt-2 flex gap-3 text-xs text-muted-foreground">
+            <CardContent className="flex items-start justify-between gap-3 pt-4 sm:gap-4">
+              <div className="min-w-0 flex-1">
+                <p className="break-words text-sm">{fact.statement}</p>
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground">
                   {fact.date && (
                     <span>
                       {new Date(fact.date).toLocaleDateString()}
@@ -194,12 +194,13 @@ export function FactsTab({
                   <span className="rounded bg-muted px-2 py-0.5">
                     {fact.category}
                   </span>
-                  {fact.source && <span>Source: {fact.source}</span>}
+                  {fact.source && <span className="break-words">Source: {fact.source}</span>}
                 </div>
               </div>
               <Button
                 size="icon"
                 variant="ghost"
+                className="shrink-0"
                 onClick={() => handleDelete(fact.id)}
               >
                 <Trash2 className="h-4 w-4 text-destructive" />
