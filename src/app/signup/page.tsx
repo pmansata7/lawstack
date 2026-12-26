@@ -219,13 +219,13 @@ function SignupContent() {
     "Select organization type";
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-paper px-4 py-8">
+    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-paper px-4 py-6 sm:py-8">
       <div
         aria-hidden
         className="pointer-events-none absolute -top-24 left-1/2 h-[380px] w-[680px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(0,88,232,0.06),transparent_70%)] blur-2xl"
       />
       <Card className="surface-card-lg relative w-full max-w-md border-0 p-0">
-        <CardHeader className="px-7 pt-6 pb-1 text-center">
+        <CardHeader className="px-5 pt-6 pb-1 text-center sm:px-7">
           <div className="mx-auto mb-3 flex justify-center">
             <Logo />
           </div>
@@ -241,7 +241,7 @@ function SignupContent() {
 
         {awaitingVerification ? (
           <form onSubmit={handleVerifySignupCode}>
-            <CardContent className="space-y-4 px-7 py-5">
+            <CardContent className="space-y-4 px-5 py-5 sm:px-7">
               <div className="flex items-center gap-2.5 rounded-xl bg-brand-50 px-3.5 py-2.5 text-[13px] text-navy-950">
                 <MailCheck className="h-4 w-4 shrink-0 text-brand-600" />
                 <span className="truncate">
@@ -258,16 +258,16 @@ function SignupContent() {
                   placeholder="00000000"
                   value={otpCode}
                   onChange={(e) => setOtpCode(normalizeOtpCode(e.target.value))}
-                  className="h-12 text-center font-mono text-lg font-semibold tracking-[0.28em]"
+                  className="h-12 text-center font-mono text-lg font-semibold tracking-[0.2em] sm:tracking-[0.28em]"
                   autoFocus
                   required
                 />
               </div>
             </CardContent>
-            <CardFooter className="flex flex-col gap-3 rounded-b-3xl bg-transparent px-7 pt-1 pb-6">
+            <CardFooter className="flex flex-col gap-3 rounded-b-3xl bg-transparent px-5 pt-1 pb-6 sm:px-7">
               <Button
                 type="submit"
-                className="h-10 w-full rounded-xl font-semibold"
+                className="h-11 w-full rounded-xl font-semibold sm:h-10"
                 disabled={verifyingCode || !isValidOtpCode(otpCode)}
               >
                 {verifyingCode && (
@@ -278,7 +278,7 @@ function SignupContent() {
               <Button
                 type="button"
                 variant="outline"
-                className="h-10 w-full rounded-xl font-medium"
+                className="h-11 w-full rounded-xl font-medium sm:h-10"
                 disabled={resendingCode}
                 onClick={handleResendSignup}
               >
@@ -300,11 +300,12 @@ function SignupContent() {
           </form>
         ) : (
           <form onSubmit={handleSignup}>
-            <CardContent className="space-y-3.5 px-7 py-4">
+            <CardContent className="space-y-3.5 px-5 py-4 sm:px-7">
               <div className="space-y-1.5">
                 <Label htmlFor="fullName">Full Name</Label>
                 <Input
                   id="fullName"
+                  autoComplete="name"
                   placeholder="Jane Smith"
                   value={formData.fullName}
                   onChange={(e) =>
@@ -317,6 +318,7 @@ function SignupContent() {
                 <Label htmlFor="orgName">Organization Name</Label>
                 <Input
                   id="orgName"
+                  autoComplete="organization"
                   placeholder="Smith & Associates"
                   value={formData.orgName}
                   onChange={(e) =>
@@ -352,6 +354,7 @@ function SignupContent() {
                 <Input
                   id="email"
                   type="email"
+                  autoComplete="email"
                   placeholder="attorney@firm.com"
                   value={formData.email}
                   onChange={(e) =>
@@ -365,6 +368,7 @@ function SignupContent() {
                 <Input
                   id="password"
                   type="password"
+                  autoComplete="new-password"
                   placeholder="••••••••"
                   value={formData.password}
                   onChange={(e) =>
@@ -375,10 +379,10 @@ function SignupContent() {
                 />
               </div>
             </CardContent>
-            <CardFooter className="flex flex-col gap-3 rounded-b-3xl bg-transparent px-7 pt-1 pb-6">
+            <CardFooter className="flex flex-col gap-3 rounded-b-3xl bg-transparent px-5 pt-1 pb-6 sm:px-7">
               <Button
                 type="submit"
-                className="h-10 w-full rounded-xl font-semibold"
+                className="h-11 w-full rounded-xl font-semibold sm:h-10"
                 disabled={loading}
               >
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

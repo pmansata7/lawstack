@@ -45,23 +45,23 @@ export function DraftReviewPanel({
   };
 
   return (
-    <div className="rounded-2xl bg-surface p-5">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white text-navy-950 shadow-2xs">
+    <div className="min-w-0 rounded-2xl bg-surface p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white text-navy-950 shadow-2xs">
             <ShieldCheck className="h-4 w-4" />
           </span>
           <h3 className="font-heading font-semibold tracking-[-0.015em] text-navy-950">
             Draft review agent
           </h3>
         </div>
-        <Button size="sm" className="rounded-full px-4" onClick={runReview} disabled={loading}>
+        <Button size="sm" className="shrink-0 rounded-full px-4" onClick={runReview} disabled={loading}>
           {loading && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
           Run review
         </Button>
       </div>
       {report && (
-        <div className="mt-3 space-y-2 text-sm">
+        <div className="mt-3 space-y-2 break-words text-sm">
           <div className="flex flex-wrap gap-2">
             {report.overallScore != null && (
               <Badge>Score {report.overallScore}/100</Badge>

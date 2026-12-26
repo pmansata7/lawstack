@@ -70,7 +70,7 @@ export function CaseTasksPanel({ caseId }: { caseId: string }) {
   };
 
   return (
-    <div className="surface-card p-5">
+    <div className="surface-card min-w-0 p-4 sm:p-5">
       <h3 className="font-heading text-base font-semibold tracking-[-0.015em] text-navy-950">
         Matter tasks
       </h3>
@@ -84,7 +84,13 @@ export function CaseTasksPanel({ caseId }: { caseId: string }) {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
-          <Button type="button" size="icon" onClick={addTask} disabled={loading}>
+          <Button
+            type="button"
+            size="icon"
+            className="shrink-0"
+            onClick={addTask}
+            disabled={loading}
+          >
             {loading ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
@@ -97,19 +103,19 @@ export function CaseTasksPanel({ caseId }: { caseId: string }) {
           placeholder="Assignee email (optional, e.g. paralegal@firm.com)"
           value={assigneeEmail}
           onChange={(e) => setAssigneeEmail(e.target.value)}
-          className="h-9 text-xs"
+          className="h-10 text-base md:h-9 md:text-xs"
         />
       </div>
       <ul className="mt-3.5 space-y-2">
         {tasks.map((task) => (
           <li
             key={task.id}
-            className="flex items-center justify-between gap-2 rounded-xl bg-surface/75 px-3 py-2.5 text-sm"
+            className="flex items-start justify-between gap-2 rounded-xl bg-surface/75 px-3 py-2.5 text-sm"
           >
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <button
                 type="button"
-                className="text-left font-medium text-navy-950"
+                className="w-full break-words text-left font-medium text-navy-950"
                 onClick={() => toggleDone(task)}
               >
                 {task.title}
@@ -120,7 +126,10 @@ export function CaseTasksPanel({ caseId }: { caseId: string }) {
                 </p>
               )}
             </div>
-            <Badge variant={task.status === "DONE" ? "secondary" : "outline"}>
+            <Badge
+              variant={task.status === "DONE" ? "secondary" : "outline"}
+              className="shrink-0"
+            >
               {task.status}
             </Badge>
           </li>

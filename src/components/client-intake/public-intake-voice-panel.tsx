@@ -292,10 +292,10 @@ function VoiceControls({
   onRepeat: () => void;
 }) {
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-2">
       <Button
         type="button"
-        className="bg-navy-950 hover:bg-navy-900"
+        className="h-11 w-full bg-navy-950 hover:bg-navy-900 sm:h-10 sm:w-auto"
         disabled={complete || submitting || speaking || listening}
         onClick={onListen}
         aria-label={listening ? "Listening" : "Start speaking your answer"}
@@ -304,7 +304,13 @@ function VoiceControls({
         {listening ? "Listening…" : "Tap to speak"}
       </Button>
       {listening && (
-        <Button type="button" variant="outline" onClick={onStopListen} aria-label="Stop listening">
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 w-full sm:h-10 sm:w-auto"
+          onClick={onStopListen}
+          aria-label="Stop listening"
+        >
           <MicOff className="mr-2 h-4 w-4" />
           Stop
         </Button>
@@ -312,6 +318,7 @@ function VoiceControls({
       <Button
         type="button"
         variant="outline"
+        className="h-11 w-full sm:h-10 sm:w-auto"
         disabled={complete || speaking}
         onClick={onRepeat}
         aria-label="Repeat the current question aloud"

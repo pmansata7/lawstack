@@ -173,18 +173,24 @@ export function DraftView({ caseId, caseData }: DraftViewProps) {
   return (
     <div className="space-y-6">
       {/* Header bar */}
-      <div className="flex items-center justify-between rounded-lg border bg-muted/30 p-4">
-        <div className="flex items-center gap-3">
-          <FileText className="h-5 w-5 text-primary" />
-          <div>
-            <p className="font-semibold">{latestDraft.title}</p>
+      <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-start gap-3 sm:items-center">
+          <FileText className="mt-0.5 h-5 w-5 shrink-0 text-primary sm:mt-0" />
+          <div className="min-w-0">
+            <p className="break-words font-semibold">{latestDraft.title}</p>
             <p className="text-xs text-muted-foreground">
               Version {latestDraft.version} • {new Date(latestDraft.createdAt).toLocaleString()}
             </p>
           </div>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={handleGenerate} disabled={loading}>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="flex-1 sm:flex-initial"
+            onClick={handleGenerate}
+            disabled={loading}
+          >
             {loading ? (
               <Loader2 className="mr-2 h-3 w-3 animate-spin" />
             ) : (
@@ -192,7 +198,7 @@ export function DraftView({ caseId, caseData }: DraftViewProps) {
             )}
             Regenerate
           </Button>
-          <Button size="sm" asChild>
+          <Button size="sm" className="flex-1 sm:flex-initial" asChild>
             <Link href={`/cases/${caseId}/review`}>
               Review & File
               <ArrowRight className="ml-2 h-3 w-3" />
@@ -208,12 +214,12 @@ export function DraftView({ caseId, caseData }: DraftViewProps) {
         </CardHeader>
         <CardContent className="space-y-6">
           {sections?.map((section, i) => (
-            <div key={i}>
+            <div key={i} className="min-w-0">
               {i > 0 && <Separator className="mb-6" />}
-              <h3 className="mb-3 text-sm font-bold uppercase tracking-wider text-primary">
+              <h3 className="mb-3 break-words text-sm font-bold uppercase tracking-wider text-primary">
                 {section.heading}
               </h3>
-              <div className="whitespace-pre-wrap text-sm leading-relaxed">
+              <div className="break-words whitespace-pre-wrap text-sm leading-relaxed">
                 {section.body}
               </div>
               {section.citations?.length > 0 && (
@@ -222,7 +228,7 @@ export function DraftView({ caseId, caseData }: DraftViewProps) {
                     Citations in this section:
                   </p>
                   {section.citations.map((c, ci) => (
-                    <p key={ci} className="text-xs italic text-muted-foreground">
+                    <p key={ci} className="break-words text-xs italic text-muted-foreground">
                       {c}
                     </p>
                   ))}
@@ -242,11 +248,11 @@ export function DraftView({ caseId, caseData }: DraftViewProps) {
           <CardContent>
             <div className="space-y-2">
               {citations.map((c, i) => (
-                <div key={i} className="flex items-start gap-2 text-sm">
+                <div key={i} className="flex flex-wrap items-start gap-2 text-sm">
                   <Badge variant="outline" className="shrink-0 text-xs">
                     {c.source}
                   </Badge>
-                  <span className="italic">{c.citation}</span>
+                  <span className="min-w-0 flex-1 break-words italic">{c.citation}</span>
                 </div>
               ))}
             </div>

@@ -56,31 +56,31 @@ export function CasesDirectory({
   }, [cases, query, statusFilter]);
 
   return (
-    <div className="min-h-full bg-paper">
+    <div className="min-h-full overflow-x-clip bg-paper">
       <section className="bg-paper">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-end justify-between gap-4 px-6 pt-10 pb-4 sm:px-8">
-          <div>
-            <p className="section-kicker">Docket directory · {orgName}</p>
-            <h1 className="heading-display mt-2 text-[30px] leading-tight sm:text-[34px]">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-end justify-between gap-4 px-4 pt-7 pb-4 sm:px-8 sm:pt-10">
+          <div className="min-w-0">
+            <p className="section-kicker break-words">Docket directory · {orgName}</p>
+            <h1 className="heading-display mt-2 text-[26px] leading-tight sm:text-[34px]">
               Matters
             </h1>
-            <p className="mt-1.5 text-[14.5px] text-ink-600">
+            <p className="mt-1.5 text-[14px] text-ink-600 sm:text-[14.5px]">
               {cases.length} {cases.length === 1 ? "matter" : "matters"} across
               your organization. Click any file to pick up at its active stage.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
             {cases.length === 0 && (
               <ExampleCaseButton
                 label="Load example matter"
                 variant="outline"
-                className="h-9 rounded-full border-navy-950/12 bg-white px-4 text-[13px] font-semibold text-navy-950 shadow-2xs hover:bg-surface"
+                className="h-10 w-full rounded-full border-navy-950/12 bg-white px-4 text-[13px] font-semibold text-navy-950 shadow-2xs hover:bg-surface sm:h-9 sm:w-auto"
                 icon={<Sparkles className="h-3.5 w-3.5" />}
               />
             )}
             <Button
               asChild
-              className="h-9 rounded-full bg-navy-950 px-4.5 text-[13px] font-semibold text-white shadow-xs hover:bg-navy-900"
+              className="h-10 w-full rounded-full bg-navy-950 px-4.5 text-[13px] font-semibold text-white shadow-xs hover:bg-navy-900 sm:h-9 sm:w-auto"
             >
               <Link href="/dashboard/cases/new">
                 <Plus className="h-4 w-4" />
@@ -91,7 +91,7 @@ export function CasesDirectory({
         </div>
       </section>
 
-      <div className="mx-auto max-w-6xl space-y-6 px-6 py-6 sm:px-8">
+      <div className="mx-auto max-w-6xl space-y-5 px-4 py-5 sm:space-y-6 sm:px-8 sm:py-6">
         {loadError && (
           <div
             role="alert"
@@ -110,14 +110,14 @@ export function CasesDirectory({
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search title, court, or jurisdiction"
                 aria-label="Search matters"
-                className="h-10 rounded-xl border-navy-950/10 bg-white pl-10 text-[13.5px] shadow-2xs"
+                className="h-10 rounded-xl border-navy-950/10 bg-white pl-10 text-base shadow-2xs md:text-[13.5px]"
               />
             </div>
 
             <div
               role="group"
               aria-label="Filter matters by stage"
-              className="flex flex-wrap gap-1.5"
+              className="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar sm:flex-wrap sm:overflow-visible sm:pb-0"
             >
               {STATUS_FILTERS.map((status) => {
                 const active = statusFilter === status;
@@ -127,7 +127,7 @@ export function CasesDirectory({
                     type="button"
                     onClick={() => setStatusFilter(status)}
                     className={cn(
-                      "rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-all",
+                      "shrink-0 rounded-full px-3.5 py-2 text-[12.5px] font-medium transition-all sm:py-1.5 sm:text-[12px]",
                       active
                         ? "bg-navy-950 text-white shadow-xs"
                         : "bg-surface text-ink-600 hover:bg-tint hover:text-navy-950",
@@ -142,7 +142,7 @@ export function CasesDirectory({
         )}
 
         {cases.length === 0 ? (
-          <div className="surface-card-lg px-6 py-16 text-center">
+          <div className="surface-card-lg px-5 py-12 text-center sm:px-6 sm:py-16">
             <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
               <FolderOpen className="h-6 w-6" />
             </div>
@@ -153,10 +153,10 @@ export function CasesDirectory({
               Start a new matter from a client narrative, or load the pre-built
               Smith v. Acme Corp. federal file to walk through all five stages.
             </p>
-            <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <div className="mt-6 flex flex-col justify-center gap-2.5 sm:flex-row sm:flex-wrap sm:gap-3">
               <Button
                 asChild
-                className="h-10 rounded-full bg-navy-950 px-5.5 text-[13.5px] font-semibold text-white shadow-xs hover:bg-navy-900"
+                className="h-11 w-full rounded-full bg-navy-950 px-5.5 text-[13.5px] font-semibold text-white shadow-xs hover:bg-navy-900 sm:h-10 sm:w-auto"
               >
                 <Link href="/dashboard/cases/new">
                   <Plus className="h-4 w-4" />
@@ -166,13 +166,13 @@ export function CasesDirectory({
               <ExampleCaseButton
                 label="Load Smith v. Acme (Example)"
                 variant="outline"
-                className="h-10 rounded-full border-navy-950/12 bg-white px-5 text-[13.5px] font-semibold text-navy-950 shadow-2xs hover:bg-surface"
+                className="h-11 w-full rounded-full border-navy-950/12 bg-white px-5 text-[13.5px] font-semibold text-navy-950 shadow-2xs hover:bg-surface sm:h-10 sm:w-auto"
                 icon={<Sparkles className="h-3.5 w-3.5" />}
               />
             </div>
           </div>
         ) : filtered.length === 0 ? (
-          <div className="surface-card px-6 py-12 text-center">
+          <div className="surface-card px-5 py-10 text-center sm:px-6 sm:py-12">
             <p className="font-heading text-lg font-semibold text-navy-950">
               No matters match your filter
             </p>
@@ -194,7 +194,7 @@ export function CasesDirectory({
             </Button>
           </div>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {filtered.map((item) => (
               <DashboardCaseCard
                 key={item.id}

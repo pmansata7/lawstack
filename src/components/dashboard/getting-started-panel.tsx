@@ -146,12 +146,12 @@ export function GettingStartedPanel({ welcome }: { welcome?: boolean }) {
   return (
     <section
       aria-label="Getting started checklist"
-      className="surface-card-lg p-6"
+      className="surface-card-lg min-w-0 p-4 sm:p-6"
     >
-      <div className="flex items-start justify-between gap-4">
-        <div>
+      <div className="flex items-start justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
           <p className="section-kicker">Workspace checklist</p>
-          <h2 className="mt-1 font-heading text-[21px] font-semibold tracking-[-0.02em] text-navy-950">
+          <h2 className="mt-1 font-heading text-[19px] font-semibold tracking-[-0.02em] text-navy-950 sm:text-[21px]">
             {showWelcome ? "Welcome — your workspace is ready" : "Finish setup"}
           </h2>
           <p className="mt-1 text-sm text-ink-600">
@@ -180,7 +180,7 @@ export function GettingStartedPanel({ welcome }: { welcome?: boolean }) {
           </span>
         </div>
 
-        <ol className="grid gap-3 md:grid-cols-2">
+        <ol className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {data.steps.map((step) => {
             const Icon = STEP_ICONS[step.id] ?? Circle;
             return (

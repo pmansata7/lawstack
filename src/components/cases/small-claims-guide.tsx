@@ -16,9 +16,9 @@ export function SmallClaimsGuide({
   const pack = getProceduralRulePack(jurisdiction);
 
   return (
-    <div className="mb-6 rounded-2xl bg-surface px-5 py-5 sm:px-6">
+    <div className="mb-6 rounded-2xl bg-surface px-4 py-4 sm:px-6 sm:py-5">
       <p className="section-kicker">Small claims guided path</p>
-      <p className="mt-1 font-heading text-lg font-semibold tracking-[-0.02em] text-navy-950">
+      <p className="mt-1 font-heading text-base font-semibold tracking-[-0.02em] text-navy-950 sm:text-lg">
         Plain steps to filing
       </p>
       <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-ink-600">

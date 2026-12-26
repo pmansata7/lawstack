@@ -60,27 +60,27 @@ export function PublicIntakeFlow({ token }: { token: string }) {
   }
 
   return (
-    <div className="min-h-screen bg-[#f4f1ea]">
-      <header className="border-b border-navy-950/10 bg-[#faf8f4]">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-6 py-5">
+    <div className="min-h-dvh bg-[#f4f1ea] pb-[env(safe-area-inset-bottom)]">
+      <header className="border-b border-navy-950/10 bg-[#faf8f4] pt-[env(safe-area-inset-top)]">
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-4 sm:px-6 sm:py-5">
           <Logo className="h-7 w-auto text-navy-950" />
-          <span className="text-xs font-medium uppercase tracking-[0.14em] text-ink-500">
+          <span className="shrink-0 text-[11px] font-medium uppercase tracking-[0.14em] text-ink-500 sm:text-xs">
             Secure intake
           </span>
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl px-6 py-10 sm:py-14">
+      <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-14">
         <p className="text-sm font-medium text-ink-600">{meta.firmName}</p>
-        <h1 className="mt-2 font-heading text-[28px] font-semibold leading-tight tracking-[-0.03em] text-navy-950 sm:text-[32px]">
+        <h1 className="mt-2 break-words font-heading text-[24px] font-semibold leading-tight tracking-[-0.03em] text-navy-950 sm:text-[32px]">
           {meta.caseTitle ? `Tell us about ${meta.caseTitle}` : "Tell us what happened"}
         </h1>
         {meta.label && <p className="mt-2 text-sm text-ink-600">For {meta.label}</p>}
-        <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-ink-700">
+        <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-ink-700 sm:mt-4">
           Answer at your own pace. Your responses go directly to your legal team—no account needed.
         </p>
 
-        <div className="mt-8">
+        <div className="mt-7 sm:mt-8">
           <div className="flex items-center justify-between text-xs font-medium text-ink-600">
             <span>Progress</span>
             <span>{complete ? 100 : progress}%</span>
@@ -95,7 +95,7 @@ export function PublicIntakeFlow({ token }: { token: string }) {
 
         {!complete && (
           <div
-            className="mt-8 inline-flex rounded-lg border border-navy-950/12 bg-white p-1"
+            className="mt-7 grid w-full grid-cols-2 rounded-xl border border-navy-950/12 bg-white p-1 sm:mt-8 sm:inline-flex sm:w-auto"
             role="tablist"
             aria-label="Intake input mode"
           >
@@ -119,7 +119,7 @@ export function PublicIntakeFlow({ token }: { token: string }) {
         {complete ? (
           <CompleteCard evidenceNeeds={evidenceNeeds} />
         ) : mode === "talk" ? (
-          <div id="intake-talk-panel" className="mt-8" role="tabpanel" aria-label="Talk intake">
+          <div id="intake-talk-panel" className="mt-7 sm:mt-8" role="tabpanel" aria-label="Talk intake">
             <PublicIntakeVoicePanel
               token={token}
               meta={meta}
@@ -130,21 +130,21 @@ export function PublicIntakeFlow({ token }: { token: string }) {
             />
           </div>
         ) : questions.length === 0 ? (
-          <div id="intake-type-panel" className="mt-10 space-y-3" role="tabpanel" aria-label="Type intake">
+          <div id="intake-type-panel" className="mt-8 space-y-3 sm:mt-10" role="tabpanel" aria-label="Type intake">
             <Label htmlFor="client-narrative" className="text-sm font-medium text-navy-950">
               In your own words, what is this matter about?
             </Label>
             <Textarea
               id="client-narrative"
               rows={7}
-              className="resize-y border-navy-950/15 bg-white text-[15px] shadow-none"
+              className="resize-y border-navy-950/15 bg-white text-base shadow-none md:text-[15px]"
               placeholder="Include key dates, names, amounts owed or damages, and what you want to achieve…"
               value={narrative}
               onChange={(e) => setNarrative(e.target.value)}
             />
             <Button
               type="button"
-              className="bg-navy-950 hover:bg-navy-900"
+              className="h-11 w-full bg-navy-950 hover:bg-navy-900 sm:h-10 sm:w-auto"
               disabled={submitting || narrative.trim().length < 20}
               onClick={() => void submitTurn({ narrative: narrative.trim() })}
             >
@@ -153,7 +153,7 @@ export function PublicIntakeFlow({ token }: { token: string }) {
             </Button>
           </div>
         ) : (
-          <div id="intake-type-panel" className="mt-10 space-y-6" role="tabpanel" aria-label="Type intake">
+          <div id="intake-type-panel" className="mt-8 space-y-6 sm:mt-10" role="tabpanel" aria-label="Type intake">
             {questions.map((q) => (
               <div key={q.id} className="space-y-2">
                 <Label className="text-sm font-medium text-navy-950">{q.prompt}</Label>
@@ -172,7 +172,7 @@ export function PublicIntakeFlow({ token }: { token: string }) {
             ))}
             <Button
               type="button"
-              className="bg-navy-950 hover:bg-navy-900"
+              className="h-11 w-full bg-navy-950 hover:bg-navy-900 sm:h-10 sm:w-auto"
               disabled={submitting}
               onClick={() => {
                 const first = questions.find((q) => (answers[q.id] ?? "").trim());
@@ -214,7 +214,7 @@ function ModeTab({
       role="tab"
       aria-selected={active}
       aria-controls={ariaControls}
-      className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
+      className={`flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
         active
           ? "bg-navy-950 text-white"
           : "text-ink-700 hover:bg-navy-950/5"

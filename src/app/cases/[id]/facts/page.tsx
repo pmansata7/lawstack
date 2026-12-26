@@ -33,14 +33,14 @@ export default async function FactsPage({
   if (!caseData) notFound();
 
   return (
-    <div className="mx-auto max-w-5xl p-6 lg:p-8">
-      <div className="mb-6 flex items-start justify-between gap-4">
-        <div>
-          <h1 className="heading-display flex items-center gap-2 text-[26px] sm:text-[28px]">
+    <div className="mx-auto max-w-5xl p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8">
+      <div className="mb-5 flex items-start justify-between gap-4 sm:mb-6">
+        <div className="min-w-0">
+          <h1 className="heading-display flex flex-wrap items-center gap-2 text-[24px] sm:text-[28px]">
             Facts & Evidence
             <WorkflowTooltip step="facts" />
           </h1>
-          <p className="mt-1 text-[14.5px] text-ink-600">
+          <p className="mt-1 text-[14px] text-ink-600 sm:text-[14.5px]">
             Capture and structure key facts with supporting evidence.
           </p>
         </div>
@@ -53,11 +53,13 @@ export default async function FactsPage({
       />
       <ClientIntakeSharePanel caseId={id} />
       <AdaptiveIntakePanel caseId={id} />
-      <div className="mb-6 grid gap-4 lg:grid-cols-3">
-        <div className="lg:col-span-2">
+      <div className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="min-w-0 lg:col-span-2">
           <FactsTabs caseId={id} initialData={caseData} />
         </div>
-        <CaseTasksPanel caseId={id} />
+        <div className="min-w-0">
+          <CaseTasksPanel caseId={id} />
+        </div>
       </div>
     </div>
   );

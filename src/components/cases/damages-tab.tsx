@@ -98,14 +98,14 @@ export function DamagesTab({
     <div className="space-y-4">
       {/* Total */}
       <Card className="bg-primary/5">
-        <CardContent className="flex items-center justify-between pt-6">
-          <div>
+        <CardContent className="flex items-center justify-between gap-3 pt-6">
+          <div className="min-w-0">
             <p className="text-sm text-muted-foreground">Total Damages</p>
-            <p className="text-3xl font-bold">
+            <p className="truncate text-2xl font-bold tabular-nums sm:text-3xl">
               ${currentTotal.toLocaleString("en-US", { minimumFractionDigits: 2 })}
             </p>
           </div>
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10">
             <DollarSign className="h-6 w-6 text-primary" />
           </div>
         </CardContent>
@@ -127,7 +127,7 @@ export function DamagesTab({
                     setNewDamage({ ...newDamage, category: v ?? "medical" })
                   }
                 >
-                  <SelectTrigger id="d-category">
+                  <SelectTrigger id="d-category" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -165,7 +165,7 @@ export function DamagesTab({
                 rows={2}
               />
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button onClick={handleAdd} disabled={loading}>
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Save Damages
@@ -186,16 +186,16 @@ export function DamagesTab({
         )}
         {damages.map((d) => (
           <Card key={d.id}>
-            <CardContent className="flex items-center justify-between gap-4 pt-4">
-              <div>
-                <div className="flex items-center gap-2">
+            <CardContent className="flex items-start justify-between gap-3 pt-4 sm:items-center sm:gap-4">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="outline">{getCategoryLabel(d.category)}</Badge>
-                  <span className="text-lg font-semibold">
+                  <span className="text-base font-semibold tabular-nums sm:text-lg">
                     ${d.amount.toLocaleString("en-US", { minimumFractionDigits: 2 })}
                   </span>
                 </div>
                 {d.description && (
-                  <p className="mt-1 text-sm text-muted-foreground">
+                  <p className="mt-1 break-words text-sm text-muted-foreground">
                     {d.description}
                   </p>
                 )}
@@ -203,6 +203,7 @@ export function DamagesTab({
               <Button
                 size="icon"
                 variant="ghost"
+                className="shrink-0"
                 onClick={() => handleDelete(d.id)}
               >
                 <Trash2 className="h-4 w-4 text-destructive" />

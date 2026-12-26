@@ -41,8 +41,8 @@ export function FactsIntakeReviewDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[min(90vh,720px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-        <DialogHeader className="border-b px-4 py-4 pr-12">
+      <DialogContent className="flex max-h-[min(90dvh,720px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+        <DialogHeader className="shrink-0 border-b px-4 py-4 pr-12">
           <DialogTitle>Review AI-generated case details</DialogTitle>
           <DialogDescription>
             Generated from{" "}
@@ -77,8 +77,8 @@ export function FactsIntakeReviewDialog({
           </div>
         </DialogHeader>
 
-        <div className="max-h-[50vh] flex-1 overflow-y-auto px-4 py-3">
-          <div className="space-y-6 pr-2">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+          <div className="space-y-6 break-words pr-1">
             {suggestion.notes && (
               <p className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
                 {suggestion.notes}
@@ -189,7 +189,7 @@ export function FactsIntakeReviewDialog({
           </div>
         </div>
 
-        <DialogFooter className="border-t px-4 py-3">
+        <DialogFooter className="mx-0 mb-0 shrink-0 border-t px-4 py-3">
           <Button
             type="button"
             variant="outline"

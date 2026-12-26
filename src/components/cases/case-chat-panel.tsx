@@ -162,7 +162,7 @@ function ChatBody({
             >
               <span
                 className={cn(
-                  "inline-block max-w-[92%] rounded-2xl px-3.5 py-2.5 text-left",
+                  "inline-block max-w-[92%] break-words whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-left",
                   msg.role === "user"
                     ? "bg-navy-950 text-white"
                     : "bg-white text-navy-950 shadow-2xs ring-1 ring-navy-950/[0.04]",
@@ -182,7 +182,7 @@ function ChatBody({
       </div>
 
       <form
-        className="p-4 pt-2"
+        className="p-3 pt-2 sm:p-4 sm:pt-2"
         onSubmit={(e) => {
           e.preventDefault();
           send(input);
@@ -194,7 +194,7 @@ function ChatBody({
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask a question about this case…"
             rows={3}
-            className="min-h-[68px] resize-none border-0 bg-transparent p-1.5 text-[13.5px] focus-visible:ring-0"
+            className="min-h-[68px] resize-none border-0 bg-transparent p-1.5 text-base focus-visible:ring-0 md:text-[13.5px]"
             disabled={loading}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
@@ -207,7 +207,7 @@ function ChatBody({
             <Button
               type="submit"
               size="sm"
-              className="h-8 gap-1.5 rounded-full bg-navy-950 px-4 text-[12.5px] font-semibold hover:bg-navy-900"
+              className="h-9 gap-1.5 rounded-full bg-navy-950 px-4 text-[12.5px] font-semibold hover:bg-navy-900 sm:h-8"
               disabled={loading || !input.trim()}
             >
               <Send className="h-3.5 w-3.5" />
@@ -227,7 +227,7 @@ export function CaseChatPanel({ caseId }: { caseId: string }) {
         <ChatBody caseId={caseId} className="h-full" />
       </div>
 
-      <div className="fixed right-4 bottom-16 z-40 lg:hidden">
+      <div className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 lg:hidden">
         <MobileCaseChat caseId={caseId} />
       </div>
     </>
@@ -242,15 +242,15 @@ function MobileCaseChat({ caseId }: { caseId: string }) {
       <Button
         type="button"
         size="lg"
-        className="h-12 rounded-full bg-navy-950 px-5 shadow-soft hover:bg-navy-900"
+        className="h-11 rounded-full bg-navy-950 px-4.5 shadow-soft hover:bg-navy-900"
         onClick={() => setOpen(true)}
       >
         <MessageSquare className="mr-2 h-4 w-4" />
         Ask
       </Button>
       {open && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-surface">
-          <div className="flex items-center justify-between px-4 py-3">
+        <div className="fixed inset-0 z-50 flex h-dvh flex-col bg-surface pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+          <div className="flex shrink-0 items-center justify-between border-b border-navy-950/[0.06] px-4 py-3">
             <span className="font-heading text-[15px] font-semibold text-navy-950">
               Case assistant
             </span>

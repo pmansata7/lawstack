@@ -170,27 +170,28 @@ export function ReviewView({
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
       {/* Main: Draft content */}
-      <div className="space-y-4 lg:col-span-2">
+      <div className="min-w-0 space-y-4 lg:col-span-2">
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle>{draft.title}</CardTitle>
-              <Badge variant="secondary">v{draft.version}</Badge>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <CardTitle className="min-w-0 break-words">{draft.title}</CardTitle>
+              <Badge variant="secondary" className="shrink-0">v{draft.version}</Badge>
             </div>
           </CardHeader>
           <CardContent className="space-y-6">
             {sections.map((section, i) => (
-              <div key={i}>
+              <div key={i} className="min-w-0">
                 {i > 0 && <Separator className="mb-6" />}
-                <div className="flex items-start justify-between">
-                  <h3 className="mb-3 text-sm font-bold uppercase tracking-wider text-primary">
+                <div className="flex items-start justify-between gap-2">
+                  <h3 className="mb-3 min-w-0 break-words text-sm font-bold uppercase tracking-wider text-primary">
                     {section.heading}
                   </h3>
                   <Button
                     size="sm"
                     variant="ghost"
+                    className="shrink-0"
                     onClick={() =>
                       setCommentSection(
                         commentSection === section.heading
@@ -202,7 +203,7 @@ export function ReviewView({
                     <MessageSquare className="h-3.5 w-3.5" />
                   </Button>
                 </div>
-                <div className="whitespace-pre-wrap text-sm leading-relaxed">
+                <div className="break-words whitespace-pre-wrap text-sm leading-relaxed">
                   {section.body}
                 </div>
 
@@ -215,7 +216,7 @@ export function ReviewView({
                       onChange={(e) => setNewComment(e.target.value)}
                       rows={2}
                     />
-                    <div className="mt-2 flex justify-end gap-2">
+                    <div className="mt-2 flex flex-wrap justify-end gap-2">
                       <Button
                         size="sm"
                         variant="outline"
@@ -249,12 +250,17 @@ export function ReviewView({
                         c.resolved ? "bg-muted/20 opacity-60" : "bg-amber-50"
                       }`}
                     >
-                      <div className="flex items-start justify-between">
-                        <div>
-                          <p className="text-xs font-medium">{c.email}</p>
-                          <p className="mt-1 text-sm">{c.content}</p>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <p className="break-all text-xs font-medium">{c.email}</p>
+                          <p className="mt-1 break-words text-sm">{c.content}</p>
                         </div>
-                        <button onClick={() => handleResolveComment(c.id)}>
+                        <button
+                          type="button"
+                          className="shrink-0 p-1"
+                          onClick={() => handleResolveComment(c.id)}
+                          aria-label={c.resolved ? "Unresolve comment" : "Resolve comment"}
+                        >
                           {c.resolved ? (
                             <CheckCircle2 className="h-4 w-4 text-green-600" />
                           ) : (
@@ -271,15 +277,19 @@ export function ReviewView({
       </div>
 
       {/* Sidebar: AI Insights + Export + Filing Checklist */}
-      <div className="space-y-4">
+      <div className="min-w-0 space-y-4">
         {draft && (
-          <div className="flex items-center gap-2">
-            <DraftReviewPanel
-              caseId={caseId}
-              draftId={draft.id}
-              initialReport={reviewReport}
-            />
-            <WorkflowTooltip step="review" />
+          <div className="flex items-start gap-2">
+            <div className="min-w-0 flex-1">
+              <DraftReviewPanel
+                caseId={caseId}
+                draftId={draft.id}
+                initialReport={reviewReport}
+              />
+            </div>
+            <div className="pt-1">
+              <WorkflowTooltip step="review" />
+            </div>
           </div>
         )}
 

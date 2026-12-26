@@ -19,13 +19,13 @@ const VALUE_PROPS = [
 
 export function ValueProps() {
   return (
-    <section className="bg-paper py-16 lg:py-20">
+    <section className="bg-paper py-12 sm:py-16 lg:py-20">
       <div className="container-x">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
           {VALUE_PROPS.map((prop) => (
             <div
               key={prop.title}
-              className="rounded-2xl bg-surface/80 p-6 transition-colors hover:bg-surface"
+              className="min-w-0 rounded-2xl bg-surface/80 p-5 transition-colors hover:bg-surface sm:p-6"
             >
               <h3 className="font-heading text-[15px] font-semibold tracking-[-0.015em] text-navy-950">
                 {prop.title}

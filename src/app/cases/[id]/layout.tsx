@@ -40,14 +40,17 @@ export default async function CaseLayout({
   if (!caseData) redirect("/dashboard");
 
   return (
-    <div className="flex h-screen flex-col bg-paper">
-      <header className="flex h-14 shrink-0 items-center justify-between bg-surface/95 px-4 backdrop-blur-md lg:hidden">
-        <Logo href="/dashboard" showWordmark={false} />
+    <div className="flex h-dvh flex-col overflow-x-clip bg-paper">
+      <header className="flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-navy-950/[0.06] bg-surface/95 px-3 pt-[env(safe-area-inset-top)] backdrop-blur-md sm:px-4 lg:hidden">
+        <Logo href="/dashboard" showWordmark={false} className="shrink-0" />
+        <p className="min-w-0 flex-1 truncate text-center font-heading text-[13.5px] font-semibold text-navy-950">
+          {caseData.title}
+        </p>
         <Link
           href="/dashboard"
-          className="rounded-full bg-white px-3.5 py-1.5 text-[12.5px] font-medium text-ink-700 shadow-2xs hover:text-navy-950"
+          className="shrink-0 rounded-full bg-white px-3 py-1.5 text-[12px] font-medium text-ink-700 shadow-2xs ring-1 ring-navy-950/[0.06] hover:text-navy-950"
         >
-          Dashboard
+          Matters
         </Link>
       </header>
 
@@ -66,12 +69,14 @@ export default async function CaseLayout({
         </div>
 
         <div className="flex min-h-0 min-w-0 flex-1">
-          <main className="min-h-0 flex-1 overflow-auto bg-paper">{children}</main>
+          <main className="min-h-0 min-w-0 flex-1 overflow-x-clip overflow-y-auto bg-paper">
+            {children}
+          </main>
           <CaseChatPanel caseId={id} />
         </div>
       </div>
 
-      <div className="shrink-0 bg-surface/95 px-2 py-1.5 backdrop-blur-md lg:hidden">
+      <div className="shrink-0 border-t border-navy-950/[0.06] bg-surface/95 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden">
         <MobileCaseStepNav caseId={id} />
       </div>
     </div>

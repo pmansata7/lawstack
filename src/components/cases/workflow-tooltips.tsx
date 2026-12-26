@@ -35,12 +35,12 @@ export function WorkflowTooltip({ step }: { step: keyof typeof TIPS }) {
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger
-          className="inline-flex text-ink-500 hover:text-navy-950"
+          className="inline-flex shrink-0 text-ink-500 hover:text-navy-950"
           aria-label={tip.title}
         >
           <HelpCircle className="h-4 w-4" />
         </TooltipTrigger>
-        <TooltipContent side="right" className="max-w-xs text-sm">
+        <TooltipContent side="bottom" className="max-w-[min(18rem,calc(100vw-2rem))] text-sm">
           <p className="font-medium">{tip.title}</p>
           <p className="mt-1 text-muted-foreground">{tip.body}</p>
         </TooltipContent>

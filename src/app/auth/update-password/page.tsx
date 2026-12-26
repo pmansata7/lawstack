@@ -78,7 +78,7 @@ function UpdatePasswordContent() {
 
   if (checkingSession) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-paper px-4">
+      <div className="flex min-h-dvh items-center justify-center bg-paper px-4">
         <Loader2 className="h-7 w-7 animate-spin text-ink-400" />
       </div>
     );
@@ -86,21 +86,21 @@ function UpdatePasswordContent() {
 
   if (!hasSession) {
     return (
-      <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-paper px-4 py-12">
+      <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-paper px-4 py-8 sm:py-12">
         <Card className="surface-card-lg relative w-full max-w-md border-0 p-0">
-          <CardHeader className="px-7 pt-8 pb-2 text-center">
+          <CardHeader className="px-5 pt-7 pb-2 text-center sm:px-7 sm:pt-8">
             <div className="mx-auto mb-4 flex justify-center">
               <Logo />
             </div>
-            <CardTitle className="text-[22px] font-semibold tracking-[-0.025em]">
+            <CardTitle className="text-[21px] font-semibold tracking-[-0.025em] sm:text-[22px]">
               Link expired
             </CardTitle>
             <CardDescription className="text-[14px]">
               Request a new password reset link to continue.
             </CardDescription>
           </CardHeader>
-          <CardFooter className="flex flex-col gap-3.5 rounded-b-3xl bg-transparent px-7 pt-4 pb-8">
-            <Button asChild className="h-10 w-full rounded-xl font-semibold">
+          <CardFooter className="flex flex-col gap-3.5 rounded-b-3xl bg-transparent px-5 pt-4 pb-7 sm:px-7 sm:pb-8">
+            <Button asChild className="h-11 w-full rounded-xl font-semibold sm:h-10">
               <Link href="/forgot-password">Request reset link</Link>
             </Button>
             <p className="pt-1 text-center text-[13.5px] text-ink-500">
@@ -118,17 +118,17 @@ function UpdatePasswordContent() {
   }
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-paper px-4 py-12">
+    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-paper px-4 py-8 sm:py-12">
       <div
         aria-hidden
         className="pointer-events-none absolute -top-24 left-1/2 h-[380px] w-[680px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(0,88,232,0.06),transparent_70%)] blur-2xl"
       />
       <Card className="surface-card-lg relative w-full max-w-md border-0 p-0">
-        <CardHeader className="px-7 pt-8 pb-2 text-center">
+        <CardHeader className="px-5 pt-7 pb-2 text-center sm:px-7 sm:pt-8">
           <div className="mx-auto mb-4 flex justify-center">
             <Logo />
           </div>
-          <CardTitle className="text-[22px] font-semibold tracking-[-0.025em]">
+          <CardTitle className="text-[21px] font-semibold tracking-[-0.025em] sm:text-[22px]">
             Choose a new password
           </CardTitle>
           <CardDescription className="text-[14px]">
@@ -136,7 +136,7 @@ function UpdatePasswordContent() {
           </CardDescription>
         </CardHeader>
         <form onSubmit={handleUpdate}>
-          <CardContent className="space-y-4 px-7 py-5">
+          <CardContent className="space-y-4 px-5 py-5 sm:px-7">
             <div className="space-y-2">
               <Label htmlFor="password">New password</Label>
               <Input
@@ -164,10 +164,10 @@ function UpdatePasswordContent() {
               />
             </div>
           </CardContent>
-          <CardFooter className="flex flex-col gap-3.5 rounded-b-3xl bg-transparent px-7 pt-1 pb-8">
+          <CardFooter className="flex flex-col gap-3.5 rounded-b-3xl bg-transparent px-5 pt-1 pb-7 sm:px-7 sm:pb-8">
             <Button
               type="submit"
-              className="h-10 w-full rounded-xl font-semibold"
+              className="h-11 w-full rounded-xl font-semibold sm:h-10"
               disabled={loading}
             >
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

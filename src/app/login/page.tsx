@@ -174,17 +174,17 @@ function LoginContent() {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-paper px-4 py-12">
+    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-paper px-4 py-8 sm:py-12">
       <div
         aria-hidden
         className="pointer-events-none absolute -top-24 left-1/2 h-[380px] w-[680px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(0,88,232,0.06),transparent_70%)] blur-2xl"
       />
       <Card className="surface-card-lg relative w-full max-w-md border-0 p-0">
-        <CardHeader className="px-7 pt-8 pb-2 text-center">
+        <CardHeader className="px-5 pt-7 pb-2 text-center sm:px-7 sm:pt-8">
           <div className="mx-auto mb-4 flex justify-center">
             <Logo />
           </div>
-          <CardTitle className="text-[22px] font-semibold tracking-[-0.025em]">
+          <CardTitle className="text-[21px] font-semibold tracking-[-0.025em] sm:text-[22px]">
             {magicLinkSent ? "Check your inbox" : "Sign in to Lawstack"}
           </CardTitle>
           <CardDescription className="text-[14px]">
@@ -196,7 +196,7 @@ function LoginContent() {
 
         {magicLinkSent ? (
           <form onSubmit={handleVerifyOtp}>
-            <CardContent className="space-y-4 px-7 py-5">
+            <CardContent className="space-y-4 px-5 py-5 sm:px-7">
               <div className="flex items-center gap-2.5 rounded-xl bg-brand-50 px-3.5 py-2.5 text-[13px] text-navy-950">
                 <MailCheck className="h-4 w-4 shrink-0 text-brand-600" />
                 <span className="truncate">
@@ -213,7 +213,7 @@ function LoginContent() {
                   placeholder="00000000"
                   value={otpCode}
                   onChange={(e) => setOtpCode(normalizeOtpCode(e.target.value))}
-                  className="h-12 text-center font-mono text-lg font-semibold tracking-[0.28em]"
+                  className="h-12 text-center font-mono text-lg font-semibold tracking-[0.2em] sm:tracking-[0.28em]"
                   autoFocus
                   required
                 />
@@ -222,10 +222,10 @@ function LoginContent() {
                 </p>
               </div>
             </CardContent>
-            <CardFooter className="flex flex-col gap-3 rounded-b-3xl bg-transparent px-7 pt-1 pb-8">
+            <CardFooter className="flex flex-col gap-3 rounded-b-3xl bg-transparent px-5 pt-1 pb-7 sm:px-7 sm:pb-8">
               <Button
                 type="submit"
-                className="h-10 w-full rounded-xl font-semibold"
+                className="h-11 w-full rounded-xl font-semibold sm:h-10"
                 disabled={verifyingCode || !isValidOtpCode(otpCode)}
               >
                 {verifyingCode && (
@@ -236,7 +236,7 @@ function LoginContent() {
               <Button
                 type="button"
                 variant="outline"
-                className="h-10 w-full rounded-xl font-medium"
+                className="h-11 w-full rounded-xl font-medium sm:h-10"
                 disabled={magicLinkLoading}
                 onClick={handleMagicLink}
               >
@@ -260,12 +260,13 @@ function LoginContent() {
           </form>
         ) : (
           <form onSubmit={handleLogin}>
-            <CardContent className="space-y-4 px-7 py-5">
+            <CardContent className="space-y-4 px-5 py-5 sm:px-7">
               <div className="space-y-2">
                 <Label htmlFor="email">Email</Label>
                 <Input
                   id="email"
                   type="email"
+                  autoComplete="email"
                   placeholder="attorney@firm.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -273,7 +274,7 @@ function LoginContent() {
                 />
               </div>
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <Label htmlFor="password">Password</Label>
                   <Link
                     href="/forgot-password"
@@ -285,6 +286,7 @@ function LoginContent() {
                 <Input
                   id="password"
                   type="password"
+                  autoComplete="current-password"
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -292,10 +294,10 @@ function LoginContent() {
                 />
               </div>
             </CardContent>
-            <CardFooter className="flex flex-col gap-3.5 rounded-b-3xl bg-transparent px-7 pt-1 pb-8">
+            <CardFooter className="flex flex-col gap-3.5 rounded-b-3xl bg-transparent px-5 pt-1 pb-7 sm:px-7 sm:pb-8">
               <Button
                 type="submit"
-                className="h-10 w-full rounded-xl font-semibold"
+                className="h-11 w-full rounded-xl font-semibold sm:h-10"
                 disabled={loading}
               >
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -307,7 +309,7 @@ function LoginContent() {
               <Button
                 type="button"
                 variant="outline"
-                className="h-10 w-full rounded-xl font-medium"
+                className="h-11 w-full rounded-xl font-medium sm:h-10"
                 disabled={magicLinkLoading}
                 onClick={handleMagicLink}
               >

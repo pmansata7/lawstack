@@ -225,17 +225,17 @@ export function AdminApiKeysPanel({
   return (
     <div className="space-y-8">
       <div>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <p className="section-kicker">Super Admin</p>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-navy-950 px-2.5 py-0.5 text-[11px] font-medium text-white">
-            <ShieldCheck className="h-3 w-3" />
-            Restricted to {superAdminEmail}
+          <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-navy-950 px-2.5 py-0.5 text-[11px] font-medium text-white">
+            <ShieldCheck className="h-3 w-3 shrink-0" />
+            <span className="truncate">Restricted to {superAdminEmail}</span>
           </span>
         </div>
-        <h1 className="heading-display mt-2 text-[28px] sm:text-[32px]">
+        <h1 className="heading-display mt-2 text-[25px] sm:text-[32px]">
           API Keys &amp; AI Configuration
         </h1>
-        <p className="mt-1.5 max-w-2xl text-[14.5px] leading-relaxed text-ink-600">
+        <p className="mt-1.5 max-w-2xl text-[14px] leading-relaxed text-ink-600 sm:text-[14.5px]">
           Centralized credential management for Lawstack. Law firm, in-house,
           and court workspaces cannot view or edit API keys.
         </p>
@@ -245,7 +245,7 @@ export function AdminApiKeysPanel({
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Server className="h-4 w-4 text-primary" />
+            <Server className="h-4 w-4 shrink-0 text-primary" />
             Platform Environment Keys
           </CardTitle>
           <CardDescription>
@@ -255,17 +255,17 @@ export function AdminApiKeysPanel({
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-center gap-2 text-xs text-ink-600">
-            <span className="rounded-lg bg-surface px-2.5 py-1 font-medium text-navy-950">
+            <span className="max-w-full break-all rounded-lg bg-surface px-2.5 py-1 font-medium text-navy-950">
               AI_PROVIDER: {platformEnv.defaultProvider}
             </span>
             {platformEnv.defaultModel && (
-              <span className="rounded-lg bg-surface px-2.5 py-1 font-medium text-navy-950">
+              <span className="max-w-full break-all rounded-lg bg-surface px-2.5 py-1 font-medium text-navy-950">
                 AI_MODEL: {platformEnv.defaultModel}
               </span>
             )}
           </div>
 
-          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
             {ENV_PROVIDER_ROWS.map((row) => {
               const configured = platformEnv.providers[row.key];
               return (
@@ -302,7 +302,7 @@ export function AdminApiKeysPanel({
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <KeyRound className="h-4 w-4 text-primary" />
+            <KeyRound className="h-4 w-4 shrink-0 text-primary" />
             Organization API Key Overrides
           </CardTitle>
           <CardDescription>
@@ -323,7 +323,7 @@ export function AdminApiKeysPanel({
               <div className="space-y-2">
                 <Label htmlFor="admin-org-select">Target Organization</Label>
                 <Select value={selectedOrg.organizationId} onValueChange={handleSelectOrg}>
-                  <SelectTrigger id="admin-org-select">
+                  <SelectTrigger id="admin-org-select" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -377,7 +377,7 @@ export function AdminApiKeysPanel({
                     if (firstModel) setModel(firstModel);
                   }}
                 >
-                  <SelectTrigger id="admin-provider">
+                  <SelectTrigger id="admin-provider" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -392,9 +392,9 @@ export function AdminApiKeysPanel({
 
               {/* AI API Key */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <Label htmlFor="admin-apiKey">
-                    Provider API Key{" "}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label htmlFor="admin-apiKey" className="flex flex-wrap items-center gap-1">
+                    Provider API Key
                     {selectedOrg.hasApiKey && (
                       <span className="text-xs font-normal text-success-500">
                         (configured — enter a new key to replace)
@@ -429,6 +429,7 @@ export function AdminApiKeysPanel({
                     type="button"
                     variant="outline"
                     size="icon"
+                    className="shrink-0"
                     aria-label={showKey ? "Hide API key" : "Show API key"}
                     onClick={() => setShowKey((prev) => !prev)}
                   >
@@ -447,9 +448,9 @@ export function AdminApiKeysPanel({
 
               {/* Granola API Key */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <Label htmlFor="admin-granolaApiKey">
-                    Granola API Key{" "}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label htmlFor="admin-granolaApiKey" className="flex flex-wrap items-center gap-1">
+                    Granola API Key
                     {selectedOrg.hasGranolaApiKey && (
                       <span className="text-xs font-normal text-success-500">
                         (configured — enter a new key to replace)
@@ -496,7 +497,7 @@ export function AdminApiKeysPanel({
                   value={model}
                   onValueChange={(v: string | null) => setModel(v ?? "")}
                 >
-                  <SelectTrigger id="admin-model">
+                  <SelectTrigger id="admin-model" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -564,6 +565,7 @@ export function AdminApiKeysPanel({
 
               <Button
                 type="button"
+                className="h-10 w-full sm:h-9 sm:w-auto"
                 onClick={() => void submitUpdate()}
                 disabled={saving}
               >

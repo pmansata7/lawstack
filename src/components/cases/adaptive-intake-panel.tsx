@@ -60,12 +60,12 @@ export function AdaptiveIntakePanel({ caseId }: { caseId: string }) {
   };
 
   return (
-    <div className="surface-card mb-6 p-5 sm:p-6">
+    <div className="surface-card mb-6 min-w-0 p-4 sm:p-6">
       <div className="flex items-center gap-2.5">
-        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
           <MessageSquare className="h-4 w-4" />
         </span>
-        <h2 className="font-heading text-lg font-semibold tracking-[-0.02em] text-navy-950">
+        <h2 className="font-heading text-base font-semibold tracking-[-0.02em] text-navy-950 sm:text-lg">
           Adaptive intake interview
         </h2>
       </div>
@@ -75,7 +75,7 @@ export function AdaptiveIntakePanel({ caseId }: { caseId: string }) {
       </p>
 
       {!complete && questions.length === 0 && (
-        <div className="mt-4 space-y-2">
+        <div className="mt-4 space-y-2.5">
           <Label htmlFor="adaptive-narrative">Start or refresh from narrative</Label>
           <Textarea
             id="adaptive-narrative"
@@ -86,6 +86,7 @@ export function AdaptiveIntakePanel({ caseId }: { caseId: string }) {
           />
           <Button
             type="button"
+            className="h-10 w-full sm:h-9 sm:w-auto"
             disabled={loading || narrative.trim().length < 20}
             onClick={() => runTurn({ narrative })}
           >
@@ -114,6 +115,7 @@ export function AdaptiveIntakePanel({ caseId }: { caseId: string }) {
           ))}
           <Button
             type="button"
+            className="h-10 w-full sm:h-9 sm:w-auto"
             disabled={loading}
             onClick={() => {
               const first = questions.find((q) => (answers[q.id] ?? "").trim());

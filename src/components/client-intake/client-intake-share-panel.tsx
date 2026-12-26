@@ -182,16 +182,16 @@ export function ClientIntakeSharePanel({
 
   const shell =
     variant === "card"
-      ? "surface-card mb-6 p-5 sm:p-6"
-      : "rounded-xl border border-navy-950/10 bg-[#faf8f4] p-4";
+      ? "surface-card mb-6 min-w-0 p-4 sm:p-6"
+      : "min-w-0 rounded-xl border border-navy-950/10 bg-[#faf8f4] p-4";
 
   return (
     <div className={shell}>
-      <div className="flex items-center gap-2.5">
-        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
+      <div className="flex items-start gap-2.5 sm:items-center">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
           <Link2 className="h-4 w-4" />
         </span>
-        <div>
+        <div className="min-w-0">
           <h2 className="font-heading text-lg font-semibold tracking-[-0.02em] text-navy-950">
             Client intake link
           </h2>
@@ -203,8 +203,8 @@ export function ClientIntakeSharePanel({
         </div>
       </div>
 
-      <div className="mt-5 grid gap-3 sm:grid-cols-3">
-        <div className="space-y-1.5">
+      <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="min-w-0 space-y-1.5">
           <Label htmlFor="client-intake-label">Client name (optional)</Label>
           <Input
             id="client-intake-label"
@@ -213,7 +213,7 @@ export function ClientIntakeSharePanel({
             onChange={(e) => setLabel(e.target.value)}
           />
         </div>
-        <div className="space-y-1.5">
+        <div className="min-w-0 space-y-1.5">
           <Label htmlFor="client-intake-email">Client email (optional)</Label>
           <Input
             id="client-intake-email"
@@ -223,13 +223,13 @@ export function ClientIntakeSharePanel({
             onChange={(e) => setClientEmail(e.target.value)}
           />
         </div>
-        <div className="space-y-1.5">
+        <div className="min-w-0 space-y-1.5">
           <Label>Link expires</Label>
           <Select
             value={expiresInDays}
             onValueChange={(v) => setExpiresInDays(v ?? "30")}
           >
-            <SelectTrigger>
+            <SelectTrigger className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -244,7 +244,7 @@ export function ClientIntakeSharePanel({
 
       <Button
         type="button"
-        className="mt-4"
+        className="mt-4 w-full sm:w-auto"
         disabled={creating}
         onClick={() => void createLink()}
       >
@@ -262,9 +262,9 @@ export function ClientIntakeSharePanel({
             const isActive = !link.revokedAt && link.status !== "COMPLETED";
             const isEmailingThis = emailingLinkId === link.id;
             return (
-              <li key={link.id} className="px-4 py-3">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
+              <li key={link.id} className="px-3.5 py-3 sm:px-4">
+                <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="truncate text-sm font-medium text-navy-950">
                         {link.label || "Client link"}
@@ -353,9 +353,9 @@ export function ClientIntakeSharePanel({
                       placeholder="client@example.com"
                       value={rowEmailValue}
                       onChange={(e) => setRowEmailValue(e.target.value)}
-                      className="h-9 bg-white text-sm"
+                      className="h-10 bg-white sm:h-9"
                     />
-                    <div className="flex shrink-0 gap-2">
+                    <div className="flex shrink-0 flex-wrap gap-2">
                       <Button
                         type="submit"
                         size="sm"

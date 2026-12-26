@@ -62,7 +62,7 @@ export function AnalyticsDashboard({
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <MetricCard title="Cases (30d)" value={summary.casesCreated} />
         <MetricCard title="Analyses" value={summary.analysesRun} />
         <MetricCard title="Drafts" value={summary.draftsGenerated} />
@@ -73,11 +73,11 @@ export function AnalyticsDashboard({
           <CardTitle className="text-base">Event breakdown</CardTitle>
         </CardHeader>
         <CardContent className="text-sm">
-          <ul className="space-y-1">
+          <ul className="space-y-1.5">
             {summary.events.map((e) => (
-              <li key={e.name} className="flex justify-between">
-                <span className="font-mono text-xs">{e.name}</span>
-                <span>{e.count}</span>
+              <li key={e.name} className="flex items-baseline justify-between gap-3">
+                <span className="min-w-0 break-all font-mono text-xs">{e.name}</span>
+                <span className="shrink-0 tabular-nums">{e.count}</span>
               </li>
             ))}
           </ul>
@@ -85,8 +85,8 @@ export function AnalyticsDashboard({
       </Card>
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2">
-            <FlaskConical className="h-4 w-4 text-brand-600" />
+          <div className="flex flex-wrap items-center gap-2">
+            <FlaskConical className="h-4 w-4 shrink-0 text-brand-600" />
             <CardTitle className="text-base">Evaluation suite</CardTitle>
             {evalStatus && (
               <Badge
@@ -136,12 +136,12 @@ function MetricCard({ title, value }: { title: string; value: number }) {
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-sm font-medium text-ink-500">
+        <CardTitle className="text-xs font-medium text-ink-500 sm:text-sm">
           {title}
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <p className="font-heading text-3xl font-bold tracking-[-0.03em] text-navy-950 tabular-nums">
+        <p className="font-heading text-2xl font-bold tracking-[-0.03em] text-navy-950 tabular-nums sm:text-3xl">
           {value}
         </p>
       </CardContent>

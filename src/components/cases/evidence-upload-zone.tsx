@@ -105,7 +105,7 @@ export function EvidenceUploadZone({
   const zone = (
     <div
       className={cn(
-        "relative rounded-lg border-2 border-dashed p-6 transition-colors",
+        "relative rounded-lg border-2 border-dashed p-4 transition-colors sm:p-6",
         dragActive
           ? "border-primary bg-primary/5"
           : "border-muted-foreground/25 bg-muted/30",
@@ -162,9 +162,9 @@ export function EvidenceUploadZone({
             <Upload className="h-6 w-6 text-primary" />
           )}
         </div>
-        <div className="flex-1 space-y-1">
+        <div className="min-w-0 flex-1 space-y-1">
           <p className="text-sm font-medium">
-            Drop files or folders here, or choose from your computer
+            Drop files or folders here, or choose from your device
           </p>
           <p className="text-xs text-muted-foreground">
             PDFs, images, audio, video, and other supporting files. Folder
@@ -179,11 +179,12 @@ export function EvidenceUploadZone({
             </div>
           )}
         </div>
-        <div className="flex shrink-0 flex-wrap justify-center gap-2">
+        <div className="flex w-full shrink-0 flex-wrap justify-center gap-2 sm:w-auto">
           <Button
             type="button"
             variant="secondary"
             size="sm"
+            className="flex-1 sm:flex-initial"
             disabled={uploading}
             onClick={() => fileInputRef.current?.click()}
           >
@@ -194,6 +195,7 @@ export function EvidenceUploadZone({
             type="button"
             variant="outline"
             size="sm"
+            className="flex-1 sm:flex-initial"
             disabled={uploading}
             onClick={() => folderInputRef.current?.click()}
           >

@@ -49,11 +49,11 @@ export default async function ClientIntakeInboxPage() {
       : null;
 
   return (
-    <div className="mx-auto max-w-4xl p-6 sm:p-8">
-      <div className="mb-8">
+    <div className="mx-auto max-w-4xl p-4 sm:p-8">
+      <div className="mb-6 sm:mb-8">
         <p className="section-kicker">Workspace</p>
-        <h1 className="heading-display mt-1.5 text-[28px] sm:text-[32px]">Client intake inbox</h1>
-        <p className="mt-1.5 max-w-2xl text-[14.5px] leading-relaxed text-ink-600">
+        <h1 className="heading-display mt-1.5 text-[26px] sm:text-[32px]">Client intake inbox</h1>
+        <p className="mt-1.5 max-w-2xl text-[14px] leading-relaxed text-ink-600 sm:text-[14.5px]">
           Submissions from your{" "}
           <Link href="/settings" className="font-medium underline">
             public firm intake link
@@ -62,23 +62,23 @@ export default async function ClientIntakeInboxPage() {
         </p>
         {firmUrl && (
           <p className="mt-3 text-xs text-muted-foreground">
-            Firm link: <span className="font-mono text-ink-700">{firmUrl}</span>
+            Firm link: <span className="break-all font-mono text-ink-700">{firmUrl}</span>
           </p>
         )}
       </div>
 
       {links.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border px-6 py-16 text-center text-sm text-muted-foreground">
+        <div className="rounded-xl border border-dashed border-border px-5 py-12 text-center text-sm text-muted-foreground sm:px-6 sm:py-16">
           No client intakes yet. Share your firm link from Organization settings or create a per-matter
           link from a matter.
         </div>
       ) : (
         <ul className="divide-y divide-border rounded-xl border border-border bg-card">
           {links.map((link) => (
-            <li key={link.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <li key={link.id} className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="font-medium text-navy-950 truncate">
+                  <p className="truncate font-medium text-navy-950">
                     {link.label ||
                       link.case?.title ||
                       (link.source === "FIRM_PORTAL" ? "Firm website intake" : "Client intake")}
@@ -90,7 +90,7 @@ export default async function ClientIntakeInboxPage() {
                     </Badge>
                   )}
                 </div>
-                <p className="text-xs text-muted-foreground">
+                <p className="break-words text-xs text-muted-foreground">
                   Updated {link.updatedAt.toLocaleString()}
                   {link.case && (
                     <>
@@ -102,11 +102,11 @@ export default async function ClientIntakeInboxPage() {
                   )}
                 </p>
               </div>
-              <div className="flex shrink-0 flex-wrap gap-2 text-xs">
+              <div className="flex shrink-0 flex-wrap gap-3 text-xs">
                 {link.status !== "COMPLETED" && (
                   <Link
                     href={clientIntakeAbsoluteUrl(link.token)}
-                    className="text-muted-foreground underline"
+                    className="py-1 text-muted-foreground underline"
                     target="_blank"
                     rel="noopener noreferrer"
                   >
@@ -114,7 +114,7 @@ export default async function ClientIntakeInboxPage() {
                   </Link>
                 )}
                 {link.case && (
-                  <Link href={`/cases/${link.case.id}/facts`} className="font-medium underline">
+                  <Link href={`/cases/${link.case.id}/facts`} className="py-1 font-medium underline">
                     Review matter
                   </Link>
                 )}
