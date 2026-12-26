@@ -1,5 +1,11 @@
 import { cache } from "react";
 import { prisma } from "@/lib/prisma";
+import {
+  getPlatformDefaultProvider,
+  hasPlatformAiCredentials,
+  resolvePlatformAiConfig,
+} from "@/lib/ai/provider";
+import { pickPrimaryCase } from "@/lib/workspace/product-guide";
 
 export interface WorkspaceSidebarContext {
   caseCount: number;
@@ -10,20 +16,6 @@ export interface WorkspaceSidebarContext {
   } | null;
   aiReady: boolean;
   aiProviderLabel: string;
-}
-
-function hasEnvAiCredentials(): boolean {
-  const provider = process.env.AI_PROVIDER ?? "openai";
-  if (provider === "bedrock") {
-    return Boolean(
-      process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY,
-    );
-  }
-  return Boolean(
-    process.env.OPENAI_API_KEY ??
-      process.env.OPENROUTER_API_KEY ??
-      process.env.ANTHROPIC_API_KEY,
-  );
 }
 
 export function formatAiProviderLabel(provider: string): string {
@@ -45,58 +37,61 @@ export const getWorkspaceSidebarContext = cache(
   async function getWorkspaceSidebarContext(
     organizationId: string,
   ): Promise<WorkspaceSidebarContext> {
-  const envAiReady = hasEnvAiCredentials();
-  const envProvider = formatAiProviderLabel(
-    process.env.AI_PROVIDER ?? "openai",
-  );
+    const envAiReady = hasPlatformAiCredentials();
+    const envProvider = formatAiProviderLabel(getPlatformDefaultProvider());
 
-  try {
-    const [caseCount, latestCase, aiSetting] = await Promise.all([
-      prisma.case.count({
-        where: { organizationId },
-      }),
-      prisma.case.findFirst({
-        where: { organizationId },
-        orderBy: { updatedAt: "desc" },
-        select: {
-          id: true,
-          title: true,
-          status: true,
-        },
-      }),
-      prisma.aiSetting.findUnique({
-        where: { organizationId },
-        select: {
-          provider: true,
-          model: true,
-          apiKey: true,
-        },
-      }),
-    ]);
+    try {
+      const [caseCount, recentCases, aiSetting] = await Promise.all([
+        prisma.case.count({
+          where: { organizationId },
+        }),
+        prisma.case.findMany({
+          where: { organizationId },
+          orderBy: { updatedAt: "desc" },
+          take: 10,
+          select: {
+            id: true,
+            title: true,
+            status: true,
+          },
+        }),
+        prisma.aiSetting.findUnique({
+          where: { organizationId },
+          select: {
+            provider: true,
+            model: true,
+            analysisModel: true,
+            draftingModel: true,
+            temperature: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        }),
+      ]);
 
-    const hasOrgKey = Boolean(aiSetting?.apiKey);
-    const aiReady = hasOrgKey || envAiReady;
-    const aiProviderLabel = hasOrgKey
-      ? `${formatAiProviderLabel(aiSetting?.provider ?? "openai")}${aiSetting?.model ? ` · ${aiSetting.model}` : ""}`
-      : envAiReady
-        ? `${envProvider} (workspace env)`
+      const latestCase = pickPrimaryCase(recentCases);
+      const resolved = resolvePlatformAiConfig({ orgRouting: aiSetting });
+      const aiReady = Boolean(resolved);
+      const aiProviderLabel = resolved
+        ? `${formatAiProviderLabel(resolved.provider)} · ${resolved.model}`
         : "Not configured";
 
-    return {
-      caseCount,
-      latestCase,
-      aiReady,
-      aiProviderLabel,
-    };
-  } catch (error) {
-    console.error("Workspace sidebar context load error:", error);
-    return {
-      caseCount: 0,
-      latestCase: null,
-      aiReady: envAiReady,
-      aiProviderLabel: envAiReady
-        ? `${envProvider} (workspace env)`
-        : "Not configured",
-    };
-  }
-});
+      return {
+        caseCount,
+        latestCase,
+        aiReady,
+        aiProviderLabel,
+      };
+    } catch (error) {
+      console.error("Workspace sidebar context load error:", error);
+      return {
+        caseCount: 0,
+        latestCase: null,
+        aiReady: envAiReady,
+        aiProviderLabel: envAiReady
+          ? `${envProvider} (platform env)`
+          : "Not configured",
+      };
+    }
+  },
+);

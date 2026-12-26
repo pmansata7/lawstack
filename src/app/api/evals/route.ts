@@ -3,7 +3,7 @@ import { getSessionFromRequest } from "@/lib/auth/session-from-request";
 import { isSuperAdminSession } from "@/lib/auth/super-admin";
 import { prisma } from "@/lib/prisma";
 import { getEvalCatalog } from "@/lib/evals/runner";
-import { isAdminRole, roundScore } from "@/lib/evals/scoring";
+import { roundScore } from "@/lib/evals/scoring";
 import {
   getEvalRunDetailForOrg,
   resolveEvalProviderForOrg,
@@ -17,9 +17,9 @@ export async function GET(req: NextRequest) {
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!isSuperAdminSession(session) && !isAdminRole(session.role)) {
+  if (!isSuperAdminSession(session)) {
     return NextResponse.json(
-      { error: "Admin access required." },
+      { error: "Platform super admin access required." },
       { status: 403 },
     );
   }

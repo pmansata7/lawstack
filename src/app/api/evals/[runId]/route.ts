@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth/session-from-request";
 import { isSuperAdminSession } from "@/lib/auth/super-admin";
 import { prisma } from "@/lib/prisma";
-import { isAdminRole } from "@/lib/evals/scoring";
 import { getEvalRunDetailForOrg } from "@/lib/evals/service";
 
 export const dynamic = "force-dynamic";
@@ -15,9 +14,9 @@ export async function GET(
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!isSuperAdminSession(session) && !isAdminRole(session.role)) {
+  if (!isSuperAdminSession(session)) {
     return NextResponse.json(
-      { error: "Admin access required." },
+      { error: "Platform super admin access required." },
       { status: 403 },
     );
   }
@@ -39,9 +38,9 @@ export async function DELETE(
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!isSuperAdminSession(session) && !isAdminRole(session.role)) {
+  if (!isSuperAdminSession(session)) {
     return NextResponse.json(
-      { error: "Admin access required." },
+      { error: "Platform super admin access required." },
       { status: 403 },
     );
   }

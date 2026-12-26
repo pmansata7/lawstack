@@ -40,7 +40,7 @@ export function WorkspaceShell({
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label="Open workspace navigation and product guide"
+                  aria-label="Open workspace navigation"
                   className="shrink-0 text-navy-950 hover:bg-tint"
                 />
               }
@@ -52,9 +52,7 @@ export function WorkspaceShell({
               showCloseButton
               className="h-dvh w-[19.5rem] max-w-[88vw] border-0 bg-surface p-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:max-w-[19.5rem]"
             >
-              <SheetTitle className="sr-only">
-                Workspace navigation and how Lawstack works
-              </SheetTitle>
+              <SheetTitle className="sr-only">Workspace navigation</SheetTitle>
               <DashboardSidebar
                 {...sidebarProps}
                 inDrawer

@@ -48,6 +48,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs";
+import { ScopeBadge } from "@/components/settings/scope-badge";
 
 export interface AdminEvalsDashboardProps {
   initialCatalog: EvalSuiteCatalogItem[];
@@ -213,7 +214,7 @@ export function AdminEvalsDashboard({
 
     if (runMode === "live" && !aiProvider.configured) {
       toast.error(
-        "Configure an AI provider in Admin → API Keys & AI before running Live AI evals.",
+        "Configure platform AI environment keys (see Admin → Platform Keys & AI) before running Live AI evals.",
       );
       return;
     }
@@ -341,15 +342,16 @@ export function AdminEvalsDashboard({
       {/* Header & Runner Controls */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Link
               href="/admin"
               className="section-kicker hover:underline"
             >
-              Admin
+              Platform Admin
             </Link>
             <span className="text-xs text-ink-300">/</span>
             <span className="text-[13px] font-medium text-ink-500">Evals</span>
+            <ScopeBadge scope="platform" />
           </div>
           <h1 className="heading-display mt-1.5 text-[28px] sm:text-[32px]">
             Evaluation console
@@ -437,7 +439,7 @@ export function AdminEvalsDashboard({
                     )}
                     title={
                       disabled
-                        ? "Configure an AI provider in Admin → API Keys & AI first"
+                        ? "Configure platform AI keys (Admin → Platform Keys & AI) first"
                         : undefined
                     }
                   >

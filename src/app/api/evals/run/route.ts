@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getSessionFromRequest } from "@/lib/auth/session-from-request";
 import { isSuperAdminSession } from "@/lib/auth/super-admin";
 import { isValidSuiteId } from "@/lib/evals/runner";
-import { formatEvalDuration, isAdminRole } from "@/lib/evals/scoring";
+import { formatEvalDuration } from "@/lib/evals/scoring";
 import {
   executeAndPersistEvalRun,
   resolveEvalProviderForOrg,
@@ -22,9 +22,9 @@ export async function POST(req: NextRequest) {
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!isSuperAdminSession(session) && !isAdminRole(session.role)) {
+  if (!isSuperAdminSession(session)) {
     return NextResponse.json(
-      { error: "Admin access required." },
+      { error: "Platform super admin access required." },
       { status: 403 },
     );
   }
@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "Live AI evals require a configured AI provider in Admin → API Keys & AI or server environment keys.",
+            "Live AI evals require configured platform environment keys (see Admin → Platform Keys & AI).",
         },
         { status: 400 },
       );

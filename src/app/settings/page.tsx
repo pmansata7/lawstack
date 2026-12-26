@@ -1,15 +1,9 @@
+import Link from "next/link";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { OrgDetailsSettings } from "@/components/settings/org-details-settings";
 import { OrgPublicIntakeSettings } from "@/components/settings/org-public-intake-settings";
+import { ScopeBadge } from "@/components/settings/scope-badge";
 import { canEditOrganizationDetails } from "@/lib/settings/organization-details";
 
 export default async function SettingsPage() {
@@ -42,12 +36,24 @@ export default async function SettingsPage() {
   return (
     <div className="mx-auto max-w-4xl p-4 sm:p-8">
       <div className="mb-6 sm:mb-8">
-        <p className="section-kicker">Configure</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="section-kicker">Organization</p>
+          <ScopeBadge scope="organization" detail={org.name} />
+        </div>
         <h1 className="heading-display mt-1.5 text-[26px] sm:text-[32px]">
-          Organization
+          General &amp; Intake URL
         </h1>
-        <p className="mt-1.5 text-[14px] text-ink-600 sm:text-[14.5px]">
-          Manage your organization and account details.
+        <p className="mt-1.5 max-w-2xl text-[14px] leading-relaxed text-ink-600 sm:text-[14.5px]">
+          Shared across all members and matters in{" "}
+          <span className="font-medium text-navy-950">{org.name}</span>.
+          Personal settings and Granola keys live under{" "}
+          <Link
+            href="/settings/account"
+            className="font-medium text-navy-950 underline"
+          >
+            My Account
+          </Link>
+          .
         </p>
       </div>
 
@@ -60,24 +66,10 @@ export default async function SettingsPage() {
           canEdit={canEditOrg}
         />
 
-        <OrgPublicIntakeSettings initialSlug={org.intakeSlug} />
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Account</CardTitle>
-            <CardDescription>Your account information</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="shrink-0 text-muted-foreground">Email</span>
-              <span className="min-w-0 break-all text-right font-medium">{session.email}</span>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="shrink-0 text-muted-foreground">Role</span>
-              <Badge variant="secondary">{session.role}</Badge>
-            </div>
-          </CardContent>
-        </Card>
+        <OrgPublicIntakeSettings
+          initialSlug={org.intakeSlug}
+          canEdit={canEditOrg}
+        />
       </div>
     </div>
   );

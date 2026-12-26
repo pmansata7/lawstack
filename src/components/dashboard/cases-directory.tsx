@@ -2,11 +2,10 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { FolderOpen, Plus, Search, Sparkles } from "lucide-react";
+import { FolderOpen, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DashboardCaseCard } from "@/components/dashboard/case-card";
-import { ExampleCaseButton } from "@/components/dashboard/example-case-button";
 import { cn } from "@/lib/utils";
 import {
   formatCaseStatusLabel,
@@ -65,19 +64,11 @@ export function CasesDirectory({
               Matters
             </h1>
             <p className="mt-1.5 text-[14px] text-ink-600 sm:text-[14.5px]">
-              {cases.length} {cases.length === 1 ? "matter" : "matters"} across
-              your organization. Click any file to pick up at its active stage.
+              {cases.length} {cases.length === 1 ? "matter" : "matters"} across{" "}
+              {orgName}. Click any file to pick up at its active stage.
             </p>
           </div>
           <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
-            {cases.length === 0 && (
-              <ExampleCaseButton
-                label="Load example matter"
-                variant="outline"
-                className="h-10 w-full rounded-full border-navy-950/12 bg-white px-4 text-[13px] font-semibold text-navy-950 shadow-2xs hover:bg-surface sm:h-9 sm:w-auto"
-                icon={<Sparkles className="h-3.5 w-3.5" />}
-              />
-            )}
             <Button
               asChild
               className="h-10 w-full rounded-full bg-navy-950 px-4.5 text-[13px] font-semibold text-white shadow-xs hover:bg-navy-900 sm:h-9 sm:w-auto"
@@ -150,8 +141,9 @@ export function CasesDirectory({
               No matters on the docket yet
             </h2>
             <p className="mx-auto mt-2 max-w-md text-[14.5px] leading-relaxed text-ink-600">
-              Start a new matter from a client narrative, or load the pre-built
-              Smith v. Acme Corp. federal file to walk through all five stages.
+              Start a new matter from a client narrative or structured form to
+              organize facts, run legal analysis, and draft court-ready
+              pleadings.
             </p>
             <div className="mt-6 flex flex-col justify-center gap-2.5 sm:flex-row sm:flex-wrap sm:gap-3">
               <Button
@@ -163,12 +155,6 @@ export function CasesDirectory({
                   Create your first matter
                 </Link>
               </Button>
-              <ExampleCaseButton
-                label="Load Smith v. Acme (Example)"
-                variant="outline"
-                className="h-11 w-full rounded-full border-navy-950/12 bg-white px-5 text-[13.5px] font-semibold text-navy-950 shadow-2xs hover:bg-surface sm:h-10 sm:w-auto"
-                icon={<Sparkles className="h-3.5 w-3.5" />}
-              />
             </div>
           </div>
         ) : filtered.length === 0 ? (

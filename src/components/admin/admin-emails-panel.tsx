@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ScopeBadge } from "@/components/settings/scope-badge";
 import { getAuthFetchHeaders } from "@/lib/auth/auth-fetch-headers";
 import type { EmailConfigStatus } from "@/lib/email/config";
 import type { EmailTemplateId, EmailTemplateMeta } from "@/lib/email/templates";
@@ -99,13 +100,16 @@ export function AdminEmailsPanel({
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="section-kicker">Resend &amp; Supabase Auth</p>
-          <h1 className="heading-display mt-1 text-[26px] leading-tight sm:text-[30px]">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="section-kicker">Platform Admin · Resend &amp; Auth</p>
+            <ScopeBadge scope="platform" />
+          </div>
+          <h1 className="heading-display mt-1.5 text-[26px] leading-tight sm:text-[30px]">
             Email Studio
           </h1>
           <p className="mt-1.5 text-sm text-ink-600">
-            Preview every Lawstack auth and transactional email, verify keys,
-            and send live test messages through Resend.
+            Preview every platform-wide Lawstack auth and transactional email,
+            verify Resend keys, and send live test messages.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

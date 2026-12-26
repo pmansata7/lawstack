@@ -15,6 +15,7 @@ import {
   formatCaseStatusLabel,
   formatCourtTypeLabel,
   getCaseResumeHref,
+  isExampleMatterTitle,
 } from "@/lib/workspace/product-guide";
 
 export type DashboardCaseCardProps = {
@@ -42,18 +43,29 @@ export function DashboardCaseCard({
   const resumeHref = getCaseResumeHref(id, status);
   const courtLabel = formatCourtTypeLabel(courtType);
   const statusLabel = formatCaseStatusLabel(status);
+  const isSample = isExampleMatterTitle(title);
 
   return (
     <Card className="surface-card-interactive min-w-0 gap-0 border-0 py-0">
       <CardHeader className="p-4 pb-3 sm:p-5 sm:pb-3.5">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <Badge
-              variant="secondary"
-              className="mb-2 rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand-600 sm:mb-2.5"
-            >
-              {statusLabel}
-            </Badge>
+            <div className="mb-2 flex flex-wrap items-center gap-1.5 sm:mb-2.5">
+              <Badge
+                variant="secondary"
+                className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand-600"
+              >
+                {statusLabel}
+              </Badge>
+              {isSample && (
+                <Badge
+                  variant="outline"
+                  className="rounded-full border-amber-500/30 bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800"
+                >
+                  Sample · Safe to delete
+                </Badge>
+              )}
+            </div>
             <Link href={resumeHref} className="group block min-w-0">
               <CardTitle className="flex items-start justify-between gap-1.5 font-heading text-[16.5px] font-semibold leading-snug tracking-[-0.02em] text-navy-950 group-hover:text-brand-600 sm:text-[17px]">
                 <span className="line-clamp-2 break-words">{title}</span>

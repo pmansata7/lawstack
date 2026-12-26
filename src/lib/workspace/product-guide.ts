@@ -116,7 +116,7 @@ export const PRODUCT_CAPABILITIES: readonly ProductCapability[] = [
   },
   {
     id: "client-intake",
-    eyebrow: "Client portal",
+    eyebrow: "Organization · Client intake",
     title: "Guided client intake links",
     description:
       "Share a firm intake URL or one-off matter link so prospective clients complete guided web or voice intake before attorney review.",
@@ -125,34 +125,39 @@ export const PRODUCT_CAPABILITIES: readonly ProductCapability[] = [
   },
   {
     id: "firm-templates",
-    eyebrow: "Standards",
+    eyebrow: "Organization · Standards",
     title: "Firm captions & boilerplate",
     description:
-      "Store approved pleading captions, section structures, and house boilerplate so every draft matches your practice.",
+      "Store approved pleading captions, section structures, and house boilerplate shared across every draft in your organization.",
     href: "/settings/templates",
     linkLabel: "Manage templates",
   },
   {
     id: "integrations",
-    eyebrow: "Workflow",
-    title: "Transcripts & practice connectors",
+    eyebrow: "Your account · Connectors",
+    title: "Personal transcripts & exports",
     description:
-      "Import Granola meeting notes directly into matters and preview Clio or MyCase export payloads from Review & File.",
+      "Connect your personal Granola API key to import your meeting notes into matters, and preview Clio or MyCase payloads from Review & File.",
     href: "/settings/integrations",
-    linkLabel: "View integrations",
+    linkLabel: "Manage integrations",
   },
 ] as const;
 
-export const EXAMPLE_MATTER_PREVIEW = {
-  title: "Smith v. Acme Corp. (Example)",
-  court: "U.S. District Court, N.D. Cal.",
-  claim: "Negligence · Federal",
-  highlights: [
-    "5 indexed facts & 6 timeline events",
-    "4 exhibits, 3 witnesses, $260k damages",
-    "1 missing causation element ready for analysis",
-  ],
-} as const;
+export function isExampleMatterTitle(title: string | null | undefined): boolean {
+  if (!title) return false;
+  return /\(example\)\s*$/i.test(title.trim());
+}
+
+/**
+ * Picks the primary/latest matter to resume, preferring real matters over any
+ * leftover legacy "(Example)" sample matter when real matters exist.
+ */
+export function pickPrimaryCase<T extends { title: string }>(
+  cases: readonly T[],
+): T | null {
+  if (cases.length === 0) return null;
+  return cases.find((item) => !isExampleMatterTitle(item.title)) ?? cases[0];
+}
 
 export function formatOrgTypeLabel(orgType: string): string {
   switch (orgType) {

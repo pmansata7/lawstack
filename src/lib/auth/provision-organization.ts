@@ -51,12 +51,6 @@ export async function provisionOrganizationForUser({
     },
   });
 
-  await prisma.aiSetting.create({
-    data: {
-      organizationId: org.id,
-    },
-  });
-
   try {
     await sendWelcomeEmail({
       to: email,

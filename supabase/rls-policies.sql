@@ -27,6 +27,7 @@ ALTER TABLE case_tasks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE analytics_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE eval_runs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE eval_case_results ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_integrations ENABLE ROW LEVEL SECURITY;
 
 -- ─── Organizations ─────────────────────────────────────────────────
 DROP POLICY IF EXISTS "org_members_can_read_orgs" ON organizations;
@@ -316,6 +317,24 @@ CREATE POLICY "super_admin_can_manage_ai_settings" ON ai_settings
   WITH CHECK (
     lower(coalesce(auth.jwt() ->> 'email', '')) = 'promeetmansata@gmail.com'
   );
+
+-- ─── User Integrations (Per-user private credentials) ───────────────
+DROP POLICY IF EXISTS "users_can_read_own_integrations" ON user_integrations;
+CREATE POLICY "users_can_read_own_integrations" ON user_integrations
+  FOR SELECT USING (user_id = auth.uid()::text);
+
+DROP POLICY IF EXISTS "users_can_insert_own_integrations" ON user_integrations;
+CREATE POLICY "users_can_insert_own_integrations" ON user_integrations
+  FOR INSERT WITH CHECK (user_id = auth.uid()::text);
+
+DROP POLICY IF EXISTS "users_can_update_own_integrations" ON user_integrations;
+CREATE POLICY "users_can_update_own_integrations" ON user_integrations
+  FOR UPDATE USING (user_id = auth.uid()::text)
+  WITH CHECK (user_id = auth.uid()::text);
+
+DROP POLICY IF EXISTS "users_can_delete_own_integrations" ON user_integrations;
+CREATE POLICY "users_can_delete_own_integrations" ON user_integrations
+  FOR DELETE USING (user_id = auth.uid()::text);
 
 -- ─── Case Transcripts ───────────────────────────────────────────────
 DROP POLICY IF EXISTS "members_can_read_case_transcripts" ON case_transcripts;

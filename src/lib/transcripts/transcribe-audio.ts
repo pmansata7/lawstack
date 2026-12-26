@@ -1,26 +1,20 @@
 import "server-only";
 
 import OpenAI from "openai";
-import { prisma } from "@/lib/prisma";
 import type { TranscriptSegment } from "@/lib/transcripts/format-segments";
 
 export class TranscriptionNotConfiguredError extends Error {
   constructor() {
     super(
-      "Audio transcription is not configured for this workspace. Please contact your Lawstack administrator.",
+      "Audio transcription is not configured on this platform deployment. Please contact your Lawstack administrator.",
     );
     this.name = "TranscriptionNotConfiguredError";
   }
 }
 
-async function resolveOpenAiKey(organizationId: string): Promise<string | null> {
-  const settings = await prisma.aiSetting.findUnique({
-    where: { organizationId },
-  });
-  if (settings?.provider === "openai" && settings.apiKey) {
-    return settings.apiKey;
-  }
-  return process.env.OPENAI_API_KEY ?? null;
+function resolvePlatformOpenAiKey(): string | null {
+  const key = process.env.OPENAI_API_KEY?.trim();
+  return key ? key : null;
 }
 
 function whisperSegmentsToTranscript(
@@ -41,12 +35,12 @@ function whisperSegmentsToTranscript(
 }
 
 export async function transcribeAudioBuffer(
-  organizationId: string,
+  _organizationId: string,
   buffer: Buffer,
   fileName: string,
   mimeType?: string | null,
 ): Promise<{ content: string; segments: TranscriptSegment[] }> {
-  const apiKey = await resolveOpenAiKey(organizationId);
+  const apiKey = resolvePlatformOpenAiKey();
   if (!apiKey) {
     throw new TranscriptionNotConfiguredError();
   }
