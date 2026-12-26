@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
-import { prisma } from "@/lib/prisma";
+import { getEffectiveGranolaKey } from "@/lib/ai/platform-config";
 import { listGranolaNotes } from "@/lib/transcripts/granola-client";
 
 export async function GET(req: NextRequest) {
@@ -10,12 +10,7 @@ export async function GET(req: NextRequest) {
   }
 
   const cursor = new URL(req.url).searchParams.get("cursor");
-  const settings = await prisma.aiSetting.findUnique({
-    where: { organizationId: session.orgId },
-  });
-
-  const apiKey =
-    settings?.granolaApiKey ?? process.env.GRANOLA_API_KEY ?? null;
+  const apiKey = await getEffectiveGranolaKey(session.orgId);
   if (!apiKey) {
     return NextResponse.json(
       {

@@ -7,7 +7,7 @@ import {
   isSuperAdminSession,
 } from "@/lib/auth/super-admin";
 import {
-  getPlatformEnvStatus,
+  getPlatformAiStatusForSuperAdmin,
   listOrganizationAiSettingsForSuperAdmin,
 } from "@/lib/admin/ai-settings-admin";
 import { AdminApiKeysPanel } from "@/components/admin/admin-api-keys-panel";
@@ -26,9 +26,9 @@ export default async function AdminPage() {
     redirect("/dashboard");
   }
 
-  const [organizations, platformEnv] = await Promise.all([
+  const [organizations, platformConfig] = await Promise.all([
     listOrganizationAiSettingsForSuperAdmin(),
-    Promise.resolve(getPlatformEnvStatus()),
+    getPlatformAiStatusForSuperAdmin(),
   ]);
 
   return (
@@ -36,7 +36,7 @@ export default async function AdminPage() {
       <AdminApiKeysPanel
         superAdminEmail={SUPER_ADMIN_EMAIL}
         currentOrgId={session.orgId}
-        platformEnv={platformEnv}
+        initialPlatformConfig={platformConfig}
         initialOrganizations={organizations}
       />
     </div>

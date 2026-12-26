@@ -1,12 +1,12 @@
 import "server-only";
 
 import OpenAI from "openai";
-import { isPlatformOpenAiTtsConfigured } from "@/lib/client-intake/resolve-ai-provider";
+import { getEffectivePlatformAiConfig } from "@/lib/ai/platform-config";
 
 export class TextToSpeechNotConfiguredError extends Error {
   constructor() {
     super(
-      "Public intake TTS requires OPENAI_API_KEY on the Lawstack deployment.",
+      "Public intake TTS requires an OpenAI API key configured in Super Admin (/admin) or OPENAI_API_KEY in the server environment.",
     );
     this.name = "TextToSpeechNotConfiguredError";
   }
@@ -16,8 +16,9 @@ export async function synthesizeSpeechMp3(
   _organizationId: string,
   text: string,
 ): Promise<Buffer> {
-  const apiKey = process.env.OPENAI_API_KEY?.trim();
-  if (!apiKey || !isPlatformOpenAiTtsConfigured()) {
+  const config = await getEffectivePlatformAiConfig();
+  const apiKey = config.openaiApiKey;
+  if (!apiKey) {
     throw new TextToSpeechNotConfiguredError();
   }
 

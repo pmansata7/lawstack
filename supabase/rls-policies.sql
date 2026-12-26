@@ -27,6 +27,7 @@ ALTER TABLE case_tasks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE analytics_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE eval_runs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE eval_case_results ENABLE ROW LEVEL SECURITY;
+ALTER TABLE platform_ai_config ENABLE ROW LEVEL SECURITY;
 
 -- ─── Organizations ─────────────────────────────────────────────────
 DROP POLICY IF EXISTS "org_members_can_read_orgs" ON organizations;
@@ -310,6 +311,16 @@ DROP POLICY IF EXISTS "members_can_read_ai_settings" ON ai_settings;
 DROP POLICY IF EXISTS "members_can_modify_ai_settings" ON ai_settings;
 DROP POLICY IF EXISTS "super_admin_can_manage_ai_settings" ON ai_settings;
 CREATE POLICY "super_admin_can_manage_ai_settings" ON ai_settings
+  FOR ALL USING (
+    lower(coalesce(auth.jwt() ->> 'email', '')) = 'promeetmansata@gmail.com'
+  )
+  WITH CHECK (
+    lower(coalesce(auth.jwt() ->> 'email', '')) = 'promeetmansata@gmail.com'
+  );
+
+-- ─── Platform AI Config (Super Admin only) ──────────────────────────
+DROP POLICY IF EXISTS "super_admin_can_manage_platform_ai_config" ON platform_ai_config;
+CREATE POLICY "super_admin_can_manage_platform_ai_config" ON platform_ai_config
   FOR ALL USING (
     lower(coalesce(auth.jwt() ->> 'email', '')) = 'promeetmansata@gmail.com'
   )

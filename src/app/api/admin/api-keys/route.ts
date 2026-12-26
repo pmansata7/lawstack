@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { getRequestUser } from "@/lib/auth/get-request-user";
 import { isSuperAdminEmail } from "@/lib/auth/super-admin";
 import {
-  getPlatformEnvStatus,
+  getPlatformAiStatusForSuperAdmin,
   isValidAiProvider,
   listOrganizationAiSettingsForSuperAdmin,
   updateOrganizationAiSettingForSuperAdmin,
+  updatePlatformAiConfigForSuperAdmin,
 } from "@/lib/admin/ai-settings-admin";
 import { prisma } from "@/lib/prisma";
 
@@ -31,13 +32,85 @@ export async function GET(req: NextRequest) {
   const auth = await requireSuperAdminUser(req);
   if ("error" in auth) return auth.error;
 
-  const [organizations, platformEnv] = await Promise.all([
+  const [organizations, platformConfig] = await Promise.all([
     listOrganizationAiSettingsForSuperAdmin(),
-    Promise.resolve(getPlatformEnvStatus()),
+    getPlatformAiStatusForSuperAdmin(),
   ]);
 
   return NextResponse.json({
-    platformEnv,
+    platformConfig,
+    organizations,
+  });
+}
+
+export async function PUT(req: NextRequest) {
+  const auth = await requireSuperAdminUser(req);
+  if ("error" in auth) return auth.error;
+
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object") {
+    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+  }
+
+  if (
+    body.defaultProvider !== undefined &&
+    body.defaultProvider !== null &&
+    !isValidAiProvider(body.defaultProvider)
+  ) {
+    return NextResponse.json(
+      { error: "Invalid default AI provider" },
+      { status: 400 },
+    );
+  }
+
+  const platformConfig = await updatePlatformAiConfigForSuperAdmin(
+    {
+      defaultProvider:
+        typeof body.defaultProvider === "string" || body.defaultProvider === null
+          ? body.defaultProvider
+          : undefined,
+      defaultModel:
+        typeof body.defaultModel === "string" || body.defaultModel === null
+          ? body.defaultModel
+          : undefined,
+      clearDefaultModel: Boolean(body.clearDefaultModel),
+      openaiApiKey:
+        typeof body.openaiApiKey === "string" ? body.openaiApiKey : undefined,
+      clearOpenaiApiKey: Boolean(body.clearOpenaiApiKey),
+      openrouterApiKey:
+        typeof body.openrouterApiKey === "string"
+          ? body.openrouterApiKey
+          : undefined,
+      clearOpenrouterApiKey: Boolean(body.clearOpenrouterApiKey),
+      anthropicApiKey:
+        typeof body.anthropicApiKey === "string"
+          ? body.anthropicApiKey
+          : undefined,
+      clearAnthropicApiKey: Boolean(body.clearAnthropicApiKey),
+      awsAccessKeyId:
+        typeof body.awsAccessKeyId === "string"
+          ? body.awsAccessKeyId
+          : undefined,
+      awsSecretAccessKey:
+        typeof body.awsSecretAccessKey === "string"
+          ? body.awsSecretAccessKey
+          : undefined,
+      awsRegion:
+        typeof body.awsRegion === "string" || body.awsRegion === null
+          ? body.awsRegion
+          : undefined,
+      clearBedrockCredentials: Boolean(body.clearBedrockCredentials),
+      granolaApiKey:
+        typeof body.granolaApiKey === "string" ? body.granolaApiKey : undefined,
+      clearGranolaApiKey: Boolean(body.clearGranolaApiKey),
+    },
+    auth.user.email ?? "super-admin",
+  );
+
+  const organizations = await listOrganizationAiSettingsForSuperAdmin();
+
+  return NextResponse.json({
+    platformConfig,
     organizations,
   });
 }
@@ -95,6 +168,7 @@ export async function PATCH(req: NextRequest) {
       typeof body.granolaApiKey === "string" ? body.granolaApiKey : undefined,
     clearApiKey: Boolean(body.clearApiKey),
     clearGranolaApiKey: Boolean(body.clearGranolaApiKey),
+    resetToPlatformDefaults: Boolean(body.resetToPlatformDefaults),
   });
 
   if (!updated) {

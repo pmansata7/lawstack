@@ -1,10 +1,13 @@
 import { prisma } from "@/lib/prisma";
 import {
   createAiProvider,
-  getProviderFromEnv,
-  type AiProvider,
   type IAiProvider,
 } from "@/lib/ai/provider";
+import { getEffectivePlatformAiConfig } from "@/lib/ai/platform-config";
+import {
+  resolveEffectiveAiSelection,
+  type AiTaskKind,
+} from "@/lib/ai/platform-config-core";
 
 export class AiNotConfiguredError extends Error {
   constructor() {
@@ -15,44 +18,31 @@ export class AiNotConfiguredError extends Error {
   }
 }
 
-function hasEnvAiCredentials(): boolean {
-  const provider = (process.env.AI_PROVIDER ?? "openai") as AiProvider;
-  if (provider === "bedrock") {
-    return Boolean(
-      process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY,
-    );
-  }
-  return Boolean(
-    process.env.OPENAI_API_KEY ??
-      process.env.OPENROUTER_API_KEY ??
-      process.env.ANTHROPIC_API_KEY,
-  );
-}
-
 export async function getAiProviderForOrganization(
   organizationId: string,
   preferredModel?: string | null,
+  task: AiTaskKind = "drafting",
 ): Promise<IAiProvider> {
-  const aiSetting = await prisma.aiSetting.findUnique({
-    where: { organizationId },
+  const [aiSetting, platformConfig] = await Promise.all([
+    prisma.aiSetting.findUnique({
+      where: { organizationId },
+    }),
+    getEffectivePlatformAiConfig(),
+  ]);
+
+  const resolved = resolveEffectiveAiSelection({
+    orgSetting: aiSetting,
+    platformConfig,
+    task,
+    preferredModel,
   });
 
-  if (aiSetting?.apiKey && aiSetting.provider) {
-    const model =
-      preferredModel ??
-      aiSetting.draftingModel ??
-      aiSetting.model ??
-      undefined;
-    return createAiProvider(
-      aiSetting.provider as AiProvider,
-      aiSetting.apiKey,
-      model,
-    );
-  }
-
-  if (!hasEnvAiCredentials()) {
+  if (!resolved) {
     throw new AiNotConfiguredError();
   }
 
-  return getProviderFromEnv();
+  return createAiProvider(resolved.provider, resolved.apiKey, resolved.model, {
+    awsSecretAccessKey: resolved.awsSecretAccessKey,
+    awsRegion: resolved.awsRegion,
+  });
 }

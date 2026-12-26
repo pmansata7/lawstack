@@ -1,27 +1,14 @@
-import { prisma } from "@/lib/prisma";
-import {
-  createAiProvider,
-  getProviderFromEnv,
-  type AiProvider,
-} from "@/lib/ai/provider";
+import { getAiProviderForOrganization } from "@/lib/ai/org-provider";
 
 export async function resolveOrgAiProvider(
   organizationId: string,
   preferredModel?: string | null,
 ) {
-  const aiSetting = await prisma.aiSetting.findUnique({
-    where: { organizationId },
-  });
-
-  if (aiSetting?.apiKey && aiSetting.provider) {
-    return createAiProvider(
-      aiSetting.provider as AiProvider,
-      aiSetting.apiKey,
-      preferredModel ?? aiSetting.draftingModel ?? aiSetting.model,
-    );
-  }
-
-  return getProviderFromEnv();
+  return getAiProviderForOrganization(
+    organizationId,
+    preferredModel,
+    "drafting",
+  );
 }
 
 export function parseAiJson(content: string): unknown {

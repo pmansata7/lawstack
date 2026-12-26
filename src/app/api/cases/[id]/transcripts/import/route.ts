@@ -6,6 +6,7 @@ import { getCaseForOrganization } from "@/lib/cases/get-case-for-org";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { parseTranscriptImportFile } from "@/lib/transcripts/parse-import";
 import { granolaNoteToParsedImport } from "@/lib/transcripts/granola-import";
+import { getEffectiveGranolaKey } from "@/lib/ai/platform-config";
 import {
   transcribeAudioBuffer,
   TranscriptionNotConfiguredError,
@@ -151,11 +152,7 @@ export async function POST(
     typeof body.granolaNoteId === "string" ? body.granolaNoteId.trim() : "";
 
   if (granolaNoteId) {
-    const settings = await prisma.aiSetting.findUnique({
-      where: { organizationId: session.orgId },
-    });
-    const granolaKey =
-      settings?.granolaApiKey ?? process.env.GRANOLA_API_KEY ?? null;
+    const granolaKey = await getEffectiveGranolaKey(session.orgId);
     if (!granolaKey) {
       return NextResponse.json(
         {

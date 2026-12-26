@@ -1,7 +1,7 @@
 import "server-only";
 
 import OpenAI from "openai";
-import { prisma } from "@/lib/prisma";
+import { getEffectiveOpenAiKey } from "@/lib/ai/platform-config";
 import type { TranscriptSegment } from "@/lib/transcripts/format-segments";
 
 export class TranscriptionNotConfiguredError extends Error {
@@ -14,13 +14,7 @@ export class TranscriptionNotConfiguredError extends Error {
 }
 
 async function resolveOpenAiKey(organizationId: string): Promise<string | null> {
-  const settings = await prisma.aiSetting.findUnique({
-    where: { organizationId },
-  });
-  if (settings?.provider === "openai" && settings.apiKey) {
-    return settings.apiKey;
-  }
-  return process.env.OPENAI_API_KEY ?? null;
+  return getEffectiveOpenAiKey(organizationId);
 }
 
 function whisperSegmentsToTranscript(

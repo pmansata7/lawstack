@@ -2,9 +2,6 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
   createAiProvider,
-  defaultModelForProvider,
-  getProviderFromEnv,
-  type AiProvider,
   type IAiProvider,
 } from "@/lib/ai/provider";
 import { logAnalyticsEvent } from "@/lib/analytics/log-event";
@@ -20,6 +17,9 @@ import type {
   SerializedEvalRunListItem,
 } from "@/lib/evals/types";
 
+import { getEffectivePlatformAiConfig } from "@/lib/ai/platform-config";
+import { resolveEffectiveAiSelection } from "@/lib/ai/platform-config-core";
+
 export interface ResolvedEvalProvider {
   provider: IAiProvider | null;
   providerName: string | null;
@@ -27,51 +27,35 @@ export interface ResolvedEvalProvider {
   configured: boolean;
 }
 
-function hasEnvCredentialsFor(provider: AiProvider): boolean {
-  switch (provider) {
-    case "openrouter":
-      return Boolean(process.env.OPENROUTER_API_KEY);
-    case "anthropic":
-      return Boolean(process.env.ANTHROPIC_API_KEY);
-    case "bedrock":
-      return Boolean(
-        process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY,
-      );
-    case "openai":
-    default:
-      return Boolean(process.env.OPENAI_API_KEY);
-  }
-}
-
 export async function resolveEvalProviderForOrg(
   organizationId: string,
 ): Promise<ResolvedEvalProvider> {
-  const aiSetting = await prisma.aiSetting.findUnique({
-    where: { organizationId },
+  const [aiSetting, platformConfig] = await Promise.all([
+    prisma.aiSetting.findUnique({
+      where: { organizationId },
+    }),
+    getEffectivePlatformAiConfig(),
+  ]);
+
+  const resolved = resolveEffectiveAiSelection({
+    orgSetting: aiSetting,
+    platformConfig,
+    task: "analysis",
   });
 
-  if (aiSetting?.apiKey && aiSetting.provider) {
-    const providerKey = aiSetting.provider as AiProvider;
-    const modelName =
-      aiSetting.analysisModel ??
-      aiSetting.model ??
-      defaultModelForProvider(providerKey);
+  if (resolved) {
     return {
-      provider: createAiProvider(providerKey, aiSetting.apiKey, modelName),
-      providerName: providerKey,
-      modelName,
-      configured: true,
-    };
-  }
-
-  const envProvider = (process.env.AI_PROVIDER ?? "openai") as AiProvider;
-  if (hasEnvCredentialsFor(envProvider)) {
-    const modelName =
-      process.env.AI_MODEL ?? defaultModelForProvider(envProvider);
-    return {
-      provider: getProviderFromEnv(),
-      providerName: envProvider,
-      modelName,
+      provider: createAiProvider(
+        resolved.provider,
+        resolved.apiKey,
+        resolved.model,
+        {
+          awsSecretAccessKey: resolved.awsSecretAccessKey,
+          awsRegion: resolved.awsRegion,
+        },
+      ),
+      providerName: resolved.provider,
+      modelName: resolved.model,
       configured: true,
     };
   }

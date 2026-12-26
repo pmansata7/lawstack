@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { getProviderFromEnv, createAiProvider, type AiProvider } from "@/lib/ai/provider";
+import { getAiProviderForOrganization } from "@/lib/ai/org-provider";
 import {
   buildAnalysisSystemPrompt,
   buildAnalysisUserPrompt,
@@ -55,20 +55,20 @@ export async function POST(
     caseData.evidence,
   );
 
-  // Get AI provider — from org settings or env
+  // Get AI provider — from org override or platform defaults
   let provider;
-  const aiSetting = await prisma.aiSetting.findUnique({
-    where: { organizationId: session.orgId },
-  });
-
-  if (aiSetting?.apiKey && aiSetting.provider) {
-    provider = createAiProvider(
-      aiSetting.provider as AiProvider,
-      aiSetting.apiKey,
-      aiSetting.analysisModel ?? aiSetting.model,
+  try {
+    provider = await getAiProviderForOrganization(session.orgId, null, "analysis");
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "AI is not configured for this workspace.",
+      },
+      { status: 503 },
     );
-  } else {
-    provider = getProviderFromEnv();
   }
 
   try {
