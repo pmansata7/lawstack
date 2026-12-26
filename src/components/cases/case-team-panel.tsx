@@ -128,7 +128,9 @@ export function CaseTeamPanel({ caseId }: { caseId: string }) {
 
       <ul className="mt-3.5 space-y-2">
         {collaborators.length === 0 ? (
-          <li className="text-xs text-ink-500">No one pinned to this matter yet.</li>
+          <li className="text-xs text-ink-500">
+            No teammates assigned—only you (and Org Admins) can open this matter.
+          </li>
         ) : (
           collaborators.map((c) => {
             const member = members.find((m) => m.userId === c.userId);

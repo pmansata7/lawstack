@@ -1,4 +1,5 @@
 import type { ClientIntakeLinkSource, PartyRole } from "@prisma/client";
+import { caseByIdWhere, type CaseAccessSession } from "@/lib/cases/case-access";
 import { prisma } from "@/lib/prisma";
 import { generateClientIntakeToken } from "@/lib/client-intake/token";
 import { allocateClientIntakeVoicePin } from "@/lib/client-intake/voice-pin";
@@ -7,6 +8,8 @@ export type CreateClientIntakeLinkInput = {
   organizationId: string;
   createdByUserId: string;
   createdByEmail: string;
+  /** Required when caseId is set so matter ACLs are enforced. */
+  access?: CaseAccessSession;
   caseId?: string | null;
   label?: string | null;
   partyRole?: PartyRole;
@@ -16,8 +19,11 @@ export type CreateClientIntakeLinkInput = {
 
 export async function createClientIntakeLink(input: CreateClientIntakeLinkInput) {
   if (input.caseId) {
+    if (!input.access) {
+      throw new Error("Case access context is required");
+    }
     const matter = await prisma.case.findFirst({
-      where: { id: input.caseId, organizationId: input.organizationId },
+      where: caseByIdWhere(input.access, input.caseId),
       select: { id: true, partyRole: true },
     });
     if (!matter) throw new Error("Case not found");

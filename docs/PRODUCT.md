@@ -21,7 +21,7 @@ Organize case facts and evidence, run AI legal analysis against element template
 - **Facts & evidence** — Timeline, documents, witnesses, damages, transcripts (incl. Granola import)
 - **AI analysis** — Map facts to elements, dismissal risk, draft review loops
 - **Drafting** — Structured complaints with export paths
-- **Collaboration** — Org invites, shared matters, matter tasks, draft @mentions, and roles (Owner, Admin, Attorney, Paralegal, Viewer)
+- **Collaboration** — Org invites, per-matter access assignments, matter tasks, draft @mentions, and roles (Owner, Admin, Attorney, Paralegal, Viewer)
 
 ## What we are not
 

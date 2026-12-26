@@ -1,46 +1,17 @@
-import type { Prisma } from "@prisma/client";
-import { isOrgAdminRole } from "@/lib/auth/roles";
-import type { SessionUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import {
+  canAccessAllOrgCases,
+  caseByIdWhere,
+  caseListWhere,
+  type CaseAccessSession,
+} from "@/lib/cases/case-access-policy";
 
-export type CaseAccessSession = Pick<
-  SessionUser,
-  "id" | "orgId" | "role" | "isOrgAdmin" | "isSuperAdmin" | "email"
->;
-
-/** Org admins (and platform super admins) see every matter in the organization. */
-export function canAccessAllOrgCases(session: CaseAccessSession): boolean {
-  return (
-    session.isSuperAdmin ||
-    session.isOrgAdmin ||
-    isOrgAdminRole(session.role)
-  );
-}
-
-/** Prisma filter for matter lists (dashboard, sidebar, GET /api/cases). */
-export function caseListWhere(
-  session: CaseAccessSession,
-): Prisma.CaseWhereInput {
-  const base: Prisma.CaseWhereInput = { organizationId: session.orgId };
-  if (canAccessAllOrgCases(session)) {
-    return base;
-  }
-  return {
-    ...base,
-    collaborators: { some: { userId: session.id } },
-  };
-}
-
-/** Prisma filter for a single matter id the current user may open. */
-export function caseByIdWhere(
-  session: CaseAccessSession,
-  caseId: string,
-): Prisma.CaseWhereInput {
-  return {
-    id: caseId,
-    ...caseListWhere(session),
-  };
-}
+export {
+  canAccessAllOrgCases,
+  caseByIdWhere,
+  caseListWhere,
+  type CaseAccessSession,
+};
 
 export function canGrantCaseAccess(session: CaseAccessSession): boolean {
   return canAccessAllOrgCases(session);
