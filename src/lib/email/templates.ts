@@ -51,7 +51,7 @@ export const EMAIL_TEMPLATE_CATALOG: EmailTemplateMeta[] = [
     name: "Magic Link Sign-In",
     category: "Auth",
     trigger: "Supabase signInWithOtp (/login)",
-    description: "Passwordless one-click sign-in link with backup 6-digit code.",
+    description: "Passwordless one-click sign-in link with backup one-time code.",
     supabaseTemplateKey: "magic_link",
   },
   {
@@ -91,7 +91,7 @@ export const EMAIL_TEMPLATE_CATALOG: EmailTemplateMeta[] = [
     name: "Security Verification Code",
     category: "Auth",
     trigger: "Supabase reauthenticate",
-    description: "High-visibility 6-digit one-time security code.",
+    description: "High-visibility one-time security verification code.",
     supabaseTemplateKey: "reauthentication",
   },
   {
@@ -165,7 +165,7 @@ export function renderMagicLinkEmail(
     params.otpCode
       ? renderOtpCodeCard(
           params.otpCode,
-          "Or use this one-time sign-in code",
+          "One-time sign-in code",
           "Valid for a single sign-in and expires automatically.",
         )
       : "",

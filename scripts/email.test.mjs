@@ -64,8 +64,8 @@ describe("email layout helpers", () => {
       "{{ .ConfirmationURL }}",
     );
     assert.equal(
-      sanitizeHref("{{ .SiteURL }}/brand/lawstack-mark-light.png"),
-      "{{ .SiteURL }}/brand/lawstack-mark-light.png",
+      sanitizeHref("{{ .SiteURL }}/brand/lawstack-mark.png"),
+      "{{ .SiteURL }}/brand/lawstack-mark.png",
     );
     assert.equal(sanitizeHref("javascript:alert(1)"), "#");
     assert.equal(sanitizeHref("data:text/html,evil"), "#");
@@ -73,7 +73,7 @@ describe("email layout helpers", () => {
 });
 
 describe("branded Lawstack email templates", () => {
-  it("renders all 10 catalog templates with Lawstack branding and plain-text fallbacks", () => {
+  it("renders all 10 catalog templates with Lawstack branding, dark-mode safety, and plain-text fallbacks", () => {
     assert.equal(EMAIL_TEMPLATE_CATALOG.length, 10);
 
     for (const meta of EMAIL_TEMPLATE_CATALOG) {
@@ -101,8 +101,21 @@ describe("branded Lawstack email templates", () => {
         `${meta.id} HTML missing paper canvas token`,
       );
       assert.ok(
-        rendered.html.includes("https://lawstack.ai/brand/lawstack-mark-light.png"),
+        rendered.html.includes("https://lawstack.ai/brand/lawstack-mark.png"),
         `${meta.id} HTML missing brand mark URL`,
+      );
+      assert.equal(
+        rendered.html.includes("linear-gradient("),
+        false,
+        `${meta.id} HTML should avoid CSS linear-gradient dark-mode traps in Gmail mobile`,
+      );
+      assert.ok(
+        rendered.html.includes('name="color-scheme" content="light dark"'),
+        `${meta.id} HTML missing light/dark color-scheme meta`,
+      );
+      assert.ok(
+        rendered.html.includes('name="format-detection" content="telephone=no'),
+        `${meta.id} HTML missing iOS format-detection meta`,
       );
       assert.ok(
         rendered.text.includes("Lawstack"),
@@ -111,23 +124,26 @@ describe("branded Lawstack email templates", () => {
     }
   });
 
-  it("renders magic link email with action URL, backup OTP code, and security notice", () => {
+  it("renders magic link email with full-width mobile CTA, crisp 8-digit OTP selection markup, and security notice", () => {
     const email = renderMagicLinkEmail({
       actionUrl: "https://lawstack.ai/auth/callback?token_hash=abc&type=magiclink",
-      otpCode: "123456",
+      otpCode: "66188050",
       recipientEmail: "counsel@firm.com",
       siteUrl: "https://lawstack.ai",
     });
 
     assert.equal(email.subject, "Sign in to Lawstack");
     assert.ok(email.html.includes("Magic Link"));
-    assert.ok(email.html.includes("123456"));
+    assert.ok(email.html.includes("ls-btn-wrap"));
+    assert.ok(email.html.includes(">66188050</span>"));
+    assert.ok(email.html.includes("user-select:all"));
+    assert.ok(email.html.includes("One-time sign-in code"));
     assert.ok(
       email.html.includes(
         "https://lawstack.ai/auth/callback?token_hash=abc&amp;type=magiclink",
       ),
     );
-    assert.ok(email.text.includes("123456"));
+    assert.ok(email.text.includes("66188050"));
   });
 
   it("escapes untrusted firm/client strings in client intake invitations", () => {
@@ -272,8 +288,13 @@ describe("Supabase Auth Send Email Hook", () => {
         resolve(process.cwd(), `supabase/templates/${key}.html`),
         "utf8",
       );
+      assert.equal(
+        fileContent.trim(),
+        rendered.html.trim(),
+        `supabase/templates/${key}.html is out of sync with renderSupabaseStaticTemplate`,
+      );
       assert.ok(fileContent.includes("Lawstack"));
-      assert.ok(fileContent.includes("{{ .SiteURL }}/brand/lawstack-mark-light.png"));
+      assert.ok(fileContent.includes("{{ .SiteURL }}/brand/lawstack-mark.png"));
       if (key === "reauthentication") {
         assert.ok(rendered.html.includes("{{ .Token }}"));
         assert.ok(fileContent.includes("{{ .Token }}"));
