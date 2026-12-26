@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import type { OrgType } from "@prisma/client";
 import { sendWelcomeEmail } from "@/lib/email/senders";
+import { tryAcceptPendingInvitationOnProvision } from "@/lib/auth/invitations";
 
 const VALID_ORG_TYPES = new Set<string>(["LAW_FIRM", "IN_HOUSE", "COURT"]);
 
@@ -17,12 +18,16 @@ export async function provisionOrganizationForUser({
   orgName,
   orgType,
   fullName,
+  inviteToken,
+  allowEmailInviteLookup = false,
 }: {
   userId: string;
   email: string;
   orgName: string;
   orgType?: string;
   fullName?: string | null;
+  inviteToken?: string | null;
+  allowEmailInviteLookup?: boolean;
 }) {
   const existing = await prisma.orgMember.findFirst({
     where: { userId },
@@ -33,11 +38,27 @@ export async function provisionOrganizationForUser({
     return { orgId: existing.organizationId, created: false as const };
   }
 
+  const invitedMembership = await tryAcceptPendingInvitationOnProvision({
+    userId,
+    email,
+    inviteToken,
+    allowEmailFallback: allowEmailInviteLookup,
+  });
+
+  if (invitedMembership) {
+    return {
+      orgId: invitedMembership.orgId,
+      created: false as const,
+      joinedViaInvite: true as const,
+    };
+  }
+
   const normalizedType = normalizeOrgType(orgType);
+  const resolvedOrgName = orgName.trim() || "My Organization";
 
   const org = await prisma.organization.create({
     data: {
-      name: orgName,
+      name: resolvedOrgName,
       type: normalizedType,
     },
   });

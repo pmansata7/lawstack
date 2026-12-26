@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -288,7 +289,15 @@ export function OrgDetailsSettings({
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-4 text-sm">
           <span className="shrink-0 text-muted-foreground">Members</span>
-          <span className="font-medium tabular-nums">{memberCount}</span>
+          <div className="flex items-center gap-3">
+            <span className="font-medium tabular-nums">{memberCount}</span>
+            <Link
+              href="/settings/team"
+              className="text-xs font-medium text-brand-600 hover:underline"
+            >
+              {canEdit ? "Manage team" : "View team"}
+            </Link>
+          </div>
         </div>
       </CardContent>
     </Card>

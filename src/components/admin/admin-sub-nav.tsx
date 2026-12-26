@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FlaskConical, KeyRound, Mail } from "lucide-react";
+import { FlaskConical, KeyRound, Mail, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SUPER_ADMIN_PATH } from "@/lib/auth/super-admin";
 
@@ -12,6 +12,12 @@ const ADMIN_TABS = [
     label: "Platform Keys & AI",
     icon: KeyRound,
     exact: true,
+  },
+  {
+    href: `${SUPER_ADMIN_PATH}/organizations`,
+    label: "Users & Orgs",
+    icon: Users,
+    exact: false,
   },
   {
     href: `${SUPER_ADMIN_PATH}/emails`,

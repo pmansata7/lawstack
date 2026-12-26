@@ -1,9 +1,11 @@
 import { getSession } from "@/lib/auth/session";
+import { canManageOrganization } from "@/lib/auth/roles";
 import { FirmTemplatesForm } from "@/components/settings/firm-templates-form";
 import { ScopeBadge } from "@/components/settings/scope-badge";
 
 export default async function TemplatesSettingsPage() {
   const session = await getSession();
+  const canEdit = canManageOrganization(session);
 
   return (
     <div className="mx-auto max-w-4xl p-4 sm:p-8">
@@ -19,7 +21,7 @@ export default async function TemplatesSettingsPage() {
         matters and drafts in {session?.orgName ?? "your organization"}.
       </p>
       <div className="mt-6 max-w-2xl sm:mt-8">
-        <FirmTemplatesForm />
+        <FirmTemplatesForm canEdit={canEdit} />
       </div>
     </div>
   );

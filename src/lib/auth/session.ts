@@ -1,6 +1,11 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { isSuperAdminEmail } from "@/lib/auth/super-admin";
+import {
+  isOrgAdminRole,
+  resolveAccessTier,
+  type AccessTier,
+} from "@/lib/auth/roles";
 import { prisma } from "@/lib/prisma";
 
 export interface SessionUser {
@@ -11,6 +16,8 @@ export interface SessionUser {
   orgType: string;
   role: string;
   isSuperAdmin: boolean;
+  isOrgAdmin: boolean;
+  accessTier: AccessTier;
 }
 
 export async function getSession(): Promise<SessionUser | null> {
@@ -39,14 +46,24 @@ export async function getSession(): Promise<SessionUser | null> {
 
     if (!member) return null;
 
+    const email = user.email ?? member.email;
+    const isSuperAdmin = isSuperAdminEmail(user.email);
+    const accessTier = resolveAccessTier({
+      email,
+      role: member.role,
+      isSuperAdmin,
+    });
+
     return {
       id: user.id,
-      email: user.email ?? member.email,
+      email,
       orgId: member.organizationId,
       orgName: member.organization.name,
       orgType: member.organization.type,
       role: member.role,
-      isSuperAdmin: isSuperAdminEmail(user.email),
+      isSuperAdmin,
+      isOrgAdmin: isSuperAdmin || isOrgAdminRole(member.role),
+      accessTier,
     };
   } catch (error) {
     console.error("getSession error:", error);

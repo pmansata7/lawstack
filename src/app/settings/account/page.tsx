@@ -8,8 +8,11 @@ import { onboardingComplete } from "@/lib/onboarding/state";
 import { getUserGranolaStatus } from "@/lib/integrations/granola-user-key";
 import {
   formatOrgTypeLabel,
-  formatRoleLabel,
 } from "@/lib/workspace/product-guide";
+import {
+  formatAccessTierLabel,
+  formatOrgRoleDisplay,
+} from "@/lib/auth/roles";
 import { SUPER_ADMIN_PATH } from "@/lib/auth/super-admin";
 import {
   Card,
@@ -68,7 +71,8 @@ export default async function AccountSettingsPage() {
           <CardHeader>
             <CardTitle>Profile &amp; workspace access</CardTitle>
             <CardDescription>
-              Your login identity and role inside {session.orgName}.
+              Your login identity, access tier, and role inside{" "}
+              {session.orgName}.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
@@ -91,9 +95,21 @@ export default async function AccountSettingsPage() {
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="shrink-0 text-muted-foreground">
+                Access tier
+              </span>
+              <Badge variant="secondary">
+                {formatAccessTierLabel(session.accessTier)}
+              </Badge>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="shrink-0 text-muted-foreground">
                 Organization role
               </span>
-              <Badge variant="secondary">{formatRoleLabel(session.role)}</Badge>
+              <span className="font-medium">
+                {formatOrgRoleDisplay(session.role, {
+                  includeOwnerSuffix: true,
+                })}
+              </span>
             </div>
             {session.isSuperAdmin && (
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">

@@ -40,10 +40,16 @@ export async function provisionOrgForAuthenticatedUser(
     });
     if (existing) return;
 
-    const orgName = defaultOrgNameForUser(
-      user.email,
-      user.user_metadata as Record<string, unknown> | undefined,
-    );
+    const metadata = user.user_metadata as Record<string, unknown> | undefined;
+    const inviteToken =
+      typeof metadata?.invite_token === "string"
+        ? metadata.invite_token
+        : undefined;
+    const hasExplicitOrgName =
+      typeof metadata?.org_name === "string" &&
+      metadata.org_name.trim().length > 0;
+
+    const orgName = defaultOrgNameForUser(user.email, metadata);
 
     await provisionOrganizationForUser({
       userId: user.id,
@@ -51,6 +57,8 @@ export async function provisionOrgForAuthenticatedUser(
       orgName,
       orgType: user.user_metadata?.org_type as string | undefined,
       fullName: user.user_metadata?.full_name as string | undefined,
+      inviteToken,
+      allowEmailInviteLookup: !hasExplicitOrgName,
     });
   } catch (provisionError) {
     console.error("Auth org provision error:", provisionError);

@@ -3,6 +3,7 @@ import { sendEmailViaResend, type SendEmailResult } from "./resend";
 import {
   renderClientIntakeCompletedEmail,
   renderClientIntakeInviteEmail,
+  renderInviteUserEmail,
   renderTaskAssignedEmail,
   renderWelcomeEmail,
 } from "./templates";
@@ -163,6 +164,36 @@ export async function sendTaskAssignedEmail(params: {
     tags: [
       { name: "category", value: "collaboration" },
       { name: "template", value: "task_assigned" },
+    ],
+  });
+}
+
+export async function sendOrgInvitationEmail(params: {
+  to: string;
+  orgName: string;
+  actionUrl: string;
+  inviterEmail: string;
+  roleLabel?: string | null;
+  siteUrl?: string;
+}): Promise<SendEmailResult> {
+  const rendered = renderInviteUserEmail({
+    actionUrl: params.actionUrl,
+    orgName: params.orgName,
+    inviterEmail: params.inviterEmail,
+    roleLabel: params.roleLabel,
+    recipientEmail: params.to,
+    siteUrl: params.siteUrl ?? getEmailSiteUrl(),
+  });
+
+  return sendEmailViaResend({
+    to: params.to,
+    subject: rendered.subject,
+    html: rendered.html,
+    text: rendered.text,
+    replyTo: params.inviterEmail,
+    tags: [
+      { name: "category", value: "workspace" },
+      { name: "template", value: "invite_user" },
     ],
   });
 }

@@ -1,13 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth/session";
+import { getSessionFromRequest } from "@/lib/auth/session-from-request";
+import { canManageOrganization } from "@/lib/auth/roles";
 import { prisma } from "@/lib/prisma";
 
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const session = await getSession();
+  const session = await getSessionFromRequest(req);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!canManageOrganization(session)) {
+    return NextResponse.json(
+      { error: "Only organization admins can manage firm templates." },
+      { status: 403 },
+    );
+  }
   const { id } = await params;
   const body = await req.json();
 
@@ -31,11 +38,17 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const session = await getSession();
+  const session = await getSessionFromRequest(req);
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!canManageOrganization(session)) {
+    return NextResponse.json(
+      { error: "Only organization admins can manage firm templates." },
+      { status: 403 },
+    );
+  }
   const { id } = await params;
 
   const existing = await prisma.firmTemplate.findFirst({

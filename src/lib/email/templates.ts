@@ -359,6 +359,7 @@ export interface InviteUserEmailParams {
   actionUrl: string;
   orgName?: string | null;
   inviterEmail?: string | null;
+  roleLabel?: string | null;
   recipientEmail?: string;
   siteUrl: string;
 }
@@ -375,6 +376,9 @@ export function renderInviteUserEmail(
   const rows: DocketRow[] = [];
   if (params.orgName?.trim()) {
     rows.push({ label: "Workspace", value: params.orgName.trim() });
+  }
+  if (params.roleLabel?.trim()) {
+    rows.push({ label: "Access Role", value: params.roleLabel.trim() });
   }
   if (params.inviterEmail?.trim()) {
     rows.push({ label: "Invited by", value: params.inviterEmail.trim() });

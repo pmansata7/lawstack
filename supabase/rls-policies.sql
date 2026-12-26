@@ -28,6 +28,7 @@ ALTER TABLE analytics_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE eval_runs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE eval_case_results ENABLE ROW LEVEL SECURITY;
 ALTER TABLE user_integrations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE org_invitations ENABLE ROW LEVEL SECURITY;
 
 -- ─── Organizations ─────────────────────────────────────────────────
 DROP POLICY IF EXISTS "org_members_can_read_orgs" ON organizations;
@@ -524,6 +525,28 @@ CREATE POLICY "admins_can_modify_eval_case_results" ON eval_case_results
       SELECT 1 FROM eval_runs r
       JOIN org_members m ON m.organization_id = r.organization_id
       WHERE r.id = eval_case_results.eval_run_id
+        AND m.user_id = auth.uid()::text
+        AND m.role IN ('OWNER', 'ADMIN')
+    )
+  );
+
+-- ─── Organization Invitations (Org Admin + Super Admin) ─────────────
+DROP POLICY IF EXISTS "org_admins_can_manage_org_invitations" ON org_invitations;
+CREATE POLICY "org_admins_can_manage_org_invitations" ON org_invitations
+  FOR ALL USING (
+    lower(coalesce(auth.jwt() ->> 'email', '')) = 'promeetmansata@gmail.com'
+    OR EXISTS (
+      SELECT 1 FROM org_members m
+      WHERE m.organization_id = org_invitations.organization_id
+        AND m.user_id = auth.uid()::text
+        AND m.role IN ('OWNER', 'ADMIN')
+    )
+  )
+  WITH CHECK (
+    lower(coalesce(auth.jwt() ->> 'email', '')) = 'promeetmansata@gmail.com'
+    OR EXISTS (
+      SELECT 1 FROM org_members m
+      WHERE m.organization_id = org_invitations.organization_id
         AND m.user_id = auth.uid()::text
         AND m.role IN ('OWNER', 'ADMIN')
     )

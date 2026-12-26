@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, Suspense } from "react";
+import { useEffect, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -22,7 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Loader2, MailCheck } from "lucide-react";
+import { Loader2, MailCheck, UserCheck } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { toast } from "sonner";
 import { getAuthCallbackUrl } from "@/lib/auth/site-url";
@@ -33,6 +33,14 @@ const ORG_TYPES = [
   { value: "IN_HOUSE", label: "In-House Legal" },
   { value: "COURT", label: "Court" },
 ];
+
+type InvitePreview = {
+  organizationName: string;
+  organizationType: string;
+  email: string;
+  roleLabel: string;
+  status: string;
+};
 
 export default function SignupPage() {
   return (
@@ -45,6 +53,7 @@ export default function SignupPage() {
 function SignupContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const inviteToken = searchParams.get("invite")?.trim() || null;
   const audienceParam = searchParams.get("type");
   const initialOrgType =
     audienceParam === "courts"
@@ -53,6 +62,10 @@ function SignupContent() {
         ? "IN_HOUSE"
         : "LAW_FIRM";
 
+  const [invitePreview, setInvitePreview] = useState<InvitePreview | null>(
+    null,
+  );
+  const [inviteLoadError, setInviteLoadError] = useState<string | null>(null);
   const [formData, setFormData] = useState({
     email: "",
     password: "",
@@ -66,6 +79,49 @@ function SignupContent() {
   const [verifyingCode, setVerifyingCode] = useState(false);
   const [resendingCode, setResendingCode] = useState(false);
 
+  useEffect(() => {
+    if (!inviteToken) return;
+    let active = true;
+    void (async () => {
+      try {
+        const res = await fetch(
+          `/api/invitations/${encodeURIComponent(inviteToken)}`,
+        );
+        const data = await res.json().catch(() => ({}));
+        if (!active) return;
+        if (!res.ok || !data.invitation) {
+          setInviteLoadError(
+            data.error ?? "This invitation link is invalid or expired.",
+          );
+          return;
+        }
+        const inv = data.invitation as InvitePreview;
+        if (inv.status !== "PENDING") {
+          setInviteLoadError(
+            "This invitation is no longer active. Ask your organization admin for a new invite.",
+          );
+          return;
+        }
+        setInvitePreview(inv);
+        setFormData((prev) => ({
+          ...prev,
+          email: inv.email,
+          orgName: inv.organizationName,
+          orgType: inv.organizationType,
+        }));
+      } catch {
+        if (active) {
+          setInviteLoadError("Could not load invitation details.");
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [inviteToken]);
+
+  const isInviteFlow = Boolean(inviteToken && invitePreview);
+
   const provisionWorkspace = async (userId: string, accessToken: string) => {
     const res = await fetch("/api/auth/signup", {
       method: "POST",
@@ -78,8 +134,9 @@ function SignupContent() {
         userId,
         email: formData.email.trim(),
         fullName: formData.fullName,
-        orgName: formData.orgName,
+        orgName: isInviteFlow ? undefined : formData.orgName,
         orgType: formData.orgType,
+        inviteToken: isInviteFlow ? inviteToken : undefined,
       }),
     });
 
@@ -103,8 +160,12 @@ function SignupContent() {
         emailRedirectTo: getAuthCallbackUrl("/dashboard"),
         data: {
           full_name: formData.fullName,
-          org_name: formData.orgName,
-          org_type: formData.orgType,
+          ...(isInviteFlow
+            ? { invite_token: inviteToken }
+            : {
+                org_name: formData.orgName,
+                org_type: formData.orgType,
+              }),
         },
       },
     });
@@ -140,7 +201,7 @@ function SignupContent() {
       return;
     }
 
-    // 2. Create organization via API route (Bearer token — session cookies may not be set yet)
+    // 2. Create organization or join invited org via API route
     try {
       await provisionWorkspace(data.user.id, data.session.access_token);
     } catch (err) {
@@ -151,8 +212,12 @@ function SignupContent() {
       return;
     }
 
-    toast.success("Account created successfully");
-    router.push("/dashboard?welcome=1");
+    toast.success(
+      isInviteFlow
+        ? `Joined ${invitePreview?.organizationName ?? "workspace"}`
+        : "Account created successfully",
+    );
+    router.push(isInviteFlow ? "/dashboard" : "/dashboard?welcome=1");
     router.refresh();
   };
 
@@ -230,12 +295,18 @@ function SignupContent() {
             <Logo />
           </div>
           <CardTitle className="text-[21px] font-semibold tracking-[-0.025em]">
-            {awaitingVerification ? "Verify your email" : "Create your account"}
+            {awaitingVerification
+              ? "Verify your email"
+              : isInviteFlow
+                ? `Join ${invitePreview?.organizationName}`
+                : "Create your account"}
           </CardTitle>
           <CardDescription className="text-[13.5px]">
             {awaitingVerification
               ? "Click the confirmation link in your email, or enter the verification code below."
-              : "Open a workspace for your firm or court team"}
+              : isInviteFlow
+                ? `Set your password to join as ${invitePreview?.roleLabel}.`
+                : "Open a workspace for your firm or court team"}
           </CardDescription>
         </CardHeader>
 
@@ -301,6 +372,27 @@ function SignupContent() {
         ) : (
           <form onSubmit={handleSignup}>
             <CardContent className="space-y-3.5 px-5 py-4 sm:px-7">
+              {inviteLoadError && (
+                <div className="rounded-xl border border-destructive/25 bg-destructive/5 px-3.5 py-2.5 text-xs text-destructive">
+                  {inviteLoadError}
+                </div>
+              )}
+              {isInviteFlow && invitePreview && (
+                <div className="flex items-start gap-2.5 rounded-xl bg-brand-50 px-3.5 py-2.5 text-[12.5px] text-navy-950">
+                  <UserCheck className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
+                  <span>
+                    Invited to{" "}
+                    <strong className="font-semibold">
+                      {invitePreview.organizationName}
+                    </strong>{" "}
+                    as{" "}
+                    <strong className="font-semibold">
+                      {invitePreview.roleLabel}
+                    </strong>
+                    .
+                  </span>
+                </div>
+              )}
               <div className="space-y-1.5">
                 <Label htmlFor="fullName">Full Name</Label>
                 <Input
@@ -314,41 +406,45 @@ function SignupContent() {
                   required
                 />
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="orgName">Organization Name</Label>
-                <Input
-                  id="orgName"
-                  autoComplete="organization"
-                  placeholder="Smith & Associates"
-                  value={formData.orgName}
-                  onChange={(e) =>
-                    setFormData({ ...formData, orgName: e.target.value })
-                  }
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="orgType">Organization Type</Label>
-                <Select
-                  value={formData.orgType}
-                  onValueChange={(v: string | null) =>
-                    setFormData({ ...formData, orgType: v ?? "LAW_FIRM" })
-                  }
-                >
-                  <SelectTrigger id="orgType" className="h-10 w-full rounded-xl border-navy-950/10 bg-white">
-                    <SelectValue placeholder="Select organization type">
-                      {selectedOrgLabel}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ORG_TYPES.map((t) => (
-                      <SelectItem key={t.value} value={t.value}>
-                        {t.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+              {!isInviteFlow && (
+                <>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="orgName">Organization Name</Label>
+                    <Input
+                      id="orgName"
+                      autoComplete="organization"
+                      placeholder="Smith & Associates"
+                      value={formData.orgName}
+                      onChange={(e) =>
+                        setFormData({ ...formData, orgName: e.target.value })
+                      }
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="orgType">Organization Type</Label>
+                    <Select
+                      value={formData.orgType}
+                      onValueChange={(v: string | null) =>
+                        setFormData({ ...formData, orgType: v ?? "LAW_FIRM" })
+                      }
+                    >
+                      <SelectTrigger id="orgType" className="h-10 w-full rounded-xl border-navy-950/10 bg-white">
+                        <SelectValue placeholder="Select organization type">
+                          {selectedOrgLabel}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {ORG_TYPES.map((t) => (
+                          <SelectItem key={t.value} value={t.value}>
+                            {t.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </>
+              )}
               <div className="space-y-1.5">
                 <Label htmlFor="email">Email</Label>
                 <Input
@@ -360,6 +456,8 @@ function SignupContent() {
                   onChange={(e) =>
                     setFormData({ ...formData, email: e.target.value })
                   }
+                  readOnly={isInviteFlow}
+                  className={isInviteFlow ? "bg-muted text-muted-foreground" : undefined}
                   required
                 />
               </div>
@@ -386,12 +484,16 @@ function SignupContent() {
                 disabled={loading}
               >
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Create account
+                {isInviteFlow ? "Create account & join" : "Create account"}
               </Button>
               <p className="text-center text-[13.5px] text-ink-500">
                 Already have an account?{" "}
                 <Link
-                  href="/login"
+                  href={
+                    isInviteFlow && inviteToken
+                      ? `/login?redirect=${encodeURIComponent(`/invite/${inviteToken}`)}&email=${encodeURIComponent(formData.email)}`
+                      : "/login"
+                  }
                   className="font-semibold text-navy-950 hover:text-brand-600"
                 >
                   Sign in

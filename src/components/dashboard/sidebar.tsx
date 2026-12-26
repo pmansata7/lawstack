@@ -17,12 +17,14 @@ import {
   Plus,
   ShieldCheck,
   User,
+  Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/brand/logo";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { SUPER_ADMIN_PATH } from "@/lib/auth/super-admin";
+import { isOrgAdminRole } from "@/lib/auth/roles";
 import {
   formatOrgTypeLabel,
   formatRoleLabel,
@@ -55,6 +57,12 @@ const PRIMARY_NAV = [
 
 const ORGANIZATION_NAV = [
   { href: "/settings", label: "General & Intake", icon: Building2, exact: true },
+  {
+    href: "/settings/team",
+    label: "Team & Access",
+    icon: Users,
+    exact: false,
+  },
   {
     href: "/settings/templates",
     label: "Firm Templates",
@@ -311,6 +319,28 @@ export function DashboardSidebar({
               );
             })()}
             {(() => {
+              const orgsHref = `${SUPER_ADMIN_PATH}/organizations`;
+              const active = isPathActive(orgsHref, false);
+              return (
+                <Link
+                  href={orgsHref}
+                  onClick={onNavigate}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "flex items-center justify-between rounded-xl px-3 py-2 text-[13.5px] font-medium transition-all",
+                    active
+                      ? "bg-navy-950 text-white shadow-xs"
+                      : "text-ink-700 hover:bg-white/70 hover:text-navy-950",
+                  )}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Users className="h-4 w-4 shrink-0" />
+                    Users &amp; Orgs
+                  </span>
+                </Link>
+              );
+            })()}
+            {(() => {
               const emailsHref = `${SUPER_ADMIN_PATH}/emails`;
               const active = isPathActive(emailsHref, false);
               return (
@@ -370,7 +400,11 @@ export function DashboardSidebar({
               {orgName}
             </p>
             <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-[10.5px] font-medium text-ink-500">
-              {formatRoleLabel(role)}
+              {isSuperAdmin
+                ? "Super Admin"
+                : isOrgAdminRole(role)
+                  ? "Org Admin"
+                  : formatRoleLabel(role)}
             </span>
           </div>
           <p className="mt-0.5 truncate text-[11.5px] text-ink-500">{email}</p>
