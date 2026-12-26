@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import { caseByIdWhere } from "@/lib/cases/case-access";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export async function POST(
@@ -31,7 +32,7 @@ export async function POST(
       : null;
 
   const caseData = await prisma.case.findFirst({
-    where: { id, organizationId: session.orgId },
+    where: caseByIdWhere(session, id),
   });
   if (!caseData) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
@@ -82,7 +83,7 @@ export async function DELETE(
   const evidenceId = new URL(req.url).searchParams.get("id");
 
   const caseData = await prisma.case.findFirst({
-    where: { id, organizationId: session.orgId },
+    where: caseByIdWhere(session, id),
   });
   if (!caseData) return NextResponse.json({ error: "Not found" }, { status: 404 });
 

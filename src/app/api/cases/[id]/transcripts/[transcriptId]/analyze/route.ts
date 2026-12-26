@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth/session-from-request";
-import { getCaseForOrganization } from "@/lib/cases/get-case-for-org";
+import { getCaseForSession } from "@/lib/cases/get-case-for-org";
 import { prisma } from "@/lib/prisma";
 import {
   buildFactsIntakeSystemPrompt,
@@ -26,7 +26,7 @@ export async function POST(
     }
 
     const { id: caseId, transcriptId } = await params;
-    const caseData = await getCaseForOrganization(caseId, session.orgId, {
+    const caseData = await getCaseForSession(session, caseId, {
       claims: true,
     });
     if (!caseData) {

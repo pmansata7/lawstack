@@ -15,7 +15,7 @@ export default async function DashboardLayout({
     redirect("/login");
   }
 
-  const sidebarContext = await getWorkspaceSidebarContext(session.orgId);
+  const sidebarContext = await getWorkspaceSidebarContext(session);
 
   return (
     <WorkspaceShell

@@ -111,9 +111,9 @@ export function CaseTeamPanel({ caseId }: { caseId: string }) {
         </h3>
       </div>
       <p className="mt-0.5 text-xs text-ink-500">
-        Everyone in your organization can open this matter. Add co-counsel and
-        paralegals here so the active team is visible when you collaborate on
-        drafts.
+        Grant access here so teammates can open this matter. Add co-counsel and
+        paralegals you work with so the active team is visible when you
+        collaborate on drafts.
       </p>
 
       {members.length <= 1 && (

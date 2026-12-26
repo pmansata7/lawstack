@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { getCaseForOrganization } from "@/lib/cases/get-case-for-org";
+import { getCaseForSession } from "@/lib/cases/get-case-for-org";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { resolveEvidenceStoragePath } from "@/lib/evidence/resolve-storage-path";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
@@ -20,7 +20,7 @@ export async function POST(
   }
 
   const { id: caseId, transcriptId } = await params;
-  const caseData = await getCaseForOrganization(caseId, session.orgId);
+  const caseData = await getCaseForSession(session, caseId);
   if (!caseData) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }

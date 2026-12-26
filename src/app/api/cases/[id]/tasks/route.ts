@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import { caseByIdWhere } from "@/lib/cases/case-access";
 import { sendTaskAssignedEmail } from "@/lib/email/senders";
 
 export async function GET(
@@ -12,7 +13,7 @@ export async function GET(
   const { id } = await params;
 
   const tasks = await prisma.caseTask.findMany({
-    where: { caseId: id, case: { organizationId: session.orgId } },
+    where: { case: caseByIdWhere(session, id) },
     orderBy: [{ status: "asc" }, { createdAt: "desc" }],
   });
 
@@ -29,7 +30,7 @@ export async function POST(
   const body = await req.json();
 
   const matter = await prisma.case.findFirst({
-    where: { id, organizationId: session.orgId },
+    where: caseByIdWhere(session, id),
     select: { id: true, title: true },
   });
   if (!matter) return NextResponse.json({ error: "Not found" }, { status: 404 });

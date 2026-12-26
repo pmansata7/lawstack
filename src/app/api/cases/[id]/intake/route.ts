@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import { caseByIdWhere } from "@/lib/cases/case-access";
 import { runAdaptiveIntakeTurn } from "@/lib/adaptive-intake/service";
 import { logAnalyticsEvent } from "@/lib/analytics/log-event";
 import { AiNotConfiguredError } from "@/lib/ai/org-provider";
@@ -14,7 +15,7 @@ export async function GET(
   const { id } = await params;
 
   const sessionRow = await prisma.intakeSession.findFirst({
-    where: { caseId: id, case: { organizationId: session.orgId } },
+    where: { case: caseByIdWhere(session, id) },
   });
 
   return NextResponse.json({ session: sessionRow });

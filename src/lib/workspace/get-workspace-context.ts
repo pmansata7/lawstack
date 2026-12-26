@@ -1,6 +1,10 @@
 import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import {
+  caseListWhere,
+  type CaseAccessSession,
+} from "@/lib/cases/case-access";
+import {
   getPlatformDefaultProvider,
   hasPlatformAiCredentials,
   resolvePlatformAiConfig,
@@ -35,18 +39,20 @@ export function formatAiProviderLabel(provider: string): string {
 
 export const getWorkspaceSidebarContext = cache(
   async function getWorkspaceSidebarContext(
-    organizationId: string,
+    session: CaseAccessSession,
   ): Promise<WorkspaceSidebarContext> {
+    const organizationId = session.orgId;
+    const caseWhere = caseListWhere(session);
     const envAiReady = hasPlatformAiCredentials();
     const envProvider = formatAiProviderLabel(getPlatformDefaultProvider());
 
     try {
       const [caseCount, recentCases, aiSetting] = await Promise.all([
         prisma.case.count({
-          where: { organizationId },
+          where: caseWhere,
         }),
         prisma.case.findMany({
-          where: { organizationId },
+          where: caseWhere,
           orderBy: { updatedAt: "desc" },
           take: 10,
           select: {

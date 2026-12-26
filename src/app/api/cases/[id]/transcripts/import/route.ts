@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth/session-from-request";
 import { prisma } from "@/lib/prisma";
-import { getCaseForOrganization } from "@/lib/cases/get-case-for-org";
+import { getCaseForSession } from "@/lib/cases/get-case-for-org";
 import { getUserGranolaApiKey } from "@/lib/integrations/granola-user-key";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { parseTranscriptImportFile } from "@/lib/transcripts/parse-import";
@@ -22,7 +22,7 @@ export async function POST(
   }
 
   const { id: caseId } = await params;
-  const caseData = await getCaseForOrganization(caseId, session.orgId);
+  const caseData = await getCaseForSession(session, caseId);
   if (!caseData) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
+import { caseByIdWhere } from "@/lib/cases/case-access";
 import { sendTaskAssignedEmail } from "@/lib/email/senders";
 
 export async function PATCH(
@@ -13,7 +14,7 @@ export async function PATCH(
   const body = await req.json();
 
   const existing = await prisma.caseTask.findFirst({
-    where: { id: taskId, caseId: id, case: { organizationId: session.orgId } },
+    where: { id: taskId, case: caseByIdWhere(session, id) },
     include: { case: { select: { title: true } } },
   });
   if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -78,7 +79,7 @@ export async function DELETE(
   const { id, taskId } = await params;
 
   const existing = await prisma.caseTask.findFirst({
-    where: { id: taskId, caseId: id, case: { organizationId: session.orgId } },
+    where: { id: taskId, case: caseByIdWhere(session, id) },
   });
   if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
