@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  ArrowRight,
+  ArrowUpRight,
   BarChart3,
   Building2,
   FileText,
@@ -26,6 +26,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { SUPER_ADMIN_PATH } from "@/lib/auth/super-admin";
 import { isOrgAdminRole } from "@/lib/auth/roles";
 import {
+  formatCaseStatusLabel,
   formatOrgTypeLabel,
   formatRoleLabel,
   getCaseResumeHref,
@@ -121,6 +122,11 @@ export function DashboardSidebar({
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
+  const isLatestCaseActive = latestCase
+    ? pathname === `/cases/${latestCase.id}` ||
+      pathname.startsWith(`/cases/${latestCase.id}/`)
+    : false;
+
   return (
     <aside
       aria-label="Workspace navigation"
@@ -132,7 +138,7 @@ export function DashboardSidebar({
       {/* Brand header */}
       <div
         className={cn(
-          "flex h-16 shrink-0 items-center justify-between px-5",
+          "flex h-15 shrink-0 items-center justify-between px-5",
           inDrawer && "pr-12",
         )}
       >
@@ -145,10 +151,10 @@ export function DashboardSidebar({
       </div>
 
       {/* Primary create action */}
-      <div className="shrink-0 px-4 pt-1 pb-3">
+      <div className="shrink-0 px-4 pt-0.5 pb-2.5">
         <Button
           asChild
-          className="h-10 w-full justify-center rounded-xl bg-navy-950 text-[13px] font-semibold text-white shadow-xs hover:bg-navy-900"
+          className="h-9.5 w-full justify-center rounded-lg bg-navy-950 text-[13px] font-semibold text-white shadow-xs hover:bg-navy-900"
         >
           <Link href="/dashboard/cases/new" onClick={onNavigate}>
             <Plus className="h-4 w-4" />
@@ -158,9 +164,9 @@ export function DashboardSidebar({
       </div>
 
       {/* Scrollable center: Scoped Navigation */}
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-2">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-1.5">
         {/* Primary Workspace navigation */}
-        <nav aria-label="Workspace" className="space-y-1">
+        <nav aria-label="Workspace" className="space-y-0.5">
           <p className="px-3 pb-1 text-[11px] font-semibold text-ink-400">
             Workspace
           </p>
@@ -173,10 +179,10 @@ export function DashboardSidebar({
                 onClick={onNavigate}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex items-center justify-between rounded-xl px-3 py-2 text-[13.5px] font-medium transition-all",
+                  "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-all",
                   active
                     ? "bg-navy-950 text-white shadow-xs"
-                    : "text-ink-700 hover:bg-white/70 hover:text-navy-950",
+                    : "text-ink-700 hover:bg-white/75 hover:text-navy-950",
                 )}
               >
                 <span className="flex items-center gap-2.5">
@@ -198,28 +204,61 @@ export function DashboardSidebar({
               </Link>
             );
           })}
+        </nav>
 
-          {latestCase && (
+        {/* Active / recent matter shortcut */}
+        {latestCase && (
+          <nav aria-label="Continue matter" className="space-y-0.5">
+            <p className="px-3 pb-1 text-[11px] font-semibold text-ink-400">
+              Continue
+            </p>
             <Link
               href={getCaseResumeHref(latestCase.id, latestCase.status)}
               onClick={onNavigate}
-              className="mt-2 flex items-center justify-between gap-2 rounded-2xl bg-white px-3.5 py-2.5 text-left shadow-2xs ring-1 ring-navy-950/[0.04] transition-all hover:shadow-xs"
+              title={latestCase.title}
+              aria-current={isLatestCaseActive ? "page" : undefined}
+              className={cn(
+                "group flex items-start gap-2.5 rounded-lg px-3 py-2 text-left transition-all",
+                isLatestCaseActive
+                  ? "bg-navy-950 text-white shadow-xs"
+                  : "text-ink-700 hover:bg-white/75 hover:text-navy-950",
+              )}
             >
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium text-ink-400">
-                  Resume latest
-                </p>
-                <p className="truncate text-[13px] font-semibold text-navy-950">
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md transition-colors",
+                  isLatestCaseActive
+                    ? "bg-white/15 text-white"
+                    : "bg-brand-50 text-brand-600 group-hover:bg-brand-100",
+                )}
+              >
+                <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span
+                  className={cn(
+                    "block truncate text-[13px] font-medium leading-snug",
+                    isLatestCaseActive ? "text-white" : "text-navy-950",
+                  )}
+                >
                   {latestCase.title}
-                </p>
-              </div>
-              <ArrowRight className="h-3.5 w-3.5 shrink-0 text-ink-400" />
+                </span>
+                <span
+                  className={cn(
+                    "mt-0.5 block truncate text-[11px] leading-tight",
+                    isLatestCaseActive ? "text-white/70" : "text-ink-500",
+                  )}
+                >
+                  {formatCaseStatusLabel(latestCase.status)}
+                </span>
+              </span>
             </Link>
-          )}
-        </nav>
+          </nav>
+        )}
 
         {/* Organization-scoped settings */}
-        <nav aria-label="Organization settings" className="space-y-1">
+        <nav aria-label="Organization settings" className="space-y-0.5">
           <p
             className="truncate px-3 pb-1 text-[11px] font-semibold text-ink-400"
             title={`Organization settings for ${orgName}`}
@@ -235,10 +274,10 @@ export function DashboardSidebar({
                 onClick={onNavigate}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex items-center justify-between rounded-xl px-3 py-2 text-[13.5px] font-medium transition-all",
+                  "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-all",
                   active
                     ? "bg-navy-950 text-white shadow-xs"
-                    : "text-ink-700 hover:bg-white/70 hover:text-navy-950",
+                    : "text-ink-700 hover:bg-white/75 hover:text-navy-950",
                 )}
               >
                 <span className="flex items-center gap-2.5">
@@ -251,7 +290,7 @@ export function DashboardSidebar({
         </nav>
 
         {/* Per-user Account settings */}
-        <nav aria-label="Your account settings" className="space-y-1">
+        <nav aria-label="Your account settings" className="space-y-0.5">
           <p className="px-3 pb-1 text-[11px] font-semibold text-ink-400">
             Your Account
           </p>
@@ -264,10 +303,10 @@ export function DashboardSidebar({
                 onClick={onNavigate}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex items-center justify-between rounded-xl px-3 py-2 text-[13.5px] font-medium transition-all",
+                  "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-all",
                   active
                     ? "bg-navy-950 text-white shadow-xs"
-                    : "text-ink-700 hover:bg-white/70 hover:text-navy-950",
+                    : "text-ink-700 hover:bg-white/75 hover:text-navy-950",
                 )}
               >
                 <span className="flex items-center gap-2.5">
@@ -281,7 +320,7 @@ export function DashboardSidebar({
 
         {/* Platform Admin navigation — strictly hidden from non-super-admin accounts */}
         {isSuperAdmin && (
-          <nav aria-label="Platform Admin" className="space-y-1">
+          <nav aria-label="Platform Admin" className="space-y-0.5">
             <p className="px-3 pb-1 text-[11px] font-semibold text-ink-400">
               Platform Admin
             </p>
@@ -293,10 +332,10 @@ export function DashboardSidebar({
                   onClick={onNavigate}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex items-center justify-between rounded-xl px-3 py-2 text-[13.5px] font-medium transition-all",
+                    "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-all",
                     active
                       ? "bg-navy-950 text-white shadow-xs"
-                      : "text-ink-700 hover:bg-white/70 hover:text-navy-950",
+                      : "text-ink-700 hover:bg-white/75 hover:text-navy-950",
                   )}
                 >
                   <span className="flex items-center gap-2.5">
@@ -349,10 +388,10 @@ export function DashboardSidebar({
                   onClick={onNavigate}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex items-center justify-between rounded-xl px-3 py-2 text-[13.5px] font-medium transition-all",
+                    "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-all",
                     active
                       ? "bg-navy-950 text-white shadow-xs"
-                      : "text-ink-700 hover:bg-white/70 hover:text-navy-950",
+                      : "text-ink-700 hover:bg-white/75 hover:text-navy-950",
                   )}
                 >
                   <span className="flex items-center gap-2.5">
@@ -371,10 +410,10 @@ export function DashboardSidebar({
                   onClick={onNavigate}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex items-center justify-between rounded-xl px-3 py-2 text-[13.5px] font-medium transition-all",
+                    "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-all",
                     active
                       ? "bg-navy-950 text-white shadow-xs"
-                      : "text-ink-700 hover:bg-white/70 hover:text-navy-950",
+                      : "text-ink-700 hover:bg-white/75 hover:text-navy-950",
                   )}
                 >
                   <span className="flex items-center gap-2.5">
@@ -389,11 +428,11 @@ export function DashboardSidebar({
       </div>
 
       {/* Account identity & sign out */}
-      <div className="shrink-0 px-4 py-4">
+      <div className="shrink-0 border-t border-navy-950/[0.06] px-4 py-3">
         <Link
           href="/settings/account"
           onClick={onNavigate}
-          className="block rounded-2xl bg-white p-3.5 shadow-2xs ring-1 ring-navy-950/[0.04] transition-all hover:shadow-xs"
+          className="block rounded-xl bg-white/90 px-3 py-2.5 shadow-2xs ring-1 ring-navy-950/[0.05] transition-all hover:bg-white hover:shadow-xs"
         >
           <div className="flex items-center justify-between gap-2">
             <p className="truncate text-[13px] font-semibold text-navy-950">
@@ -412,7 +451,7 @@ export function DashboardSidebar({
         <Button
           variant="ghost"
           size="sm"
-          className="mt-2 h-9 w-full justify-start rounded-xl px-3 text-[12.5px] text-ink-600 hover:bg-white/70 hover:text-navy-950"
+          className="mt-1.5 h-8.5 w-full justify-start rounded-lg px-3 text-[12.5px] text-ink-600 hover:bg-white/75 hover:text-navy-950"
           onClick={handleLogout}
         >
           <LogOut className="mr-2 h-3.5 w-3.5" />
