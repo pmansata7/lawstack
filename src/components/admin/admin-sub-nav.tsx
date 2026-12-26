@@ -9,7 +9,7 @@ import { SUPER_ADMIN_PATH } from "@/lib/auth/super-admin";
 const ADMIN_TABS = [
   {
     href: SUPER_ADMIN_PATH,
-    label: "API Keys & AI",
+    label: "Platform Keys & AI",
     icon: KeyRound,
     exact: true,
   },

@@ -1,58 +1,56 @@
 import { prisma } from "@/lib/prisma";
 import {
   createAiProvider,
-  getProviderFromEnv,
-  type AiProvider,
+  resolveEnvApiKey,
+  resolvePlatformAiConfig,
+  type AiTaskKind,
   type IAiProvider,
 } from "@/lib/ai/provider";
 
 export class AiNotConfiguredError extends Error {
   constructor() {
     super(
-      "AI is not configured for this workspace. Please contact your Lawstack administrator.",
+      "AI is not configured on this platform deployment. Please contact your Lawstack administrator.",
     );
     this.name = "AiNotConfiguredError";
   }
 }
 
-function hasEnvAiCredentials(): boolean {
-  const provider = (process.env.AI_PROVIDER ?? "openai") as AiProvider;
-  if (provider === "bedrock") {
-    return Boolean(
-      process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY,
-    );
-  }
-  return Boolean(
-    process.env.OPENAI_API_KEY ??
-      process.env.OPENROUTER_API_KEY ??
-      process.env.ANTHROPIC_API_KEY,
-  );
-}
-
+/**
+ * Resolves the AI provider for an organization using platform environment keys
+ * exclusively, honoring any Super Admin per-org model routing override.
+ */
 export async function getAiProviderForOrganization(
   organizationId: string,
   preferredModel?: string | null,
+  task: AiTaskKind = "default",
 ): Promise<IAiProvider> {
   const aiSetting = await prisma.aiSetting.findUnique({
     where: { organizationId },
+    select: {
+      provider: true,
+      model: true,
+      analysisModel: true,
+      draftingModel: true,
+      temperature: true,
+      createdAt: true,
+      updatedAt: true,
+    },
   });
 
-  if (aiSetting?.apiKey && aiSetting.provider) {
-    const model =
-      preferredModel ??
-      aiSetting.draftingModel ??
-      aiSetting.model ??
-      undefined;
-    return createAiProvider(
-      aiSetting.provider as AiProvider,
-      aiSetting.apiKey,
-      model,
-    );
-  }
+  const resolved = resolvePlatformAiConfig({
+    orgRouting: aiSetting,
+    task,
+    preferredModel,
+  });
 
-  if (!hasEnvAiCredentials()) {
+  if (!resolved) {
     throw new AiNotConfiguredError();
   }
 
-  return getProviderFromEnv();
+  return createAiProvider(
+    resolved.provider,
+    resolveEnvApiKey(resolved.provider),
+    resolved.model,
+  );
 }

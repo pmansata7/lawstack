@@ -2,18 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import {
-  Brain,
-  Check,
-  Circle,
-  FolderOpen,
-  Loader2,
-  Sparkles,
-  X,
-} from "lucide-react";
+import { Brain, Check, Circle, FolderOpen, Sparkles, X } from "lucide-react";
 import { getAuthFetchHeaders } from "@/lib/auth/auth-fetch-headers";
 import type { OnboardingStepView } from "@/lib/onboarding/state";
 import { toast } from "sonner";
@@ -31,12 +23,10 @@ const STEP_ICONS: Record<string, typeof Brain> = {
 };
 
 export function GettingStartedPanel({ welcome }: { welcome?: boolean }) {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const showWelcome = welcome || searchParams.get("welcome") === "1";
 
   const [loading, setLoading] = useState(true);
-  const [exampleLoading, setExampleLoading] = useState(false);
   const [data, setData] = useState<OnboardingPayload | null>(null);
 
   useEffect(() => {
@@ -84,33 +74,9 @@ export function GettingStartedPanel({ welcome }: { welcome?: boolean }) {
         body: JSON.stringify({ dismiss: true }),
       });
       setData((prev) => (prev ? { ...prev, showPanel: false } : prev));
+      toast.success("Checklist hidden (you can re-enable it under My Account)");
     } catch {
       toast.error("Could not dismiss checklist");
-    }
-  };
-
-  const loadExampleMatter = async () => {
-    setExampleLoading(true);
-    try {
-      const headers = await getAuthFetchHeaders();
-      const res = await fetch("/api/onboarding/example-case", {
-        method: "POST",
-        credentials: "same-origin",
-        headers,
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error ?? "Failed to create example");
-      }
-      toast.success("Example matter ready", {
-        description: "Explore facts, analysis, and draft on a pre-built record.",
-      });
-      router.push(`/cases/${json.caseId}/facts`);
-      router.refresh();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to load example");
-    } finally {
-      setExampleLoading(false);
     }
   };
 
@@ -126,8 +92,7 @@ export function GettingStartedPanel({ welcome }: { welcome?: boolean }) {
           Welcome to Lawstack
         </p>
         <p className="mt-1 text-sm text-ink-600">
-          Open a matter from the narrative intake, or load the example case
-          anytime from{" "}
+          Start a matter from a client narrative or structured form anytime in{" "}
           <Link
             href="/dashboard/cases/new"
             className="font-semibold text-brand-600 hover:underline"
@@ -150,14 +115,13 @@ export function GettingStartedPanel({ welcome }: { welcome?: boolean }) {
     >
       <div className="flex items-start justify-between gap-3 sm:gap-4">
         <div className="min-w-0">
-          <p className="section-kicker">Workspace checklist</p>
+          <p className="section-kicker">Getting started</p>
           <h2 className="mt-1 font-heading text-[19px] font-semibold tracking-[-0.02em] text-navy-950 sm:text-[21px]">
             {showWelcome ? "Welcome — your workspace is ready" : "Finish setup"}
           </h2>
           <p className="mt-1 text-sm text-ink-600">
-            Complete these steps to reach your first export-ready pleading. Most
-            teams start with the example matter, then swap in a real client
-            narrative.
+            Complete these steps to reach your first export-ready pleading.
+            Dismissing this card only hides it for your account.
           </p>
         </div>
         <Button
@@ -212,19 +176,6 @@ export function GettingStartedPanel({ welcome }: { welcome?: boolean }) {
                     <div className="mt-3 flex flex-wrap gap-2">
                       <Button size="sm" className="rounded-full px-4" asChild>
                         <Link href="/dashboard/cases/new">New matter</Link>
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        type="button"
-                        className="rounded-full px-4"
-                        disabled={exampleLoading}
-                        onClick={loadExampleMatter}
-                      >
-                        {exampleLoading && (
-                          <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                        )}
-                        Load example matter
                       </Button>
                     </div>
                   )}

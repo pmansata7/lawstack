@@ -268,20 +268,209 @@ export class BedrockProvider implements IAiProvider {
   }
 }
 
-// ─── Provider Factory ─────────────────────────────────────────────────
+// ─── Provider Factory & Platform Credentials ──────────────────────────
+
+const VALID_AI_PROVIDERS = new Set<AiProvider>([
+  "openai",
+  "openrouter",
+  "anthropic",
+  "bedrock",
+]);
+
+export function isValidAiProvider(value: unknown): value is AiProvider {
+  return (
+    typeof value === "string" && VALID_AI_PROVIDERS.has(value as AiProvider)
+  );
+}
 
 export function resolveEnvApiKey(provider: AiProvider): string {
   switch (provider) {
     case "openrouter":
-      return process.env.OPENROUTER_API_KEY ?? "";
+      return process.env.OPENROUTER_API_KEY?.trim() ?? "";
     case "anthropic":
-      return process.env.ANTHROPIC_API_KEY ?? "";
+      return process.env.ANTHROPIC_API_KEY?.trim() ?? "";
     case "bedrock":
-      return process.env.AWS_ACCESS_KEY_ID ?? "";
+      return process.env.AWS_ACCESS_KEY_ID?.trim() ?? "";
     case "openai":
     default:
-      return process.env.OPENAI_API_KEY ?? "";
+      return process.env.OPENAI_API_KEY?.trim() ?? "";
   }
+}
+
+export function hasPlatformCredentialsForProvider(
+  provider: AiProvider,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  switch (provider) {
+    case "openrouter":
+      return Boolean(env.OPENROUTER_API_KEY?.trim());
+    case "anthropic":
+      return Boolean(env.ANTHROPIC_API_KEY?.trim());
+    case "bedrock":
+      return Boolean(
+        env.AWS_ACCESS_KEY_ID?.trim() && env.AWS_SECRET_ACCESS_KEY?.trim(),
+      );
+    case "openai":
+    default:
+      return Boolean(env.OPENAI_API_KEY?.trim());
+  }
+}
+
+export function getPlatformDefaultProvider(
+  env: NodeJS.ProcessEnv = process.env,
+): AiProvider {
+  const configured = env.AI_PROVIDER?.trim().toLowerCase();
+  if (isValidAiProvider(configured)) {
+    return configured;
+  }
+  return "openai";
+}
+
+export function getPlatformDefaultModel(
+  provider?: AiProvider,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const effectiveProvider = provider ?? getPlatformDefaultProvider(env);
+  const envModel = env.AI_MODEL?.trim();
+  if (envModel && (!provider || provider === getPlatformDefaultProvider(env))) {
+    return envModel;
+  }
+  return defaultModelForProvider(effectiveProvider);
+}
+
+export function hasPlatformAiCredentials(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  const defaultProvider = getPlatformDefaultProvider(env);
+  if (hasPlatformCredentialsForProvider(defaultProvider, env)) {
+    return true;
+  }
+  if (!env.AI_PROVIDER?.trim()) {
+    return (
+      hasPlatformCredentialsForProvider("openai", env) ||
+      hasPlatformCredentialsForProvider("openrouter", env) ||
+      hasPlatformCredentialsForProvider("anthropic", env) ||
+      hasPlatformCredentialsForProvider("bedrock", env)
+    );
+  }
+  return false;
+}
+
+export interface OrgAiRoutingRecord {
+  provider: string;
+  model: string;
+  analysisModel: string | null;
+  draftingModel: string | null;
+  temperature: number;
+  createdAt?: Date | string | null;
+  updatedAt?: Date | string | null;
+}
+
+/**
+ * Returns true when an org's AiSetting row represents an explicit routing
+ * override rather than an untouched legacy auto-provisioned default row.
+ */
+export function hasExplicitOrgAiRouting(
+  setting: OrgAiRoutingRecord | null | undefined,
+): setting is OrgAiRoutingRecord {
+  if (!setting) return false;
+  const createdMs = setting.createdAt ? new Date(setting.createdAt).getTime() : null;
+  const updatedMs = setting.updatedAt ? new Date(setting.updatedAt).getTime() : null;
+  const untouchedDefault =
+    createdMs !== null &&
+    updatedMs !== null &&
+    createdMs === updatedMs &&
+    setting.provider === "openai" &&
+    setting.model === "gpt-4o" &&
+    !setting.analysisModel &&
+    !setting.draftingModel &&
+    setting.temperature === 0.7;
+
+  return !untouchedDefault;
+}
+
+export type AiTaskKind = "default" | "analysis" | "drafting";
+
+export interface ResolvedPlatformAiConfig {
+  provider: AiProvider;
+  model: string;
+  temperature: number;
+  usedOrgRouting: boolean;
+}
+
+/**
+ * Resolves the effective AI provider and model for an organization using
+ * exclusively platform environment keys (never per-org API keys).
+ */
+export function resolvePlatformAiConfig(options: {
+  orgRouting?: OrgAiRoutingRecord | null;
+  task?: AiTaskKind;
+  preferredModel?: string | null;
+  env?: NodeJS.ProcessEnv;
+}): ResolvedPlatformAiConfig | null {
+  const env = options.env ?? process.env;
+  const task = options.task ?? "default";
+  const orgRouting = options.orgRouting;
+
+  if (
+    hasExplicitOrgAiRouting(orgRouting) &&
+    isValidAiProvider(orgRouting.provider) &&
+    hasPlatformCredentialsForProvider(orgRouting.provider, env)
+  ) {
+    const taskModel =
+      task === "analysis"
+        ? orgRouting.analysisModel
+        : task === "drafting"
+          ? orgRouting.draftingModel
+          : null;
+    const model =
+      options.preferredModel?.trim() ||
+      taskModel?.trim() ||
+      orgRouting.model?.trim() ||
+      defaultModelForProvider(orgRouting.provider);
+
+    return {
+      provider: orgRouting.provider,
+      model,
+      temperature: orgRouting.temperature ?? 0.7,
+      usedOrgRouting: true,
+    };
+  }
+
+  const defaultProvider = getPlatformDefaultProvider(env);
+  if (hasPlatformCredentialsForProvider(defaultProvider, env)) {
+    return {
+      provider: defaultProvider,
+      model:
+        options.preferredModel?.trim() ||
+        getPlatformDefaultModel(defaultProvider, env),
+      temperature: orgRouting?.temperature ?? 0.7,
+      usedOrgRouting: false,
+    };
+  }
+
+  if (!env.AI_PROVIDER?.trim()) {
+    const fallbackOrder: AiProvider[] = [
+      "openai",
+      "openrouter",
+      "anthropic",
+      "bedrock",
+    ];
+    for (const candidate of fallbackOrder) {
+      if (hasPlatformCredentialsForProvider(candidate, env)) {
+        return {
+          provider: candidate,
+          model:
+            options.preferredModel?.trim() ||
+            defaultModelForProvider(candidate),
+          temperature: orgRouting?.temperature ?? 0.7,
+          usedOrgRouting: false,
+        };
+      }
+    }
+  }
+
+  return null;
 }
 
 export function defaultModelForProvider(provider: AiProvider): string {
@@ -321,9 +510,9 @@ export function createAiProvider(
 }
 
 export function getProviderFromEnv(): IAiProvider {
-  const provider = (process.env.AI_PROVIDER ?? "openai") as AiProvider;
+  const provider = getPlatformDefaultProvider();
   const apiKey = resolveEnvApiKey(provider);
-  const model = process.env.AI_MODEL ?? defaultModelForProvider(provider);
+  const model = getPlatformDefaultModel(provider);
 
   return createAiProvider(provider, apiKey, model);
 }

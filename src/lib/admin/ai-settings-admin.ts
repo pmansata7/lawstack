@@ -3,25 +3,26 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import {
   defaultModelForProvider,
+  getPlatformDefaultModel,
+  getPlatformDefaultProvider,
+  hasExplicitOrgAiRouting,
+  hasPlatformCredentialsForProvider,
+  isValidAiProvider,
   type AiProvider,
 } from "@/lib/ai/provider";
 
-const VALID_PROVIDERS = new Set<AiProvider>([
-  "openai",
-  "openrouter",
-  "anthropic",
-  "bedrock",
-]);
+export { isValidAiProvider };
 
 export interface PlatformEnvStatus {
-  defaultProvider: string;
+  defaultProvider: AiProvider;
   defaultModel: string | null;
   providers: {
     openai: boolean;
     openrouter: boolean;
     anthropic: boolean;
     bedrock: boolean;
-    granola: boolean;
+    resend: boolean;
+    twilio: boolean;
   };
 }
 
@@ -30,13 +31,12 @@ export interface SanitizedOrgAiSetting {
   organizationName: string;
   organizationType: string;
   memberCount: number;
-  provider: string;
+  hasCustomRouting: boolean;
+  provider: AiProvider;
   model: string;
   analysisModel: string;
   draftingModel: string;
   temperature: number;
-  hasApiKey: boolean;
-  hasGranolaApiKey: boolean;
   updatedAt: string | null;
 }
 
@@ -47,29 +47,23 @@ export interface UpdateOrgAiSettingInput {
   analysisModel?: string | null;
   draftingModel?: string | null;
   temperature?: number;
-  apiKey?: string;
-  granolaApiKey?: string;
-  clearApiKey?: boolean;
-  clearGranolaApiKey?: boolean;
-}
-
-export function isValidAiProvider(value: unknown): value is AiProvider {
-  return typeof value === "string" && VALID_PROVIDERS.has(value as AiProvider);
+  resetToPlatformDefault?: boolean;
 }
 
 export function getPlatformEnvStatus(): PlatformEnvStatus {
   return {
-    defaultProvider: process.env.AI_PROVIDER?.trim() || "openai",
+    defaultProvider: getPlatformDefaultProvider(),
     defaultModel: process.env.AI_MODEL?.trim() || null,
     providers: {
-      openai: Boolean(process.env.OPENAI_API_KEY?.trim()),
-      openrouter: Boolean(process.env.OPENROUTER_API_KEY?.trim()),
-      anthropic: Boolean(process.env.ANTHROPIC_API_KEY?.trim()),
-      bedrock: Boolean(
-        process.env.AWS_ACCESS_KEY_ID?.trim() &&
-          process.env.AWS_SECRET_ACCESS_KEY?.trim(),
+      openai: hasPlatformCredentialsForProvider("openai"),
+      openrouter: hasPlatformCredentialsForProvider("openrouter"),
+      anthropic: hasPlatformCredentialsForProvider("anthropic"),
+      bedrock: hasPlatformCredentialsForProvider("bedrock"),
+      resend: Boolean(process.env.RESEND_API_KEY?.trim()),
+      twilio: Boolean(
+        process.env.TWILIO_ACCOUNT_SID?.trim() &&
+          process.env.TWILIO_AUTH_TOKEN?.trim(),
       ),
-      granola: Boolean(process.env.GRANOLA_API_KEY?.trim()),
     },
   };
 }
@@ -99,31 +93,41 @@ export async function listOrganizationAiSettingsForSuperAdmin(): Promise<
         analysisModel: true,
         draftingModel: true,
         temperature: true,
-        apiKey: true,
-        granolaApiKey: true,
+        createdAt: true,
         updatedAt: true,
       },
     }),
   ]);
 
   const byOrgId = new Map(aiSettings.map((row) => [row.organizationId, row]));
+  const platformProvider = getPlatformDefaultProvider();
+  const platformModel = getPlatformDefaultModel(platformProvider);
 
   return organizations.map((org) => {
     const setting = byOrgId.get(org.id);
-    const provider = setting?.provider ?? "openai";
+    const hasCustomRouting = hasExplicitOrgAiRouting(setting);
+    const provider: AiProvider =
+      hasCustomRouting && isValidAiProvider(setting.provider)
+        ? setting.provider
+        : platformProvider;
+
     return {
       organizationId: org.id,
       organizationName: org.name,
       organizationType: org.type,
       memberCount: org._count.members,
+      hasCustomRouting,
       provider,
-      model: setting?.model ?? defaultModelForProvider(provider as AiProvider),
-      analysisModel: setting?.analysisModel ?? "",
-      draftingModel: setting?.draftingModel ?? "",
-      temperature: setting?.temperature ?? 0.7,
-      hasApiKey: Boolean(setting?.apiKey?.trim()),
-      hasGranolaApiKey: Boolean(setting?.granolaApiKey?.trim()),
-      updatedAt: setting?.updatedAt ? setting.updatedAt.toISOString() : null,
+      model: hasCustomRouting
+        ? setting.model || defaultModelForProvider(provider)
+        : platformModel,
+      analysisModel: hasCustomRouting ? (setting.analysisModel ?? "") : "",
+      draftingModel: hasCustomRouting ? (setting.draftingModel ?? "") : "",
+      temperature: hasCustomRouting ? setting.temperature : 0.7,
+      updatedAt:
+        hasCustomRouting && setting.updatedAt
+          ? setting.updatedAt.toISOString()
+          : null,
     };
   });
 }
@@ -145,9 +149,30 @@ export async function updateOrganizationAiSettingForSuperAdmin(
     return null;
   }
 
+  if (input.resetToPlatformDefault) {
+    await prisma.aiSetting.deleteMany({
+      where: { organizationId: org.id },
+    });
+
+    const platformProvider = getPlatformDefaultProvider();
+    return {
+      organizationId: org.id,
+      organizationName: org.name,
+      organizationType: org.type,
+      memberCount: org._count.members,
+      hasCustomRouting: false,
+      provider: platformProvider,
+      model: getPlatformDefaultModel(platformProvider),
+      analysisModel: "",
+      draftingModel: "",
+      temperature: 0.7,
+      updatedAt: null,
+    };
+  }
+
   const provider: AiProvider = isValidAiProvider(input.provider)
     ? input.provider
-    : "openai";
+    : getPlatformDefaultProvider();
 
   const trimmedModel =
     typeof input.model === "string" && input.model.trim()
@@ -172,46 +197,23 @@ export async function updateOrganizationAiSettingForSuperAdmin(
       ? input.draftingModel.trim()
       : null;
 
-  const trimmedApiKey =
-    typeof input.apiKey === "string" && input.apiKey.trim()
-      ? input.apiKey.trim()
-      : undefined;
-
-  const trimmedGranolaApiKey =
-    typeof input.granolaApiKey === "string" && input.granolaApiKey.trim()
-      ? input.granolaApiKey.trim()
-      : undefined;
-
-  const apiKeyUpdate = input.clearApiKey
-    ? null
-    : trimmedApiKey !== undefined
-      ? trimmedApiKey
-      : undefined;
-
-  const granolaApiKeyUpdate = input.clearGranolaApiKey
-    ? null
-    : trimmedGranolaApiKey !== undefined
-      ? trimmedGranolaApiKey
-      : undefined;
+  const now = new Date();
+  const createdBeforeNow = new Date(now.getTime() - 1000);
 
   const updated = await prisma.aiSetting.upsert({
     where: { organizationId: org.id },
     create: {
       organizationId: org.id,
       provider,
-      apiKey: input.clearApiKey ? null : (trimmedApiKey ?? null),
-      granolaApiKey: input.clearGranolaApiKey
-        ? null
-        : (trimmedGranolaApiKey ?? null),
       model: trimmedModel,
       analysisModel: trimmedAnalysisModel,
       draftingModel: trimmedDraftingModel,
       temperature: normalizedTemp,
+      createdAt: createdBeforeNow,
+      updatedAt: now,
     },
     update: {
       provider: isValidAiProvider(input.provider) ? input.provider : undefined,
-      apiKey: apiKeyUpdate,
-      granolaApiKey: granolaApiKeyUpdate,
       model:
         typeof input.model === "string" && input.model.trim()
           ? input.model.trim()
@@ -227,6 +229,7 @@ export async function updateOrganizationAiSettingForSuperAdmin(
         input.temperature <= 1
           ? input.temperature
           : undefined,
+      updatedAt: now,
     },
     select: {
       organizationId: true,
@@ -235,24 +238,26 @@ export async function updateOrganizationAiSettingForSuperAdmin(
       analysisModel: true,
       draftingModel: true,
       temperature: true,
-      apiKey: true,
-      granolaApiKey: true,
+      createdAt: true,
       updatedAt: true,
     },
   });
+
+  const resolvedProvider: AiProvider = isValidAiProvider(updated.provider)
+    ? updated.provider
+    : getPlatformDefaultProvider();
 
   return {
     organizationId: org.id,
     organizationName: org.name,
     organizationType: org.type,
     memberCount: org._count.members,
-    provider: updated.provider,
+    hasCustomRouting: hasExplicitOrgAiRouting(updated),
+    provider: resolvedProvider,
     model: updated.model,
     analysisModel: updated.analysisModel ?? "",
     draftingModel: updated.draftingModel ?? "",
     temperature: updated.temperature,
-    hasApiKey: Boolean(updated.apiKey?.trim()),
-    hasGranolaApiKey: Boolean(updated.granolaApiKey?.trim()),
     updatedAt: updated.updatedAt.toISOString(),
   };
 }

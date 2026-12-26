@@ -23,7 +23,13 @@ type OrgIntakeSettings = {
   voice: { enabled: boolean; phoneNumber: string | null };
 };
 
-export function OrgPublicIntakeSettings({ initialSlug }: { initialSlug: string | null }) {
+export function OrgPublicIntakeSettings({
+  initialSlug,
+  canEdit = true,
+}: {
+  initialSlug: string | null;
+  canEdit?: boolean;
+}) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [slugDraft, setSlugDraft] = useState(initialSlug ?? "");
@@ -46,6 +52,7 @@ export function OrgPublicIntakeSettings({ initialSlug }: { initialSlug: string |
   }, [load]);
 
   const save = async () => {
+    if (!canEdit) return;
     setSaving(true);
     try {
       const res = await fetch("/api/settings/org-intake", {
@@ -77,6 +84,7 @@ export function OrgPublicIntakeSettings({ initialSlug }: { initialSlug: string |
   };
 
   const toggleEnabled = async (enabled: boolean) => {
+    if (!canEdit) return;
     setSaving(true);
     try {
       const res = await fetch("/api/settings/org-intake", {
@@ -124,17 +132,18 @@ export function OrgPublicIntakeSettings({ initialSlug }: { initialSlug: string |
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Client intake link</CardTitle>
+        <CardTitle>Public client intake link</CardTitle>
         <CardDescription>
-          One permanent URL for your website or email. Clients start intake without you creating a link
-          each time. Per-matter links from matters still work alongside this.
+          One permanent URL shared across your organization for your website or
+          email. Prospective clients start intake without you creating a link
+          each time; per-matter links still work alongside this.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="space-y-2">
           <Label htmlFor="intake-slug">Firm URL slug</Label>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <span className="text-sm text-muted-foreground shrink-0">/start/</span>
+            <span className="shrink-0 text-sm text-muted-foreground">/start/</span>
             <Input
               id="intake-slug"
               value={slugDraft}
@@ -142,6 +151,7 @@ export function OrgPublicIntakeSettings({ initialSlug }: { initialSlug: string |
               placeholder="smith-associates"
               className="font-mono"
               autoComplete="off"
+              disabled={!canEdit || saving}
             />
           </div>
           {previewPath && (
@@ -149,10 +159,16 @@ export function OrgPublicIntakeSettings({ initialSlug }: { initialSlug: string |
               Preview path: <span className="break-all font-mono">{previewPath}</span>
             </p>
           )}
-          <Button type="button" size="sm" variant="secondary" disabled={saving} onClick={() => void save()}>
-            {saving && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
-            Save slug
-          </Button>
+          {canEdit ? (
+            <Button type="button" size="sm" variant="secondary" disabled={saving} onClick={() => void save()}>
+              {saving && <Loader2 className="mr-2 h-3 w-3 animate-spin" />}
+              Save slug
+            </Button>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Only organization owners and admins can edit the public intake URL.
+            </p>
+          )}
         </div>
 
         <div className="flex items-center justify-between gap-4 rounded-lg border border-border px-3.5 py-3 sm:px-4">
@@ -166,7 +182,7 @@ export function OrgPublicIntakeSettings({ initialSlug }: { initialSlug: string |
             type="checkbox"
             className="h-5 w-5 shrink-0 rounded border-border"
             checked={settings.publicIntakeEnabled}
-            disabled={saving || !settings.intakeSlug}
+            disabled={!canEdit || saving || !settings.intakeSlug}
             onChange={(e) => void toggleEnabled(e.target.checked)}
             aria-label="Public intake enabled"
           />

@@ -1,39 +1,32 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowRight,
   BarChart3,
-  BookOpen,
   Building2,
-  ChevronDown,
-  ChevronRight,
   FileText,
   FlaskConical,
   FolderOpen,
   Home,
   Inbox,
   LogOut,
+  Mail,
   Plug,
   Plus,
   ShieldCheck,
+  User,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/brand/logo";
-import { ExampleCaseButton } from "@/components/dashboard/example-case-button";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { SUPER_ADMIN_PATH } from "@/lib/auth/super-admin";
 import {
-  WORKFLOW_STAGES,
   formatOrgTypeLabel,
   formatRoleLabel,
   getCaseResumeHref,
-  getOrgOrientationCopy,
-  getStageHref,
-  type WorkflowStageId,
 } from "@/lib/workspace/product-guide";
 
 export interface DashboardSidebarProps {
@@ -60,17 +53,12 @@ const PRIMARY_NAV = [
   { href: "/dashboard/intake", label: "Client intake", icon: Inbox, exact: false },
 ] as const;
 
-const SETTINGS_NAV = [
+const ORGANIZATION_NAV = [
+  { href: "/settings", label: "General & Intake", icon: Building2, exact: true },
   {
     href: "/settings/templates",
     label: "Firm Templates",
     icon: FileText,
-    exact: false,
-  },
-  {
-    href: "/settings/integrations",
-    label: "Integrations",
-    icon: Plug,
     exact: false,
   },
   {
@@ -79,7 +67,21 @@ const SETTINGS_NAV = [
     icon: BarChart3,
     exact: false,
   },
-  { href: "/settings", label: "Organization", icon: Building2, exact: true },
+] as const;
+
+const ACCOUNT_NAV = [
+  {
+    href: "/settings/account",
+    label: "My Account",
+    icon: User,
+    exact: false,
+  },
+  {
+    href: "/settings/integrations",
+    label: "Integrations",
+    icon: Plug,
+    exact: false,
+  },
 ] as const;
 
 export function DashboardSidebar({
@@ -97,10 +99,6 @@ export function DashboardSidebar({
 }: DashboardSidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const [guideOpen, setGuideOpen] = useState(true);
-  const [selectedStage, setSelectedStage] = useState<WorkflowStageId>("setup");
-
-  const orientation = getOrgOrientationCopy(orgType);
 
   const handleLogout = async () => {
     const supabase = createSupabaseBrowserClient();
@@ -117,9 +115,9 @@ export function DashboardSidebar({
 
   return (
     <aside
-      aria-label="Workspace navigation and product guide"
+      aria-label="Workspace navigation"
       className={cn(
-        "flex h-full w-[18.5rem] shrink-0 flex-col bg-surface",
+        "flex h-full w-[17.5rem] shrink-0 flex-col bg-surface",
         className,
       )}
     >
@@ -151,9 +149,9 @@ export function DashboardSidebar({
         </Button>
       </div>
 
-      {/* Scrollable center: Nav + Product Explainer + Settings */}
-      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 py-2">
-        {/* Primary navigation */}
+      {/* Scrollable center: Scoped Navigation */}
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-2">
+        {/* Primary Workspace navigation */}
         <nav aria-label="Workspace" className="space-y-1">
           <p className="px-3 pb-1 text-[11px] font-semibold text-ink-400">
             Workspace
@@ -212,135 +210,15 @@ export function DashboardSidebar({
           )}
         </nav>
 
-        {/* Product Explainer Rail Module */}
-        <section
-          aria-label="How Lawstack works"
-          className="rounded-2xl bg-white p-3.5 shadow-2xs ring-1 ring-navy-950/[0.04]"
-        >
-          <button
-            type="button"
-            onClick={() => setGuideOpen((prev) => !prev)}
-            aria-expanded={guideOpen}
-            className="flex w-full items-center justify-between gap-2 text-left"
+        {/* Organization-scoped settings */}
+        <nav aria-label="Organization settings" className="space-y-1">
+          <p
+            className="truncate px-3 pb-1 text-[11px] font-semibold text-ink-400"
+            title={`Organization settings for ${orgName}`}
           >
-            <span className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
-                <BookOpen className="h-3.5 w-3.5" />
-              </span>
-              <span className="font-heading text-[12.5px] font-semibold text-navy-950">
-                How Lawstack works
-              </span>
-            </span>
-            {guideOpen ? (
-              <ChevronDown className="h-3.5 w-3.5 text-ink-400" />
-            ) : (
-              <ChevronRight className="h-3.5 w-3.5 text-ink-400" />
-            )}
-          </button>
-
-          {guideOpen && (
-            <div className="mt-3">
-              <p className="text-[12px] leading-[1.55] text-ink-600">
-                {orientation.railBlurb}
-              </p>
-
-              <ol className="mt-3 space-y-1">
-                {WORKFLOW_STAGES.map((stage) => {
-                  const isOpen = selectedStage === stage.id;
-                  const stageHref = getStageHref(stage.id, latestCase?.id);
-                  return (
-                    <li
-                      key={stage.id}
-                      className={cn(
-                        "rounded-xl transition-colors",
-                        isOpen ? "bg-surface/85 p-2.5" : "px-2 py-1.5 hover:bg-surface/50",
-                      )}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setSelectedStage(stage.id)}
-                        aria-expanded={isOpen}
-                        className={cn(
-                          "flex w-full items-start gap-2.5 text-left transition-colors",
-                          isOpen
-                            ? "text-navy-950"
-                            : "text-ink-700 hover:text-navy-950",
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold tabular-nums",
-                            isOpen
-                              ? "bg-navy-950 text-white"
-                              : "bg-tint text-ink-500",
-                          )}
-                        >
-                          {stage.number}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-[12px] font-semibold leading-tight">
-                            {stage.shortTitle}
-                          </span>
-                          <span className="mt-0.5 block text-[11px] leading-snug text-ink-500">
-                            {stage.railSummary}
-                          </span>
-                        </span>
-                      </button>
-
-                      {isOpen && (
-                        <div className="mt-2.5 pl-7">
-                          <p className="text-[11.5px] leading-[1.55] text-ink-600">
-                            {stage.description}
-                          </p>
-                          <p className="mt-1.5 text-[11px] leading-snug text-ink-500">
-                            <span className="font-semibold text-navy-950">
-                              Output:
-                            </span>{" "}
-                            {stage.outputs}
-                          </p>
-                          <Link
-                            href={stageHref}
-                            onClick={onNavigate}
-                            className="mt-2 inline-flex max-w-full items-center gap-1 text-[11.5px] font-semibold text-brand-600 hover:underline"
-                          >
-                            <span className="min-w-0 truncate">
-                              {latestCase
-                                ? `Open in ${latestCase.title.split(" (")[0]}`
-                                : stage.ctaLabel}
-                            </span>
-                            <ArrowRight className="h-3 w-3 shrink-0" />
-                          </Link>
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
-
-              <div className="mt-3 space-y-2.5">
-                <p className="text-[11px] leading-relaxed text-ink-400">
-                  AI intake · 12(b)(6) checks · Rule packs · PDF/DOCX
-                </p>
-                {caseCount === 0 && (
-                  <ExampleCaseButton
-                    label="Try example matter"
-                    variant="secondary"
-                    size="xs"
-                    className="h-8 w-full justify-center rounded-xl text-[12px] font-medium"
-                    onSuccess={onNavigate}
-                  />
-                )}
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* Configuration / Settings navigation */}
-        <nav aria-label="Settings" className="space-y-1">
-          <p className="px-3 pb-1 text-[11px] font-semibold text-ink-400">
-            Configure
+            Organization · {orgName}
           </p>
-          {SETTINGS_NAV.map((item) => {
+          {ORGANIZATION_NAV.map((item) => {
             const active = isPathActive(item.href, item.exact);
             return (
               <Link
@@ -364,11 +242,40 @@ export function DashboardSidebar({
           })}
         </nav>
 
-        {/* Super Admin navigation — strictly hidden from non-super-admin accounts */}
+        {/* Per-user Account settings */}
+        <nav aria-label="Your account settings" className="space-y-1">
+          <p className="px-3 pb-1 text-[11px] font-semibold text-ink-400">
+            Your Account
+          </p>
+          {ACCOUNT_NAV.map((item) => {
+            const active = isPathActive(item.href, item.exact);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={onNavigate}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex items-center justify-between rounded-xl px-3 py-2 text-[13.5px] font-medium transition-all",
+                  active
+                    ? "bg-navy-950 text-white shadow-xs"
+                    : "text-ink-700 hover:bg-white/70 hover:text-navy-950",
+                )}
+              >
+                <span className="flex items-center gap-2.5">
+                  <item.icon className="h-4 w-4 shrink-0" />
+                  {item.label}
+                </span>
+              </Link>
+            );
+          })}
+        </nav>
+
+        {/* Platform Admin navigation — strictly hidden from non-super-admin accounts */}
         {isSuperAdmin && (
-          <nav aria-label="Super Admin" className="space-y-1">
+          <nav aria-label="Platform Admin" className="space-y-1">
             <p className="px-3 pb-1 text-[11px] font-semibold text-ink-400">
-              Admin
+              Platform Admin
             </p>
             {(() => {
               const active = isPathActive(SUPER_ADMIN_PATH, true);
@@ -386,7 +293,7 @@ export function DashboardSidebar({
                 >
                   <span className="flex items-center gap-2.5">
                     <ShieldCheck className="h-4 w-4 shrink-0" />
-                    Super Admin
+                    Keys &amp; AI Routing
                   </span>
                   <span
                     className={cn(
@@ -399,6 +306,28 @@ export function DashboardSidebar({
                     )}
                   >
                     {aiReady ? "Ready" : "Setup"}
+                  </span>
+                </Link>
+              );
+            })()}
+            {(() => {
+              const emailsHref = `${SUPER_ADMIN_PATH}/emails`;
+              const active = isPathActive(emailsHref, false);
+              return (
+                <Link
+                  href={emailsHref}
+                  onClick={onNavigate}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "flex items-center justify-between rounded-xl px-3 py-2 text-[13.5px] font-medium transition-all",
+                    active
+                      ? "bg-navy-950 text-white shadow-xs"
+                      : "text-ink-700 hover:bg-white/70 hover:text-navy-950",
+                  )}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Mail className="h-4 w-4 shrink-0" />
+                    Emails
                   </span>
                 </Link>
               );
@@ -429,9 +358,13 @@ export function DashboardSidebar({
         )}
       </div>
 
-      {/* Organization identity & sign out */}
+      {/* Account identity & sign out */}
       <div className="shrink-0 px-4 py-4">
-        <div className="rounded-2xl bg-white p-3.5 shadow-2xs ring-1 ring-navy-950/[0.04]">
+        <Link
+          href="/settings/account"
+          onClick={onNavigate}
+          className="block rounded-2xl bg-white p-3.5 shadow-2xs ring-1 ring-navy-950/[0.04] transition-all hover:shadow-xs"
+        >
           <div className="flex items-center justify-between gap-2">
             <p className="truncate text-[13px] font-semibold text-navy-950">
               {orgName}
@@ -441,7 +374,7 @@ export function DashboardSidebar({
             </span>
           </div>
           <p className="mt-0.5 truncate text-[11.5px] text-ink-500">{email}</p>
-        </div>
+        </Link>
         <Button
           variant="ghost"
           size="sm"

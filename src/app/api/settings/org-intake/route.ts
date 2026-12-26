@@ -7,6 +7,7 @@ import {
   getTwilioPhoneNumber,
   isTwilioVoiceConfigured,
 } from "@/lib/client-intake/voice-config";
+import { canEditOrganizationDetails } from "@/lib/settings/organization-details";
 
 export async function GET(req: NextRequest) {
   const session = await getSession();
@@ -38,6 +39,13 @@ export async function GET(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  if (!canEditOrganizationDetails(session.role, session.isSuperAdmin)) {
+    return NextResponse.json(
+      { error: "Only organization owners and admins can edit public intake settings." },
+      { status: 403 },
+    );
+  }
 
   const body = await req.json().catch(() => ({}));
   const data: { intakeSlug?: string | null; publicIntakeEnabled?: boolean } = {};

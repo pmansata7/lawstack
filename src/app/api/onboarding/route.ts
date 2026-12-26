@@ -35,7 +35,8 @@ export async function PATCH(request: Request) {
   }
 
   const body = await request.json().catch(() => ({}));
-  const dismiss = Boolean(body.dismiss);
+  const dismiss =
+    typeof body.dismiss === "boolean" ? body.dismiss : undefined;
   const markStep = body.markStep as OnboardingStepId | undefined;
 
   try {

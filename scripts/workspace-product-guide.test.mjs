@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  EXAMPLE_MATTER_PREVIEW,
   PRODUCT_CAPABILITIES,
   WORKFLOW_STAGES,
   aggregateWorkspaceMetrics,
@@ -13,6 +12,8 @@ import {
   getCaseResumeSegment,
   getOrgOrientationCopy,
   getStageHref,
+  isExampleMatterTitle,
+  pickPrimaryCase,
 } from "../src/lib/workspace/product-guide.ts";
 
 describe("WORKFLOW_STAGES", () => {
@@ -37,12 +38,35 @@ describe("WORKFLOW_STAGES", () => {
   });
 });
 
-describe("PRODUCT_CAPABILITIES & EXAMPLE_MATTER_PREVIEW", () => {
+describe("PRODUCT_CAPABILITIES & sample matter helpers", () => {
   it("links only to valid workspace routes", () => {
     for (const cap of PRODUCT_CAPABILITIES) {
       assert.ok(cap.href.startsWith("/"));
     }
-    assert.equal(EXAMPLE_MATTER_PREVIEW.highlights.length, 3);
+  });
+
+  it("detects legacy (Example) matter titles", () => {
+    assert.equal(isExampleMatterTitle("Smith v. Acme Corp. (Example)"), true);
+    assert.equal(isExampleMatterTitle("Some Case (example)  "), true);
+    assert.equal(
+      isExampleMatterTitle("Mansata v. Samsung Electronics America, Inc."),
+      false,
+    );
+    assert.equal(isExampleMatterTitle(null), false);
+    assert.equal(isExampleMatterTitle(""), false);
+  });
+
+  it("prefers real matters over leftover example matters when picking primary case", () => {
+    const sample = { id: "sample", title: "Smith v. Acme Corp. (Example)" };
+    const real = {
+      id: "real",
+      title: "Mansata v. Samsung Electronics America, Inc.",
+    };
+
+    assert.equal(pickPrimaryCase([sample, real])?.id, "real");
+    assert.equal(pickPrimaryCase([real, sample])?.id, "real");
+    assert.equal(pickPrimaryCase([sample])?.id, "sample");
+    assert.equal(pickPrimaryCase([]), null);
   });
 });
 

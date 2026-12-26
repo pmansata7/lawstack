@@ -61,8 +61,8 @@ export function buildOnboardingSteps(input: {
     orgType === "COURT"
       ? "Open a self-help or court-assisted matter with guided small claims when applicable."
       : orgType === "IN_HOUSE"
-        ? "Start from a business dispute narrative or load the example matter."
-        : "Start from a short narrative with AI intake, or load the example Smith v. Acme matter.";
+        ? "Start from a business dispute narrative or structured intake form."
+        : "Start from a short client narrative with AI intake or the structured matter form.";
 
   const recordCopy =
     role === "PARALEGAL"
@@ -74,9 +74,9 @@ export function buildOnboardingSteps(input: {
   if (input.isSuperAdmin) {
     steps.push({
       id: "configure_ai",
-      title: "Configure AI keys",
+      title: "Configure platform AI",
       description:
-        "Verify platform env keys or add organization overrides in Super Admin so intake, analysis, and drafting can run.",
+        "Verify platform environment keys and AI model routing in Super Admin so intake, analysis, and drafting can run.",
       href: "/admin",
       done: input.aiReady || Boolean(input.manualSteps.configure_ai),
     });

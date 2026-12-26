@@ -1,8 +1,9 @@
 import type { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
-import { getSession } from "@/lib/auth/session";
+import { getSessionFromRequest } from "@/lib/auth/session-from-request";
 import { prisma } from "@/lib/prisma";
 import { getCaseForOrganization } from "@/lib/cases/get-case-for-org";
+import { getUserGranolaApiKey } from "@/lib/integrations/granola-user-key";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { parseTranscriptImportFile } from "@/lib/transcripts/parse-import";
 import { granolaNoteToParsedImport } from "@/lib/transcripts/granola-import";
@@ -15,7 +16,7 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const session = await getSession();
+  const session = await getSessionFromRequest(req);
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -151,16 +152,12 @@ export async function POST(
     typeof body.granolaNoteId === "string" ? body.granolaNoteId.trim() : "";
 
   if (granolaNoteId) {
-    const settings = await prisma.aiSetting.findUnique({
-      where: { organizationId: session.orgId },
-    });
-    const granolaKey =
-      settings?.granolaApiKey ?? process.env.GRANOLA_API_KEY ?? null;
+    const granolaKey = await getUserGranolaApiKey(session.id);
     if (!granolaKey) {
       return NextResponse.json(
         {
           error:
-            "Granola sync is not configured for this workspace. Upload a Granola JSON export file instead, or contact your Lawstack administrator.",
+            "Connect your personal Granola API key in Settings → Integrations to import notes, or upload a Granola JSON export file instead.",
         },
         { status: 400 },
       );

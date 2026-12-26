@@ -2,9 +2,8 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
   createAiProvider,
-  defaultModelForProvider,
-  getProviderFromEnv,
-  type AiProvider,
+  resolveEnvApiKey,
+  resolvePlatformAiConfig,
   type IAiProvider,
 } from "@/lib/ai/provider";
 import { logAnalyticsEvent } from "@/lib/analytics/log-event";
@@ -27,51 +26,36 @@ export interface ResolvedEvalProvider {
   configured: boolean;
 }
 
-function hasEnvCredentialsFor(provider: AiProvider): boolean {
-  switch (provider) {
-    case "openrouter":
-      return Boolean(process.env.OPENROUTER_API_KEY);
-    case "anthropic":
-      return Boolean(process.env.ANTHROPIC_API_KEY);
-    case "bedrock":
-      return Boolean(
-        process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY,
-      );
-    case "openai":
-    default:
-      return Boolean(process.env.OPENAI_API_KEY);
-  }
-}
-
 export async function resolveEvalProviderForOrg(
   organizationId: string,
 ): Promise<ResolvedEvalProvider> {
   const aiSetting = await prisma.aiSetting.findUnique({
     where: { organizationId },
+    select: {
+      provider: true,
+      model: true,
+      analysisModel: true,
+      draftingModel: true,
+      temperature: true,
+      createdAt: true,
+      updatedAt: true,
+    },
   });
 
-  if (aiSetting?.apiKey && aiSetting.provider) {
-    const providerKey = aiSetting.provider as AiProvider;
-    const modelName =
-      aiSetting.analysisModel ??
-      aiSetting.model ??
-      defaultModelForProvider(providerKey);
-    return {
-      provider: createAiProvider(providerKey, aiSetting.apiKey, modelName),
-      providerName: providerKey,
-      modelName,
-      configured: true,
-    };
-  }
+  const resolved = resolvePlatformAiConfig({
+    orgRouting: aiSetting,
+    task: "analysis",
+  });
 
-  const envProvider = (process.env.AI_PROVIDER ?? "openai") as AiProvider;
-  if (hasEnvCredentialsFor(envProvider)) {
-    const modelName =
-      process.env.AI_MODEL ?? defaultModelForProvider(envProvider);
+  if (resolved) {
     return {
-      provider: getProviderFromEnv(),
-      providerName: envProvider,
-      modelName,
+      provider: createAiProvider(
+        resolved.provider,
+        resolveEnvApiKey(resolved.provider),
+        resolved.model,
+      ),
+      providerName: resolved.provider,
+      modelName: resolved.model,
       configured: true,
     };
   }

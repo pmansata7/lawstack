@@ -14,6 +14,7 @@ import {
   type CaseCourtType,
 } from "@/lib/legal/claim-templates";
 import { CaseWorkflowGuide } from "@/components/cases/case-workflow-guide";
+import { isExampleMatterTitle } from "@/lib/workspace/product-guide";
 
 export default async function CaseSetupPage({
   params,
@@ -30,7 +31,7 @@ export default async function CaseSetupPage({
 
   if (!caseData) notFound();
 
-  const isExample = caseData.title.includes("(Example)");
+  const isExample = isExampleMatterTitle(caseData.title);
 
   return (
     <div className="mx-auto max-w-4xl p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8">

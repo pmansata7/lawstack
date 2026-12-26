@@ -5,6 +5,7 @@ import {
   isValidAiProvider,
   updateOrganizationAiSettingForSuperAdmin,
 } from "@/lib/admin/ai-settings-admin";
+import { hasExplicitOrgAiRouting } from "@/lib/ai/provider";
 import { prisma } from "@/lib/prisma";
 
 export async function PATCH(req: NextRequest) {
@@ -21,11 +22,17 @@ export async function PATCH(req: NextRequest) {
 
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object") {
-    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid request body" },
+      { status: 400 },
+    );
   }
 
   if (body.provider !== undefined && !isValidAiProvider(body.provider)) {
-    return NextResponse.json({ error: "Invalid AI provider" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid AI provider" },
+      { status: 400 },
+    );
   }
 
   const updated = await updateOrganizationAiSettingForSuperAdmin({
@@ -42,11 +49,7 @@ export async function PATCH(req: NextRequest) {
         : undefined,
     temperature:
       typeof body.temperature === "number" ? body.temperature : undefined,
-    apiKey: typeof body.apiKey === "string" ? body.apiKey : undefined,
-    granolaApiKey:
-      typeof body.granolaApiKey === "string" ? body.granolaApiKey : undefined,
-    clearApiKey: Boolean(body.clearApiKey),
-    clearGranolaApiKey: Boolean(body.clearGranolaApiKey),
+    resetToPlatformDefault: Boolean(body.resetToPlatformDefault),
   });
 
   if (!updated) {
@@ -73,19 +76,28 @@ export async function GET(req: NextRequest) {
 
   const settings = await prisma.aiSetting.findUnique({
     where: { organizationId: session.orgId },
+    select: {
+      provider: true,
+      model: true,
+      analysisModel: true,
+      draftingModel: true,
+      temperature: true,
+      createdAt: true,
+      updatedAt: true,
+    },
   });
 
   return NextResponse.json({
-    settings: settings
-      ? {
-          provider: settings.provider,
-          model: settings.model,
-          analysisModel: settings.analysisModel,
-          draftingModel: settings.draftingModel,
-          temperature: settings.temperature,
-          hasApiKey: !!settings.apiKey,
-          hasGranolaApiKey: !!settings.granolaApiKey,
-        }
-      : null,
+    settings:
+      settings && hasExplicitOrgAiRouting(settings)
+        ? {
+            provider: settings.provider,
+            model: settings.model,
+            analysisModel: settings.analysisModel,
+            draftingModel: settings.draftingModel,
+            temperature: settings.temperature,
+            hasCustomRouting: true,
+          }
+        : null,
   });
 }

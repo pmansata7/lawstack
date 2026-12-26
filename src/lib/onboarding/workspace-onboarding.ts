@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { hasPlatformAiCredentials } from "@/lib/ai/provider";
 import {
   buildOnboardingSteps,
   onboardingComplete,
@@ -7,19 +8,7 @@ import {
   type OnboardingStepView,
 } from "@/lib/onboarding/state";
 
-function hasEnvAiCredentials(): boolean {
-  const provider = process.env.AI_PROVIDER ?? "openai";
-  if (provider === "bedrock") {
-    return Boolean(
-      process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY,
-    );
-  }
-  return Boolean(
-    process.env.OPENAI_API_KEY ??
-      process.env.OPENROUTER_API_KEY ??
-      process.env.ANTHROPIC_API_KEY,
-  );
-}
+import { pickPrimaryCase } from "@/lib/workspace/product-guide";
 
 export async function getWorkspaceOnboarding(
   userId: string,
@@ -37,11 +26,7 @@ export async function getWorkspaceOnboarding(
 
   const progress = parseOnboardingProgress(member?.onboarding);
 
-  const [aiSetting, caseAgg, orgCases] = await Promise.all([
-    prisma.aiSetting.findUnique({
-      where: { organizationId },
-      select: { apiKey: true },
-    }),
+  const [caseAgg, orgCases] = await Promise.all([
     prisma.case.aggregate({
       where: { organizationId },
       _count: { id: true },
@@ -50,6 +35,7 @@ export async function getWorkspaceOnboarding(
       where: { organizationId },
       select: {
         id: true,
+        title: true,
         _count: {
           select: {
             facts: true,
@@ -63,7 +49,7 @@ export async function getWorkspaceOnboarding(
     }),
   ]);
 
-  const aiReady = Boolean(aiSetting?.apiKey) || hasEnvAiCredentials();
+  const aiReady = hasPlatformAiCredentials();
   const caseCount = caseAgg._count.id;
   const hasFactsOrEvidence = orgCases.some(
     (c) => c._count.facts > 0 || c._count.evidence > 0,
@@ -81,7 +67,7 @@ export async function getWorkspaceOnboarding(
     isSuperAdmin: context?.isSuperAdmin,
   });
 
-  const primaryCaseId = orgCases[0]?.id;
+  const primaryCaseId = pickPrimaryCase(orgCases)?.id;
   if (primaryCaseId) {
     const factsHref = `/cases/${primaryCaseId}/facts`;
     const analysisHref = `/cases/${primaryCaseId}/analysis`;
@@ -118,10 +104,15 @@ export async function updateWorkspaceOnboarding(
   }
 
   const current = parseOnboardingProgress(member.onboarding);
-  const next: OnboardingProgress = {
-    dismissedAt: patch.dismiss
+  const nextDismissedAt =
+    patch.dismiss === true
       ? new Date().toISOString()
-      : current.dismissedAt,
+      : patch.dismiss === false
+        ? null
+        : current.dismissedAt;
+
+  const next: OnboardingProgress = {
+    dismissedAt: nextDismissedAt,
     manualSteps: { ...current.manualSteps },
   };
 
