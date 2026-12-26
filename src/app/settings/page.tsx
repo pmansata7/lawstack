@@ -8,7 +8,9 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { OrgDetailsSettings } from "@/components/settings/org-details-settings";
 import { OrgPublicIntakeSettings } from "@/components/settings/org-public-intake-settings";
+import { canEditOrganizationDetails } from "@/lib/settings/organization-details";
 
 export default async function SettingsPage() {
   const session = await getSession();
@@ -19,13 +21,23 @@ export default async function SettingsPage() {
     select: {
       name: true,
       type: true,
+      website: true,
       intakeSlug: true,
       publicIntakeEnabled: true,
-      members: true,
+      _count: {
+        select: {
+          members: true,
+        },
+      },
     },
   });
 
   if (!org) return null;
+
+  const canEditOrg = canEditOrganizationDetails(
+    session.role,
+    session.isSuperAdmin,
+  );
 
   return (
     <div className="mx-auto max-w-4xl p-4 sm:p-8">
@@ -40,32 +52,13 @@ export default async function SettingsPage() {
       </div>
 
       <div className="max-w-2xl space-y-6">
-        <Card>
-          <CardHeader>
-            <CardTitle>Organization</CardTitle>
-            <CardDescription>Your organization details</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="shrink-0 text-muted-foreground">Name</span>
-              <span className="min-w-0 break-words text-right font-medium">{org.name}</span>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="shrink-0 text-muted-foreground">Type</span>
-              <Badge variant="secondary">
-                {org.type === "LAW_FIRM"
-                  ? "Law Firm"
-                  : org.type === "IN_HOUSE"
-                    ? "In-House Legal"
-                    : "Court"}
-              </Badge>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="shrink-0 text-muted-foreground">Members</span>
-              <span className="font-medium tabular-nums">{org.members.length}</span>
-            </div>
-          </CardContent>
-        </Card>
+        <OrgDetailsSettings
+          initialName={org.name}
+          initialType={org.type}
+          initialWebsite={org.website}
+          memberCount={org._count.members}
+          canEdit={canEditOrg}
+        />
 
         <OrgPublicIntakeSettings initialSlug={org.intakeSlug} />
 
