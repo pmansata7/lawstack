@@ -44,10 +44,10 @@ Public client intake uses **server environment variables only** (not per-firm AP
 
 ## Lawyer inbox
 
-Open **Workspace → Client intake** (`/dashboard/intake`) to see:
+Open **Workspace → Client intake** (`/dashboard/intake`) to see completed submissions:
 
-- Submissions from the public firm link (badge: **Public link**)
-- Submissions from lawyer-created client links
-- Status (not started, in progress, submitted) and links to the matter when intake created one
+- Completed submissions from the public firm link (badge: **Public link**)
+- Completed submissions from lawyer-created client links
+- Submission timestamps and links to the matter created or updated by intake
 
 Completed standalone intakes automatically create a matter and attach the intake session.

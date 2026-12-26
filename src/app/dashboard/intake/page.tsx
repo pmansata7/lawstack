@@ -4,20 +4,14 @@ import Link from "next/link";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { Badge } from "@/components/ui/badge";
-import { clientIntakeAbsoluteUrl } from "@/lib/client-intake/create-link";
 import { firmIntakeAbsoluteUrl } from "@/lib/client-intake/firm-intake-url";
 import { headers } from "next/headers";
 
 export const metadata: Metadata = {
   title: "Client intake inbox — Lawstack",
-  description: "Review client-submitted intakes from your public firm link and per-matter links.",
+  description:
+    "Review completed client-submitted intakes from your public firm link and per-matter links.",
 };
-
-const statusLabel = {
-  PENDING: "Not started",
-  IN_PROGRESS: "In progress",
-  COMPLETED: "Submitted",
-} as const;
 
 export default async function ClientIntakeInboxPage() {
   const session = await getSession();
@@ -29,8 +23,8 @@ export default async function ClientIntakeInboxPage() {
       select: { intakeSlug: true, publicIntakeEnabled: true },
     }),
     prisma.clientIntakeLink.findMany({
-      where: { organizationId: session.orgId },
-      orderBy: [{ status: "asc" }, { updatedAt: "desc" }],
+      where: { organizationId: session.orgId, status: "COMPLETED" },
+      orderBy: [{ completedAt: { sort: "desc", nulls: "last" } }, { updatedAt: "desc" }],
       take: 100,
       include: {
         case: { select: { id: true, title: true } },
@@ -54,7 +48,7 @@ export default async function ClientIntakeInboxPage() {
         <p className="section-kicker">Workspace</p>
         <h1 className="heading-display mt-1.5 text-[26px] sm:text-[32px]">Client intake inbox</h1>
         <p className="mt-1.5 max-w-2xl text-[14px] leading-relaxed text-ink-600 sm:text-[14.5px]">
-          Submissions from your{" "}
+          Completed submissions from your{" "}
           <Link href="/settings" className="font-medium underline">
             public firm intake link
           </Link>{" "}
@@ -69,13 +63,16 @@ export default async function ClientIntakeInboxPage() {
 
       {links.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border px-5 py-12 text-center text-sm text-muted-foreground sm:px-6 sm:py-16">
-          No client intakes yet. Share your firm link from Organization settings or create a per-matter
-          link from a matter.
+          No completed client intakes yet. Share your firm link from Organization settings or create
+          a per-matter link from a matter.
         </div>
       ) : (
         <ul className="divide-y divide-border rounded-xl border border-border bg-card">
           {links.map((link) => (
-            <li key={link.id} className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4">
+            <li
+              key={link.id}
+              className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4"
+            >
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="truncate font-medium text-navy-950">
@@ -83,7 +80,7 @@ export default async function ClientIntakeInboxPage() {
                       link.case?.title ||
                       (link.source === "FIRM_PORTAL" ? "Firm website intake" : "Client intake")}
                   </p>
-                  <Badge variant="secondary">{statusLabel[link.status]}</Badge>
+                  <Badge variant="secondary">Submitted</Badge>
                   {link.source === "FIRM_PORTAL" && (
                     <Badge variant="outline" className="text-xs">
                       Public link
@@ -91,7 +88,7 @@ export default async function ClientIntakeInboxPage() {
                   )}
                 </div>
                 <p className="break-words text-xs text-muted-foreground">
-                  Updated {link.updatedAt.toLocaleString()}
+                  Submitted {(link.completedAt ?? link.updatedAt).toLocaleString()}
                   {link.case && (
                     <>
                       {" · "}
@@ -102,23 +99,13 @@ export default async function ClientIntakeInboxPage() {
                   )}
                 </p>
               </div>
-              <div className="flex shrink-0 flex-wrap gap-3 text-xs">
-                {link.status !== "COMPLETED" && (
-                  <Link
-                    href={clientIntakeAbsoluteUrl(link.token)}
-                    className="py-1 text-muted-foreground underline"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Open client view
-                  </Link>
-                )}
-                {link.case && (
+              {link.case && (
+                <div className="flex shrink-0 flex-wrap gap-3 text-xs">
                   <Link href={`/cases/${link.case.id}/facts`} className="py-1 font-medium underline">
                     Review matter
                   </Link>
-                )}
-              </div>
+                </div>
+              )}
             </li>
           ))}
         </ul>
