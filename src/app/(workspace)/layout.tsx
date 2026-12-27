@@ -23,11 +23,21 @@ export default async function WorkspaceLayout({
     redirect("/login");
   }
 
-  const sidebar = (
+  const desktopSidebar = (
     <Suspense fallback={<DashboardSidebarSkeleton />}>
       <WorkspaceSidebarLoader session={session} />
     </Suspense>
   );
 
-  return <WorkspaceShell sidebar={sidebar}>{children}</WorkspaceShell>;
+  const drawerSidebar = (
+    <Suspense fallback={<DashboardSidebarSkeleton className="w-full border-0" />}>
+      <WorkspaceSidebarLoader session={session} inDrawer />
+    </Suspense>
+  );
+
+  return (
+    <WorkspaceShell desktopSidebar={desktopSidebar} drawerSidebar={drawerSidebar}>
+      {children}
+    </WorkspaceShell>
+  );
 }

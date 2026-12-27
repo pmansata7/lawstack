@@ -15,11 +15,16 @@ import {
 import { WorkspaceNavigationProgress } from "@/components/dashboard/workspace-navigation-progress";
 
 type WorkspaceShellProps = {
-  sidebar: ReactNode;
+  desktopSidebar: ReactNode;
+  drawerSidebar: ReactNode;
   children: ReactNode;
 };
 
-export function WorkspaceShell({ sidebar, children }: WorkspaceShellProps) {
+export function WorkspaceShell({
+  desktopSidebar,
+  drawerSidebar,
+  children,
+}: WorkspaceShellProps) {
   const pathname = usePathname();
 
   return (
@@ -49,7 +54,7 @@ export function WorkspaceShell({ sidebar, children }: WorkspaceShellProps) {
             >
               <SheetTitle className="sr-only">Workspace navigation</SheetTitle>
               <div className="h-full w-full [&_aside]:w-full [&_aside]:border-0">
-                {sidebar}
+                {drawerSidebar}
               </div>
             </SheetContent>
           </Sheet>
@@ -69,7 +74,7 @@ export function WorkspaceShell({ sidebar, children }: WorkspaceShellProps) {
       </header>
 
       {/* Persistent desktop left rail */}
-      <div className="hidden h-dvh shrink-0 lg:flex">{sidebar}</div>
+      <div className="hidden h-dvh shrink-0 lg:flex">{desktopSidebar}</div>
 
       {/* Main workspace viewport */}
       <main className="min-h-0 min-w-0 flex-1 overflow-x-clip overflow-y-auto bg-paper">

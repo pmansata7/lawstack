@@ -48,10 +48,6 @@ export const getWorkspaceSidebarContext = cache(
     const envProvider = formatAiProviderLabel(getPlatformDefaultProvider());
 
     try {
-      const effectiveEnvPromise = session.isSuperAdmin
-        ? getEffectivePlatformEnv()
-        : Promise.resolve(process.env);
-
       const [caseCount, recentCases, aiSetting, effectiveEnv] =
         await Promise.all([
           prisma.case.count({
@@ -79,7 +75,7 @@ export const getWorkspaceSidebarContext = cache(
               updatedAt: true,
             },
           }),
-          effectiveEnvPromise,
+          getEffectivePlatformEnv(),
         ]);
 
       const latestCase = pickPrimaryCase(recentCases);
