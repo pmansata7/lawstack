@@ -4,6 +4,8 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import {
   ACCESS_TIERS,
+  accessTierSummaryForViewer,
+  formatMemberAccessTierLabel,
   MAX_GRANOLA_KEY_LENGTH,
   canAccessSuperAdmin,
   canEditMemberRole,
@@ -71,6 +73,37 @@ describe("3-tier access model (Super Admin, Org Admin, End User)", () => {
     assert.equal(formatAccessTierLabel("SUPER_ADMIN"), "Super Admin");
     assert.equal(formatAccessTierLabel("ORG_ADMIN"), "Org Admin");
     assert.equal(formatAccessTierLabel("END_USER"), "End User");
+  });
+
+  it("hides Super Admin tier overview from everyone except the platform owner email", () => {
+    const ownerSummary = accessTierSummaryForViewer(
+      "promeetmansata@gmail.com",
+    );
+    assert.equal(ownerSummary.length, 3);
+    assert.equal(ownerSummary[0]?.tier, "SUPER_ADMIN");
+
+    const orgAdminSummary = accessTierSummaryForViewer(
+      "managing.partner@smithlaw.com",
+    );
+    assert.equal(orgAdminSummary.length, 2);
+    assert.ok(
+      orgAdminSummary.every((item) => item.tier !== "SUPER_ADMIN"),
+    );
+
+    assert.equal(
+      formatMemberAccessTierLabel(
+        { accessTier: "SUPER_ADMIN", role: "OWNER" },
+        "associate@smithlaw.com",
+      ),
+      "Org Admin",
+    );
+    assert.equal(
+      formatMemberAccessTierLabel(
+        { accessTier: "SUPER_ADMIN", role: "OWNER" },
+        "promeetmansata@gmail.com",
+      ),
+      "Super Admin",
+    );
   });
 
   it("classifies sessions accurately into SUPER_ADMIN, ORG_ADMIN, and END_USER", () => {
