@@ -19,7 +19,7 @@ export function Hero() {
       {/* Subtle warm ambient atmosphere — zero lines or grids */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 -top-24 mx-auto h-[460px] max-w-5xl rounded-full bg-[radial-gradient(ellipse_at_center,rgba(0,88,232,0.055),rgba(19,42,86,0.025)_45%,transparent_72%)] blur-2xl"
+        className="pointer-events-none absolute inset-x-0 -top-24 mx-auto h-[460px] max-w-5xl rounded-full bg-[radial-gradient(ellipse_at_center,rgba(0,88,232,0.045),rgba(19,42,86,0.02)_45%,transparent_72%)]"
       />
 
       <div className="container-x relative grid grid-cols-1 items-center gap-10 pt-10 pb-14 sm:gap-14 sm:pt-14 sm:pb-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.06fr)] lg:gap-16 lg:pt-20 lg:pb-28">

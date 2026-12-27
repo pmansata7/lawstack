@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { isSuperAdminEmail } from "@/lib/auth/super-admin";
@@ -20,7 +21,7 @@ export interface SessionUser {
   accessTier: AccessTier;
 }
 
-export async function getSession(): Promise<SessionUser | null> {
+export const getSession = cache(async function getSession(): Promise<SessionUser | null> {
   if (!isSupabaseConfigured()) {
     return null;
   }
@@ -69,7 +70,7 @@ export async function getSession(): Promise<SessionUser | null> {
     console.error("getSession error:", error);
     return null;
   }
-}
+});
 
 export async function requireSession(): Promise<SessionUser> {
   const session = await getSession();

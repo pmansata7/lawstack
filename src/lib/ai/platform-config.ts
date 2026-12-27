@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import {
   mergePlatformEnvWithDb,
@@ -17,25 +18,31 @@ function isMissingPlatformTableError(error: unknown): boolean {
   return msg.includes("platform_ai_config") && msg.includes("does not exist");
 }
 
-export async function readPlatformAiConfigRow(): Promise<PlatformAiConfigRow | null> {
-  try {
-    return await prisma.platformAiConfig.findUnique({
-      where: { id: PLATFORM_AI_CONFIG_ID },
-    });
-  } catch (error) {
-    if (isMissingPlatformTableError(error)) {
-      return null;
+export const readPlatformAiConfigRow = cache(
+  async function readPlatformAiConfigRow(): Promise<PlatformAiConfigRow | null> {
+    try {
+      return await prisma.platformAiConfig.findUnique({
+        where: { id: PLATFORM_AI_CONFIG_ID },
+      });
+    } catch (error) {
+      if (isMissingPlatformTableError(error)) {
+        return null;
+      }
+      throw error;
     }
-    throw error;
-  }
-}
+  },
+);
 
-export async function getEffectivePlatformEnvDetails(): Promise<MergedPlatformEnvResult> {
-  const row = await readPlatformAiConfigRow();
-  return mergePlatformEnvWithDb(row, process.env);
-}
+export const getEffectivePlatformEnvDetails = cache(
+  async function getEffectivePlatformEnvDetails(): Promise<MergedPlatformEnvResult> {
+    const row = await readPlatformAiConfigRow();
+    return mergePlatformEnvWithDb(row, process.env);
+  },
+);
 
-export async function getEffectivePlatformEnv(): Promise<NodeJS.ProcessEnv> {
-  const details = await getEffectivePlatformEnvDetails();
-  return details.env;
-}
+export const getEffectivePlatformEnv = cache(
+  async function getEffectivePlatformEnv(): Promise<NodeJS.ProcessEnv> {
+    const details = await getEffectivePlatformEnvDetails();
+    return details.env;
+  },
+);

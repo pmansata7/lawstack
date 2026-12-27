@@ -23,6 +23,18 @@ function storageKey(caseId: string) {
   return `lawstack-case-chat-${caseId}`;
 }
 
+function readStoredMessages(caseId: string): ChatMessage[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = sessionStorage.getItem(storageKey(caseId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as ChatMessage[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 function ChatBody({
   caseId,
   className,
@@ -30,27 +42,14 @@ function ChatBody({
   caseId: string;
   className?: string;
 }) {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>(() =>
+    readStoredMessages(caseId),
+  );
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const hydrated = useRef(false);
 
   useEffect(() => {
-    try {
-      const raw = sessionStorage.getItem(storageKey(caseId));
-      if (raw) {
-        const parsed = JSON.parse(raw) as ChatMessage[];
-        if (Array.isArray(parsed)) setMessages(parsed);
-      }
-    } catch {
-      /* ignore */
-    }
-    hydrated.current = true;
-  }, [caseId]);
-
-  useEffect(() => {
-    if (!hydrated.current) return;
     sessionStorage.setItem(storageKey(caseId), JSON.stringify(messages));
   }, [caseId, messages]);
 
@@ -224,11 +223,11 @@ export function CaseChatPanel({ caseId }: { caseId: string }) {
   return (
     <>
       <div className="hidden h-full w-[22rem] shrink-0 lg:flex lg:flex-col">
-        <ChatBody caseId={caseId} className="h-full" />
+        <ChatBody key={caseId} caseId={caseId} className="h-full" />
       </div>
 
       <div className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 lg:hidden">
-        <MobileCaseChat caseId={caseId} />
+        <MobileCaseChat key={caseId} caseId={caseId} />
       </div>
     </>
   );
