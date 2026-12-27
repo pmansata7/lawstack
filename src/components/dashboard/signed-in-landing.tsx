@@ -1,5 +1,3 @@
-"use client";
-
 import Link from "next/link";
 import {
   ArrowRight,
@@ -144,44 +142,44 @@ export function SignedInLanding({
             </div>
           )}
 
-          {/* Compact Workspace Metrics Strip */}
-          <dl className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
-            <div className="min-w-0 rounded-2xl bg-surface/80 px-4 py-3">
-              <dt className="flex items-center gap-1.5 text-[11px] font-semibold text-ink-500">
-                <FolderOpen className="h-3.5 w-3.5 text-ink-400" />
+          {/* Workspace metrics — single docket strip */}
+          <dl className="mt-6 grid grid-cols-2 overflow-hidden rounded-2xl border border-navy-950/[0.07] bg-white sm:grid-cols-4">
+            <div className="min-w-0 border-b border-navy-950/[0.06] px-4 py-3.5 sm:border-b-0 sm:border-r">
+              <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-500">
+                <FolderOpen className="h-3.5 w-3.5 text-ink-400" aria-hidden />
                 Active matters
               </dt>
-              <dd className="mt-1 font-heading text-[20px] font-semibold tabular-nums text-navy-950">
+              <dd className="mt-1 font-heading text-[22px] font-semibold tabular-nums tracking-tight text-navy-950">
                 {metrics.caseCount}
               </dd>
             </div>
 
-            <div className="min-w-0 rounded-2xl bg-surface/80 px-4 py-3">
-              <dt className="flex items-center gap-1.5 text-[11px] font-semibold text-ink-500">
-                <FileText className="h-3.5 w-3.5 text-ink-400" />
+            <div className="min-w-0 border-b border-navy-950/[0.06] px-4 py-3.5 sm:border-b-0 sm:border-r">
+              <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-500">
+                <FileText className="h-3.5 w-3.5 text-ink-400" aria-hidden />
                 Record logged
               </dt>
-              <dd className="mt-1 truncate text-[14px] font-semibold tabular-nums text-navy-950">
+              <dd className="mt-1 truncate text-[13.5px] font-semibold tabular-nums text-navy-950">
                 {metrics.factCount} facts · {metrics.evidenceCount} exhibits
               </dd>
             </div>
 
-            <div className="min-w-0 rounded-2xl bg-surface/80 px-4 py-3">
-              <dt className="flex items-center gap-1.5 text-[11px] font-semibold text-ink-500">
-                <CheckCircle2 className="h-3.5 w-3.5 text-ink-400" />
+            <div className="min-w-0 border-r border-navy-950/[0.06] px-4 py-3.5 max-sm:border-b max-sm:border-r-0">
+              <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-500">
+                <CheckCircle2 className="h-3.5 w-3.5 text-ink-400" aria-hidden />
                 Work product
               </dt>
-              <dd className="mt-1 truncate text-[14px] font-semibold tabular-nums text-navy-950">
+              <dd className="mt-1 truncate text-[13.5px] font-semibold tabular-nums text-navy-950">
                 {metrics.analysisCount} analyses · {metrics.draftCount} drafts
               </dd>
             </div>
 
-            <div className="min-w-0 rounded-2xl bg-surface/80 px-4 py-3">
-              <dt className="flex items-center gap-1.5 text-[11px] font-semibold text-ink-500">
-                <Cpu className="h-3.5 w-3.5 text-ink-400" />
+            <div className="min-w-0 px-4 py-3.5">
+              <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-500">
+                <Cpu className="h-3.5 w-3.5 text-ink-400" aria-hidden />
                 AI engine
               </dt>
-              <dd className="mt-1 truncate text-[13px] font-semibold">
+              <dd className="mt-1 truncate text-[13.5px] font-semibold">
                 {isSuperAdmin ? (
                   <Link
                     href={SUPER_ADMIN_PATH}

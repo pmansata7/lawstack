@@ -32,7 +32,7 @@ export function WorkspaceShell({
   return (
     <div className="flex h-dvh flex-col overflow-x-clip bg-paper lg:flex-row">
       {/* Mobile / tablet header with left-rail drawer trigger */}
-      <header className="flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-navy-950/[0.06] bg-surface/95 px-3 pt-[env(safe-area-inset-top)] backdrop-blur-md sm:px-4 lg:hidden">
+      <header className="flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-navy-950/[0.06] bg-surface px-3 pt-[env(safe-area-inset-top)] sm:px-4 lg:hidden">
         <div className="flex min-w-0 items-center gap-2">
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
             <SheetTrigger

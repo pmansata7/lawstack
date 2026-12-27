@@ -56,7 +56,7 @@ export const getWorkspaceSidebarContext = cache(
           prisma.case.findMany({
             where: caseWhere,
             orderBy: { updatedAt: "desc" },
-            take: 10,
+            take: 3,
             select: {
               id: true,
               title: true,

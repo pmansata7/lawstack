@@ -131,7 +131,7 @@ export function DashboardSidebar({
     <aside
       aria-label="Workspace navigation"
       className={cn(
-        "flex h-full w-[17.5rem] shrink-0 flex-col bg-surface",
+        "flex h-full w-[17.5rem] shrink-0 flex-col border-r border-navy-950/[0.06] bg-surface",
         className,
       )}
     >
@@ -179,7 +179,7 @@ export function DashboardSidebar({
                 onClick={onNavigate}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-all",
+                  "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-colors duration-150",
                   active
                     ? "bg-navy-950 text-white shadow-xs"
                     : "text-ink-700 hover:bg-white/75 hover:text-navy-950",
@@ -218,7 +218,7 @@ export function DashboardSidebar({
               title={latestCase.title}
               aria-current={isLatestCaseActive ? "page" : undefined}
               className={cn(
-                "group flex items-start gap-2.5 rounded-lg px-3 py-2 text-left transition-all",
+                "group flex items-start gap-2.5 rounded-lg px-3 py-2 text-left transition-colors duration-150",
                 isLatestCaseActive
                   ? "bg-navy-950 text-white shadow-xs"
                   : "text-ink-700 hover:bg-white/75 hover:text-navy-950",
@@ -274,7 +274,7 @@ export function DashboardSidebar({
                 onClick={onNavigate}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-all",
+                  "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-colors duration-150",
                   active
                     ? "bg-navy-950 text-white shadow-xs"
                     : "text-ink-700 hover:bg-white/75 hover:text-navy-950",
@@ -303,7 +303,7 @@ export function DashboardSidebar({
                 onClick={onNavigate}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-all",
+                  "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-colors duration-150",
                   active
                     ? "bg-navy-950 text-white shadow-xs"
                     : "text-ink-700 hover:bg-white/75 hover:text-navy-950",
@@ -332,7 +332,7 @@ export function DashboardSidebar({
                   onClick={onNavigate}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-all",
+                    "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-colors duration-150",
                     active
                       ? "bg-navy-950 text-white shadow-xs"
                       : "text-ink-700 hover:bg-white/75 hover:text-navy-950",
@@ -366,7 +366,7 @@ export function DashboardSidebar({
                   onClick={onNavigate}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-all",
+                    "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-colors duration-150",
                     active
                       ? "bg-navy-950 text-white shadow-xs"
                       : "text-ink-700 hover:bg-white/75 hover:text-navy-950",
@@ -388,7 +388,7 @@ export function DashboardSidebar({
                   onClick={onNavigate}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-all",
+                    "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-colors duration-150",
                     active
                       ? "bg-navy-950 text-white shadow-xs"
                       : "text-ink-700 hover:bg-white/75 hover:text-navy-950",
@@ -410,7 +410,7 @@ export function DashboardSidebar({
                   onClick={onNavigate}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-all",
+                    "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-colors duration-150",
                     active
                       ? "bg-navy-950 text-white shadow-xs"
                       : "text-ink-700 hover:bg-white/75 hover:text-navy-950",
@@ -432,7 +432,7 @@ export function DashboardSidebar({
         <Link
           href="/settings/account"
           onClick={onNavigate}
-          className="block rounded-xl bg-white/90 px-3 py-2.5 shadow-2xs ring-1 ring-navy-950/[0.05] transition-all hover:bg-white hover:shadow-xs"
+          className="block rounded-xl bg-white px-3 py-2.5 ring-1 ring-navy-950/[0.06] transition-colors duration-150 hover:bg-paper"
         >
           <div className="flex items-center justify-between gap-2">
             <p className="truncate text-[13px] font-semibold text-navy-950">
