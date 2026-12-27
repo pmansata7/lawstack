@@ -38,6 +38,7 @@ export function usePublicIntake(token: string) {
   const [progress, setProgress] = useState(0);
   const [evidenceNeeds, setEvidenceNeeds] = useState<IntakeMeta["evidenceNeeds"]>([]);
   const [unavailable, setUnavailable] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const loadMeta = useCallback(async () => {
     const res = await fetch(`/api/public/intake/${token}`);
@@ -69,13 +70,14 @@ export function usePublicIntake(token: string) {
       answer?: { questionId: string; answer: string };
     }) => {
       setSubmitting(true);
+      setSubmitError(null);
       try {
         const res = await fetch(`/api/public/intake/${token}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error ?? "Could not save your answers");
         setQuestions(data.nextQuestions ?? []);
         setComplete(Boolean(data.complete));
@@ -93,6 +95,7 @@ export function usePublicIntake(token: string) {
         };
       } catch (e) {
         const message = e instanceof Error ? e.message : "Something went wrong";
+        setSubmitError(message);
         toast.error(message);
         throw e;
       } finally {
@@ -111,6 +114,7 @@ export function usePublicIntake(token: string) {
     progress,
     evidenceNeeds,
     unavailable,
+    submitError,
     loadMeta,
     submitTurn,
     setQuestions,

@@ -55,7 +55,6 @@ import {
 } from "@/lib/client-intake/intake-slug";
 import { clientIntakeLinkError } from "@/lib/client-intake/validate-link";
 import { computeCaseWorkflowProgress } from "@/lib/cases/case-workflow-progress";
-import { parseAiJson } from "@/lib/drafting/resolve-ai-provider";
 import {
   DEFECTIVE_DRAFT_SECTIONS,
   INTAKE_EVAL_FIXTURES,
@@ -1132,9 +1131,9 @@ export const DETERMINISTIC_EVAL_SUITES: EvalSuiteDefinition[] = [
             caseStatus: "REVIEW",
           });
 
-          const parsedFence = parseAiJson('```json\n{"overallScore": 84}\n```') as {
-            overallScore?: number;
-          };
+          const parsedFence = parseCompletionJson<{ overallScore?: number }>(
+            '```json\n{"overallScore": 84}\n```',
+          );
 
           const assertions: EvalAssertion[] = [
             makeAssertion(

@@ -93,7 +93,13 @@ export async function executePublicIntakeTurn(
     if (error instanceof Error && error.message.includes("describing")) {
       return { ok: false, status: 400, error: error.message };
     }
-    console.error("Public client intake turn error:", error);
+    const errRecord = error as { status?: unknown; code?: unknown; message?: unknown };
+    console.error("Public client intake turn error:", {
+      linkId: link.id,
+      status: errRecord?.status,
+      code: errRecord?.code,
+      message: error instanceof Error ? error.message : String(error),
+    });
     return { ok: false, status: 500, error: "Something went wrong. Try again." };
   }
 }
