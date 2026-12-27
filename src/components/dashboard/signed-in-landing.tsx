@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { DashboardCaseCard } from "@/components/dashboard/case-card";
 import { DashboardHomeIntro } from "@/components/dashboard/dashboard-home";
+import type { OnboardingPayload } from "@/components/dashboard/getting-started-panel";
 import { cn } from "@/lib/utils";
 import {
   PRODUCT_CAPABILITIES,
@@ -38,6 +39,7 @@ interface SignedInLandingProps {
   loadError: string | null;
   orgMemberCount?: number;
   canInviteTeammates?: boolean;
+  initialOnboarding?: OnboardingPayload | null;
 }
 
 export function SignedInLanding({
@@ -51,6 +53,7 @@ export function SignedInLanding({
   loadError,
   orgMemberCount = 1,
   canInviteTeammates = false,
+  initialOnboarding,
 }: SignedInLandingProps) {
   const orientation = getOrgOrientationCopy(orgType);
   const metrics = aggregateWorkspaceMetrics(cases);
@@ -257,7 +260,7 @@ export function SignedInLanding({
         )}
 
         {/* Onboarding Checklist (renders only when incomplete and not dismissed by this user) */}
-        <DashboardHomeIntro />
+        <DashboardHomeIntro initialOnboarding={initialOnboarding} />
 
         {/* Compact 5-Stage Reference — only shown for brand-new workspaces with no matters yet */}
         {!hasCases && (

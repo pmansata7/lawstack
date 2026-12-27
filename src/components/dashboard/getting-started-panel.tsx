@@ -10,7 +10,7 @@ import { getAuthFetchHeaders } from "@/lib/auth/auth-fetch-headers";
 import type { OnboardingStepView } from "@/lib/onboarding/state";
 import { toast } from "sonner";
 
-type OnboardingPayload = {
+export type OnboardingPayload = {
   showPanel: boolean;
   steps: OnboardingStepView[];
 };
@@ -22,14 +22,23 @@ const STEP_ICONS: Record<string, typeof Brain> = {
   run_analysis: Brain,
 };
 
-export function GettingStartedPanel({ welcome }: { welcome?: boolean }) {
+export function GettingStartedPanel({
+  welcome,
+  initialData,
+}: {
+  welcome?: boolean;
+  initialData?: OnboardingPayload | null;
+}) {
   const searchParams = useSearchParams();
   const showWelcome = welcome || searchParams.get("welcome") === "1";
 
-  const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<OnboardingPayload | null>(null);
+  const [loading, setLoading] = useState(initialData === undefined);
+  const [data, setData] = useState<OnboardingPayload | null>(
+    initialData ?? null,
+  );
 
   useEffect(() => {
+    if (initialData !== undefined) return;
     let active = true;
 
     async function fetchOnboarding() {
@@ -62,7 +71,7 @@ export function GettingStartedPanel({ welcome }: { welcome?: boolean }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [initialData]);
 
   const dismiss = async () => {
     try {

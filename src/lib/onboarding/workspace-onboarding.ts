@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import { hasPlatformAiCredentials } from "@/lib/ai/provider";
 import { getEffectivePlatformEnv } from "@/lib/ai/platform-config";
@@ -11,7 +12,7 @@ import {
 
 import { pickPrimaryCase } from "@/lib/workspace/product-guide";
 
-export async function getWorkspaceOnboarding(
+export const getWorkspaceOnboarding = cache(async function getWorkspaceOnboarding(
   userId: string,
   organizationId: string,
   context?: { orgType?: string; role?: string; isSuperAdmin?: boolean },
@@ -86,7 +87,7 @@ export async function getWorkspaceOnboarding(
     !progress.dismissedAt && !onboardingComplete(steps);
 
   return { progress, steps, showPanel };
-}
+});
 
 export async function updateWorkspaceOnboarding(
   userId: string,
