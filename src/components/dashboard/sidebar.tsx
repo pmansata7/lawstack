@@ -131,7 +131,7 @@ export function DashboardSidebar({
     <aside
       aria-label="Workspace navigation"
       className={cn(
-        "flex h-full w-[17.5rem] shrink-0 flex-col border-r border-navy-950/[0.06] bg-surface",
+        "flex h-full w-[17.5rem] shrink-0 flex-col border-r border-white/10 bg-navy-950 text-white",
         className,
       )}
     >
@@ -142,9 +142,9 @@ export function DashboardSidebar({
           inDrawer && "pr-12",
         )}
       >
-        <Logo href="/dashboard" />
+        <Logo href="/dashboard" className="text-white" />
         {!inDrawer && (
-          <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-medium text-ink-600">
+          <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-white/70">
             {formatOrgTypeLabel(orgType)}
           </span>
         )}
@@ -154,9 +154,9 @@ export function DashboardSidebar({
       <div className="shrink-0 px-4 pt-0.5 pb-2.5">
         <Button
           asChild
-          className="h-9.5 w-full justify-center rounded-lg bg-navy-950 text-[13px] font-semibold text-white shadow-xs hover:bg-navy-900"
+          className="h-9.5 w-full justify-center rounded-lg bg-white text-[13px] font-semibold text-navy-950 shadow-xs hover:bg-brand-50"
         >
-          <Link href="/dashboard/cases/new" onClick={onNavigate}>
+          <Link href="/dashboard/cases/new" prefetch onClick={onNavigate}>
             <Plus className="h-4 w-4" />
             New matter
           </Link>
@@ -167,7 +167,7 @@ export function DashboardSidebar({
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-1.5">
         {/* Primary Workspace navigation */}
         <nav aria-label="Workspace" className="space-y-0.5">
-          <p className="px-3 pb-1 text-[11px] font-semibold text-ink-400">
+          <p className="px-3 pb-1 text-[11px] font-semibold text-white/45">
             Workspace
           </p>
           {PRIMARY_NAV.map((item) => {
@@ -176,13 +176,14 @@ export function DashboardSidebar({
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch
                 onClick={onNavigate}
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-colors duration-150",
                   active
-                    ? "bg-navy-950 text-white shadow-xs"
-                    : "text-ink-700 hover:bg-white/75 hover:text-navy-950",
+                    ? "bg-white text-navy-950 shadow-xs"
+                    : "text-white/80 hover:bg-white/10 hover:text-white",
                 )}
               >
                 <span className="flex items-center gap-2.5">
@@ -194,8 +195,8 @@ export function DashboardSidebar({
                     className={cn(
                       "rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums",
                       active
-                        ? "bg-white/15 text-white"
-                        : "bg-tint text-ink-600",
+                        ? "bg-navy-950/15 text-navy-950"
+                        : "bg-white/10 text-white/80",
                     )}
                   >
                     {caseCount}
@@ -209,7 +210,7 @@ export function DashboardSidebar({
         {/* Active / recent matter shortcut */}
         {latestCase && (
           <nav aria-label="Continue matter" className="space-y-0.5">
-            <p className="px-3 pb-1 text-[11px] font-semibold text-ink-400">
+            <p className="px-3 pb-1 text-[11px] font-semibold text-white/45">
               Continue
             </p>
             <Link
@@ -220,8 +221,8 @@ export function DashboardSidebar({
               className={cn(
                 "group flex items-start gap-2.5 rounded-lg px-3 py-2 text-left transition-colors duration-150",
                 isLatestCaseActive
-                  ? "bg-navy-950 text-white shadow-xs"
-                  : "text-ink-700 hover:bg-white/75 hover:text-navy-950",
+                  ? "bg-white text-navy-950 shadow-xs"
+                  : "text-white/80 hover:bg-white/10 hover:text-white",
               )}
             >
               <span
@@ -229,8 +230,8 @@ export function DashboardSidebar({
                 className={cn(
                   "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md transition-colors",
                   isLatestCaseActive
-                    ? "bg-white/15 text-white"
-                    : "bg-brand-50 text-brand-600 group-hover:bg-brand-100",
+                    ? "bg-navy-950/10 text-navy-950"
+                    : "bg-white/10 text-brand-200 group-hover:bg-white/15",
                 )}
               >
                 <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
@@ -239,7 +240,7 @@ export function DashboardSidebar({
                 <span
                   className={cn(
                     "block truncate text-[13px] font-medium leading-snug",
-                    isLatestCaseActive ? "text-white" : "text-navy-950",
+                    isLatestCaseActive ? "text-navy-950" : "text-white",
                   )}
                 >
                   {latestCase.title}
@@ -247,7 +248,7 @@ export function DashboardSidebar({
                 <span
                   className={cn(
                     "mt-0.5 block truncate text-[11px] leading-tight",
-                    isLatestCaseActive ? "text-white/70" : "text-ink-500",
+                    isLatestCaseActive ? "text-navy-950/70" : "text-white/55",
                   )}
                 >
                   {formatCaseStatusLabel(latestCase.status)}
@@ -260,7 +261,7 @@ export function DashboardSidebar({
         {/* Organization-scoped settings */}
         <nav aria-label="Organization settings" className="space-y-0.5">
           <p
-            className="truncate px-3 pb-1 text-[11px] font-semibold text-ink-400"
+            className="truncate px-3 pb-1 text-[11px] font-semibold text-white/45"
             title={`Organization settings for ${orgName}`}
           >
             Organization · {orgName}
@@ -276,8 +277,8 @@ export function DashboardSidebar({
                 className={cn(
                   "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-colors duration-150",
                   active
-                    ? "bg-navy-950 text-white shadow-xs"
-                    : "text-ink-700 hover:bg-white/75 hover:text-navy-950",
+                    ? "bg-white text-navy-950 shadow-xs"
+                    : "text-white/80 hover:bg-white/10 hover:text-white",
                 )}
               >
                 <span className="flex items-center gap-2.5">
@@ -291,7 +292,7 @@ export function DashboardSidebar({
 
         {/* Per-user Account settings */}
         <nav aria-label="Your account settings" className="space-y-0.5">
-          <p className="px-3 pb-1 text-[11px] font-semibold text-ink-400">
+          <p className="px-3 pb-1 text-[11px] font-semibold text-white/45">
             Your Account
           </p>
           {ACCOUNT_NAV.map((item) => {
@@ -305,8 +306,8 @@ export function DashboardSidebar({
                 className={cn(
                   "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-colors duration-150",
                   active
-                    ? "bg-navy-950 text-white shadow-xs"
-                    : "text-ink-700 hover:bg-white/75 hover:text-navy-950",
+                    ? "bg-white text-navy-950 shadow-xs"
+                    : "text-white/80 hover:bg-white/10 hover:text-white",
                 )}
               >
                 <span className="flex items-center gap-2.5">
@@ -321,7 +322,7 @@ export function DashboardSidebar({
         {/* Platform Admin navigation — strictly hidden from non-super-admin accounts */}
         {isSuperAdmin && (
           <nav aria-label="Platform Admin" className="space-y-0.5">
-            <p className="px-3 pb-1 text-[11px] font-semibold text-ink-400">
+            <p className="px-3 pb-1 text-[11px] font-semibold text-white/45">
               Platform Admin
             </p>
             {(() => {
@@ -334,8 +335,8 @@ export function DashboardSidebar({
                   className={cn(
                     "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-colors duration-150",
                     active
-                      ? "bg-navy-950 text-white shadow-xs"
-                      : "text-ink-700 hover:bg-white/75 hover:text-navy-950",
+                      ? "bg-white text-navy-950 shadow-xs"
+                      : "text-white/80 hover:bg-white/10 hover:text-white",
                   )}
                 >
                   <span className="flex items-center gap-2.5">
@@ -368,8 +369,8 @@ export function DashboardSidebar({
                   className={cn(
                     "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-colors duration-150",
                     active
-                      ? "bg-navy-950 text-white shadow-xs"
-                      : "text-ink-700 hover:bg-white/75 hover:text-navy-950",
+                      ? "bg-white text-navy-950 shadow-xs"
+                      : "text-white/80 hover:bg-white/10 hover:text-white",
                   )}
                 >
                   <span className="flex items-center gap-2.5">
@@ -390,8 +391,8 @@ export function DashboardSidebar({
                   className={cn(
                     "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-colors duration-150",
                     active
-                      ? "bg-navy-950 text-white shadow-xs"
-                      : "text-ink-700 hover:bg-white/75 hover:text-navy-950",
+                      ? "bg-white text-navy-950 shadow-xs"
+                      : "text-white/80 hover:bg-white/10 hover:text-white",
                   )}
                 >
                   <span className="flex items-center gap-2.5">
@@ -412,8 +413,8 @@ export function DashboardSidebar({
                   className={cn(
                     "flex items-center justify-between rounded-lg px-3 py-1.5 text-[13.5px] font-medium transition-colors duration-150",
                     active
-                      ? "bg-navy-950 text-white shadow-xs"
-                      : "text-ink-700 hover:bg-white/75 hover:text-navy-950",
+                      ? "bg-white text-navy-950 shadow-xs"
+                      : "text-white/80 hover:bg-white/10 hover:text-white",
                   )}
                 >
                   <span className="flex items-center gap-2.5">
@@ -428,17 +429,18 @@ export function DashboardSidebar({
       </div>
 
       {/* Account identity & sign out */}
-      <div className="shrink-0 border-t border-navy-950/[0.06] px-4 py-3">
+      <div className="shrink-0 border-t border-white/10 px-4 py-3">
         <Link
           href="/settings/account"
+          prefetch
           onClick={onNavigate}
-          className="block rounded-xl bg-white px-3 py-2.5 ring-1 ring-navy-950/[0.06] transition-colors duration-150 hover:bg-paper"
+          className="block rounded-xl bg-white/8 px-3 py-2.5 ring-1 ring-white/10 transition-colors duration-150 hover:bg-white/12"
         >
           <div className="flex items-center justify-between gap-2">
-            <p className="truncate text-[13px] font-semibold text-navy-950">
+            <p className="truncate text-[13px] font-semibold text-white">
               {orgName}
             </p>
-            <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-[10.5px] font-medium text-ink-500">
+            <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[10.5px] font-medium text-white/65">
               {isSuperAdmin
                 ? "Super Admin"
                 : isOrgAdminRole(role)
@@ -446,12 +448,12 @@ export function DashboardSidebar({
                   : formatRoleLabel(role)}
             </span>
           </div>
-          <p className="mt-0.5 truncate text-[11.5px] text-ink-500">{email}</p>
+          <p className="mt-0.5 truncate text-[11.5px] text-white/55">{email}</p>
         </Link>
         <Button
           variant="ghost"
           size="sm"
-          className="mt-1.5 h-8.5 w-full justify-start rounded-lg px-3 text-[12.5px] text-ink-600 hover:bg-white/75 hover:text-navy-950"
+          className="mt-1.5 h-8.5 w-full justify-start rounded-lg px-3 text-[12.5px] text-white/70 hover:bg-white/10 hover:text-white"
           onClick={handleLogout}
         >
           <LogOut className="mr-2 h-3.5 w-3.5" />

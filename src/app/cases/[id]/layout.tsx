@@ -1,11 +1,9 @@
-import { redirect } from "next/navigation";
-import { getSession } from "@/lib/auth/session";
-import { getCaseShellForSession } from "@/lib/cases/get-case-for-org";
-import { CaseNavWithWorkflow } from "@/components/cases/case-nav-workflow";
-import { CaseChatPanelLazy } from "@/components/cases/case-chat-panel-lazy";
+import { Suspense } from "react";
 import { MobileCaseStepNav } from "@/components/cases/mobile-case-step-nav";
-import Link from "next/link";
-import { Logo } from "@/components/brand/logo";
+import { WorkspaceNavigationProgress } from "@/components/dashboard/workspace-navigation-progress";
+import { CaseNavLoader } from "@/components/cases/case-nav-loader";
+import { CaseChatPanelLazy } from "@/components/cases/case-chat-panel-lazy";
+import { CaseMobileHeaderLoader } from "@/components/cases/case-mobile-header-loader";
 
 export default async function CaseLayout({
   children,
@@ -14,53 +12,56 @@ export default async function CaseLayout({
   children: React.ReactNode;
   params: Promise<{ id: string }>;
 }) {
-  const session = await getSession();
-  if (!session) redirect("/login");
-
   const { id } = await params;
-
-  let caseData;
-  try {
-    caseData = await getCaseShellForSession(session, id);
-  } catch (error) {
-    console.error("Case layout load error:", error);
-    throw error;
-  }
-
-  if (!caseData) redirect("/dashboard");
 
   return (
     <div className="flex h-dvh flex-col overflow-x-clip bg-paper">
-      <header className="flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-navy-950/[0.06] bg-surface px-3 pt-[env(safe-area-inset-top)] sm:px-4 lg:hidden">
-        <Logo href="/dashboard" showWordmark={false} className="shrink-0" />
-        <p className="min-w-0 flex-1 truncate text-center font-heading text-[13.5px] font-semibold text-navy-950">
-          {caseData.title}
-        </p>
-        <Link
-          href="/dashboard"
-          className="shrink-0 rounded-full bg-white px-3 py-1.5 text-[12px] font-medium text-ink-700 shadow-2xs ring-1 ring-navy-950/[0.06] hover:text-navy-950"
+      <WorkspaceNavigationProgress />
+
+      <header className="flex min-h-14 shrink-0 items-center gap-2 border-b border-navy-950/[0.06] bg-surface px-3 pt-[env(safe-area-inset-top)] sm:px-4 lg:hidden">
+        <Suspense
+          fallback={
+            <div className="flex w-full items-center justify-between gap-2">
+              <div className="h-6 w-6 rounded bg-tint" />
+              <div className="h-4 flex-1 rounded bg-tint" />
+              <div className="h-7 w-16 rounded-full bg-tint" />
+            </div>
+          }
         >
-          Matters
-        </Link>
+          <CaseMobileHeaderLoader caseId={id} />
+        </Suspense>
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <div className="hidden lg:flex">
-          <CaseNavWithWorkflow
-            caseId={id}
-            caseTitle={caseData.title}
-            claimCount={caseData._count.claims}
-            factsCount={caseData._count.facts}
-            evidenceCount={caseData._count.evidence}
-            analysesCount={caseData._count.analyses}
-            draftsCount={caseData._count.drafts}
-            caseStatus={caseData.status}
-          />
+        <div className="hidden min-h-0 lg:flex">
+          <Suspense
+            fallback={
+              <aside
+                className="w-64 shrink-0 animate-pulse border-r border-navy-950/[0.06] bg-surface"
+                aria-hidden
+              />
+            }
+          >
+            <CaseNavLoader caseId={id} />
+          </Suspense>
         </div>
 
         <div className="flex min-h-0 min-w-0 flex-1">
           <main className="min-h-0 min-w-0 flex-1 overflow-x-clip overflow-y-auto bg-paper">
-            {children}
+            <Suspense
+              fallback={
+                <div
+                  className="mx-auto max-w-5xl animate-pulse space-y-6 px-4 py-8 sm:px-6"
+                  aria-busy
+                  aria-label="Loading matter"
+                >
+                  <div className="h-8 w-56 rounded-lg bg-tint" />
+                  <div className="h-64 rounded-2xl bg-tint" />
+                </div>
+              }
+            >
+              {children}
+            </Suspense>
           </main>
           <CaseChatPanelLazy caseId={id} />
         </div>

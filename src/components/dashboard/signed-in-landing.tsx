@@ -63,56 +63,91 @@ export function SignedInLanding({
 
   return (
     <div className="min-h-full overflow-x-clip bg-paper">
-      {/* Workspace Header Band */}
-      <section className="relative overflow-hidden bg-paper">
-        <div className="mx-auto max-w-6xl px-4 pt-7 pb-5 sm:px-8 sm:pt-10 sm:pb-6">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-            <div className="min-w-0">
-              <p className="section-kicker break-words">
+      {/* Command band — featured matter on navy when the docket has work */}
+      <section
+        className={cn(
+          "relative overflow-hidden",
+          hasCases ? "bg-navy-950 text-white" : "bg-paper",
+        )}
+      >
+        <div className="mx-auto max-w-6xl px-4 pt-7 pb-6 sm:px-8 sm:pt-9 sm:pb-8">
+          <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+            <div className="min-w-0 flex-1">
+              <p
+                className={cn(
+                  "section-kicker break-words",
+                  hasCases && "text-white/55",
+                )}
+              >
                 {orientation.eyebrow} · {orgName}
               </p>
-              <h1 className="heading-display mt-2 text-balance text-[26px] leading-[1.12] sm:text-[34px]">
-                {hasCases
-                  ? orientation.headlineActive
-                  : orientation.headlineEmpty}
-              </h1>
-              {!hasCases && (
-                <p className="mt-3 max-w-xl text-pretty text-[14.5px] leading-[1.65] text-ink-600 sm:text-[15px]">
-                  {orientation.description}
-                </p>
+
+              {hasCases && latestCase ? (
+                <>
+                  <p className="mt-2 text-[12px] font-semibold uppercase tracking-[0.06em] text-white/50">
+                    Active matter
+                  </p>
+                  <h1 className="heading-display mt-1 text-balance text-[26px] leading-[1.12] text-white sm:text-[32px]">
+                    {latestCase.title.split(" (")[0]}
+                  </h1>
+                  <p className="mt-2 text-[14px] text-white/65">
+                    {formatCaseStatusLabel(latestCase.status)} ·{" "}
+                    {formatCourtTypeLabel(latestCase.courtType)} ·{" "}
+                    {metrics.factCount} facts on record
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h1 className="heading-display mt-2 text-balance text-[26px] leading-[1.12] sm:text-[34px]">
+                    {orientation.headlineEmpty}
+                  </h1>
+                  <p className="mt-3 max-w-xl text-pretty text-[14.5px] leading-[1.65] text-ink-600 sm:text-[15px]">
+                    {orientation.description}
+                  </p>
+                </>
               )}
             </div>
 
-            <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
-              <Button
-                asChild
-                className="h-10 w-full rounded-full bg-navy-950 px-5 text-[13.5px] font-semibold text-white shadow-xs hover:bg-navy-900 sm:w-auto"
-              >
-                <Link href="/dashboard/cases/new">
-                  <Plus className="h-4 w-4" />
-                  New matter
-                </Link>
-              </Button>
-
-              {latestCase && (
+            <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+              {latestCase && hasCases && (
                 <Button
                   asChild
-                  variant="outline"
-                  className="h-10 w-full rounded-full border-navy-950/12 bg-white px-4.5 text-[13px] font-semibold text-navy-950 shadow-2xs hover:bg-surface sm:w-auto"
+                  className="h-10 w-full rounded-full bg-white px-5 text-[13.5px] font-semibold text-navy-950 shadow-xs hover:bg-brand-50 sm:w-auto"
                 >
                   <Link
                     href={getCaseResumeHref(latestCase.id, latestCase.status)}
+                    prefetch
                   >
-                    Resume {latestCase.title.split(" (")[0]}
+                    Open matter
                     <ArrowRight className="ml-1.5 h-3.5 w-3.5 shrink-0" />
                   </Link>
                 </Button>
               )}
 
+              <Button
+                asChild
+                variant={hasCases ? "outline" : "default"}
+                className={cn(
+                  "h-10 w-full rounded-full px-5 text-[13.5px] font-semibold sm:w-auto",
+                  hasCases
+                    ? "border-white/25 bg-transparent text-white hover:bg-white/10 hover:text-white"
+                    : "bg-navy-950 text-white shadow-xs hover:bg-navy-900",
+                )}
+              >
+                <Link href="/dashboard/cases/new" prefetch>
+                  <Plus className="h-4 w-4" />
+                  New matter
+                </Link>
+              </Button>
+
               {!aiReady && isSuperAdmin && (
                 <Link
                   href={SUPER_ADMIN_PATH}
-                  className="inline-flex items-center justify-center gap-1.5 px-2 py-1.5 text-[13px] font-semibold text-brand-600 hover:underline sm:justify-start"
+                  prefetch
+                  className={cn(
+                    "inline-flex items-center justify-center gap-1.5 px-2 py-1.5 text-[13px] font-semibold hover:underline sm:justify-start",
+                    hasCases ? "text-brand-200" : "text-brand-600",
+                  )}
                 >
                   Configure platform AI
                   <ArrowRight className="h-3.5 w-3.5" />
@@ -146,40 +181,47 @@ export function SignedInLanding({
           )}
 
           {/* Workspace metrics — single docket strip */}
-          <dl className="mt-6 grid grid-cols-2 overflow-hidden rounded-2xl border border-navy-950/[0.07] bg-white sm:grid-cols-4">
-            <div className="min-w-0 border-b border-navy-950/[0.06] px-4 py-3.5 sm:border-b-0 sm:border-r">
-              <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-500">
-                <FolderOpen className="h-3.5 w-3.5 text-ink-400" aria-hidden />
+          <dl
+            className={cn(
+              "mt-6 grid grid-cols-2 overflow-hidden rounded-2xl border sm:grid-cols-4 [&>div]:border-b [&>div]:border-r [&>div]:px-4 [&>div]:py-3.5 max-sm:[&>div:nth-child(odd)]:border-r-0 sm:[&>div]:border-b-0 sm:[&>div:nth-child(4)]:border-r-0 max-sm:[&>div:nth-child(3)]:border-b max-sm:[&>div:nth-child(4)]:border-r-0",
+              hasCases
+                ? "border-white/12 bg-white/6 [&>div]:border-white/10 [&_dt]:text-white/55 [&_dd]:text-white [&_dt_svg]:text-white/45"
+                : "border-navy-950/[0.07] bg-white [&>div]:border-navy-950/[0.06] [&_dt]:text-ink-500 [&_dd]:text-navy-950 [&_dt_svg]:text-ink-400",
+            )}
+          >
+            <div className="min-w-0">
+              <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.04em]">
+                <FolderOpen className="h-3.5 w-3.5" aria-hidden />
                 Active matters
               </dt>
-              <dd className="mt-1 font-heading text-[22px] font-semibold tabular-nums tracking-tight text-navy-950">
+              <dd className="mt-1 font-heading text-[22px] font-semibold tabular-nums tracking-tight">
                 {metrics.caseCount}
               </dd>
             </div>
 
-            <div className="min-w-0 border-b border-navy-950/[0.06] px-4 py-3.5 sm:border-b-0 sm:border-r">
-              <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-500">
-                <FileText className="h-3.5 w-3.5 text-ink-400" aria-hidden />
+            <div className="min-w-0">
+              <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.04em]">
+                <FileText className="h-3.5 w-3.5" aria-hidden />
                 Record logged
               </dt>
-              <dd className="mt-1 truncate text-[13.5px] font-semibold tabular-nums text-navy-950">
+              <dd className="mt-1 truncate text-[13.5px] font-semibold tabular-nums">
                 {metrics.factCount} facts · {metrics.evidenceCount} exhibits
               </dd>
             </div>
 
-            <div className="min-w-0 border-r border-navy-950/[0.06] px-4 py-3.5 max-sm:border-b max-sm:border-r-0">
-              <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-500">
-                <CheckCircle2 className="h-3.5 w-3.5 text-ink-400" aria-hidden />
+            <div className="min-w-0">
+              <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.04em]">
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
                 Work product
               </dt>
-              <dd className="mt-1 truncate text-[13.5px] font-semibold tabular-nums text-navy-950">
+              <dd className="mt-1 truncate text-[13.5px] font-semibold tabular-nums">
                 {metrics.analysisCount} analyses · {metrics.draftCount} drafts
               </dd>
             </div>
 
-            <div className="min-w-0 px-4 py-3.5">
-              <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-500">
-                <Cpu className="h-3.5 w-3.5 text-ink-400" aria-hidden />
+            <div className="min-w-0">
+              <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.04em]">
+                <Cpu className="h-3.5 w-3.5" aria-hidden />
                 AI engine
               </dt>
               <dd className="mt-1 truncate text-[13.5px] font-semibold">
@@ -201,7 +243,12 @@ export function SignedInLanding({
                   </span>
                 )}
               </dd>
-              <p className="mt-0.5 truncate text-[11px] text-ink-500">
+              <p
+                className={cn(
+                  "mt-0.5 truncate text-[11px]",
+                  hasCases ? "text-white/50" : "text-ink-500",
+                )}
+              >
                 {formatOrgTypeLabel(orgType)} · {formatRoleLabel(role)}
               </p>
             </div>
@@ -310,33 +357,27 @@ export function SignedInLanding({
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <ul className="divide-y divide-navy-950/[0.06] rounded-2xl border border-navy-950/[0.07] bg-white">
             {PRODUCT_CAPABILITIES.map((cap) => (
-              <article
-                key={cap.id}
-                className="surface-card-interactive flex min-w-0 flex-col justify-between p-5"
-              >
-                <div className="min-w-0">
-                  <p className="text-[12px] font-semibold text-brand-600">
-                    {cap.eyebrow}
-                  </p>
-                  <h3 className="mt-1 font-heading text-[17px] font-semibold tracking-[-0.02em] text-navy-950">
-                    {cap.title}
-                  </h3>
-                  <p className="mt-1.5 text-[13.5px] leading-[1.6] text-ink-600">
-                    {cap.description}
-                  </p>
-                </div>
+              <li key={cap.id}>
                 <Link
                   href={cap.href}
-                  className="group mt-4 inline-flex w-fit items-center gap-1.5 text-[13px] font-semibold text-navy-950 transition-colors hover:text-brand-600"
+                  prefetch
+                  className="group flex items-center justify-between gap-4 px-4 py-3.5 transition-colors hover:bg-paper sm:px-5"
                 >
-                  {cap.linkLabel}
-                  <ArrowRight className="h-3.5 w-3.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold text-brand-600">
+                      {cap.eyebrow}
+                    </p>
+                    <p className="mt-0.5 font-heading text-[15px] font-semibold text-navy-950">
+                      {cap.title}
+                    </p>
+                  </div>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-ink-400 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-600" />
                 </Link>
-              </article>
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
 
         {latestCase && (
