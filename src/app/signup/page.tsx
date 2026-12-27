@@ -287,7 +287,7 @@ function SignupContent() {
     <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-paper px-4 py-6 sm:py-8">
       <div
         aria-hidden
-        className="pointer-events-none absolute -top-24 left-1/2 h-[380px] w-[680px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(0,88,232,0.06),transparent_70%)] blur-2xl"
+        className="pointer-events-none absolute -top-24 left-1/2 h-[380px] w-[680px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(0,88,232,0.045),transparent_72%)]"
       />
       <Card className="surface-card-lg relative w-full max-w-md border-0 p-0">
         <CardHeader className="px-5 pt-6 pb-1 text-center sm:px-7">
