@@ -10,12 +10,22 @@ import {
   isValidAiProvider,
   type AiProvider,
 } from "@/lib/ai/provider";
+import {
+  getEffectivePlatformEnvDetails,
+  PLATFORM_AI_CONFIG_ID,
+} from "@/lib/ai/platform-config";
+import type { PlatformProviderCredentialStatus } from "@/lib/ai/platform-config-core";
+import { encryptSecret } from "@/lib/security/secret-crypto";
 
 export { isValidAiProvider };
 
 export interface PlatformEnvStatus {
   defaultProvider: AiProvider;
   defaultModel: string | null;
+  awsRegion: string;
+  dedicatedEncryptionKey: boolean;
+  updatedByEmail: string | null;
+  updatedAt: string | null;
   providers: {
     openai: boolean;
     openrouter: boolean;
@@ -24,6 +34,28 @@ export interface PlatformEnvStatus {
     resend: boolean;
     twilio: boolean;
   };
+  aiKeyStatus: {
+    openai: PlatformProviderCredentialStatus;
+    openrouter: PlatformProviderCredentialStatus;
+    anthropic: PlatformProviderCredentialStatus;
+    bedrock: PlatformProviderCredentialStatus;
+  };
+}
+
+export interface UpdatePlatformAiConfigInput {
+  defaultProvider?: string | null;
+  defaultModel?: string | null;
+  clearDefaultModel?: boolean;
+  openaiSecret?: string;
+  clearOpenaiSecret?: boolean;
+  openrouterSecret?: string;
+  clearOpenrouterSecret?: boolean;
+  anthropicSecret?: string;
+  clearAnthropicSecret?: boolean;
+  awsAccessKeyId?: string;
+  awsSecretAccessKey?: string;
+  awsRegion?: string | null;
+  clearBedrockCredentials?: boolean;
 }
 
 export interface SanitizedOrgAiSetting {
@@ -50,28 +82,149 @@ export interface UpdateOrgAiSettingInput {
   resetToPlatformDefault?: boolean;
 }
 
-export function getPlatformEnvStatus(): PlatformEnvStatus {
+export async function getPlatformEnvStatus(): Promise<PlatformEnvStatus> {
+  const details = await getEffectivePlatformEnvDetails();
+  const effectiveEnv = details.env;
+
   return {
-    defaultProvider: getPlatformDefaultProvider(),
-    defaultModel: process.env.AI_MODEL?.trim() || null,
+    defaultProvider: getPlatformDefaultProvider(effectiveEnv),
+    defaultModel: effectiveEnv.AI_MODEL?.trim() || null,
+    awsRegion: details.awsRegion,
+    dedicatedEncryptionKey: details.dedicatedEncryptionKey,
+    updatedByEmail: details.updatedByEmail,
+    updatedAt: details.updatedAt,
     providers: {
-      openai: hasPlatformCredentialsForProvider("openai"),
-      openrouter: hasPlatformCredentialsForProvider("openrouter"),
-      anthropic: hasPlatformCredentialsForProvider("anthropic"),
-      bedrock: hasPlatformCredentialsForProvider("bedrock"),
-      resend: Boolean(process.env.RESEND_API_KEY?.trim()),
+      openai: hasPlatformCredentialsForProvider("openai", effectiveEnv),
+      openrouter: hasPlatformCredentialsForProvider("openrouter", effectiveEnv),
+      anthropic: hasPlatformCredentialsForProvider("anthropic", effectiveEnv),
+      bedrock: hasPlatformCredentialsForProvider("bedrock", effectiveEnv),
+      resend: Boolean(effectiveEnv.RESEND_API_KEY?.trim()),
       twilio: Boolean(
-        process.env.TWILIO_ACCOUNT_SID?.trim() &&
-          process.env.TWILIO_AUTH_TOKEN?.trim(),
+        effectiveEnv.TWILIO_ACCOUNT_SID?.trim() &&
+          effectiveEnv.TWILIO_AUTH_TOKEN?.trim(),
       ),
     },
+    aiKeyStatus: {
+      openai: {
+        configured: details.sources.openai !== "none",
+        source: details.sources.openai,
+        hasDbKey: details.hasDbKeys.openai,
+        hasEnvKey: details.hasEnvKeys.openai,
+      },
+      openrouter: {
+        configured: details.sources.openrouter !== "none",
+        source: details.sources.openrouter,
+        hasDbKey: details.hasDbKeys.openrouter,
+        hasEnvKey: details.hasEnvKeys.openrouter,
+      },
+      anthropic: {
+        configured: details.sources.anthropic !== "none",
+        source: details.sources.anthropic,
+        hasDbKey: details.hasDbKeys.anthropic,
+        hasEnvKey: details.hasEnvKeys.anthropic,
+      },
+      bedrock: {
+        configured: details.sources.bedrock !== "none",
+        source: details.sources.bedrock,
+        hasDbKey: details.hasDbKeys.bedrock,
+        hasEnvKey: details.hasEnvKeys.bedrock,
+      },
+    },
   };
+}
+
+function resolveEncryptedUpdate(
+  rawValue: string | undefined,
+  clear: boolean | undefined,
+): string | null | undefined {
+  if (clear) return null;
+  const trimmed = typeof rawValue === "string" ? rawValue.trim() : "";
+  if (!trimmed) return undefined;
+  return encryptSecret(trimmed);
+}
+
+export async function updatePlatformAiConfigForSuperAdmin(
+  input: UpdatePlatformAiConfigInput,
+  updatedByEmail: string,
+): Promise<PlatformEnvStatus> {
+  const defaultProviderUpdate =
+    input.defaultProvider === null
+      ? null
+      : isValidAiProvider(input.defaultProvider)
+        ? input.defaultProvider
+        : undefined;
+
+  const trimmedModel =
+    typeof input.defaultModel === "string" ? input.defaultModel.trim() : "";
+  const defaultModelUpdate = input.clearDefaultModel
+    ? null
+    : input.defaultModel !== undefined
+      ? trimmedModel || null
+      : undefined;
+
+  const trimmedAwsRegion =
+    typeof input.awsRegion === "string" ? input.awsRegion.trim() : "";
+  const awsRegionUpdate = input.clearBedrockCredentials
+    ? null
+    : input.awsRegion !== undefined
+      ? trimmedAwsRegion || null
+      : undefined;
+
+  const openaiUpdate = resolveEncryptedUpdate(
+    input.openaiSecret,
+    input.clearOpenaiSecret,
+  );
+  const openrouterUpdate = resolveEncryptedUpdate(
+    input.openrouterSecret,
+    input.clearOpenrouterSecret,
+  );
+  const anthropicUpdate = resolveEncryptedUpdate(
+    input.anthropicSecret,
+    input.clearAnthropicSecret,
+  );
+  const awsAccessKeyIdUpdate = resolveEncryptedUpdate(
+    input.awsAccessKeyId,
+    input.clearBedrockCredentials,
+  );
+  const awsSecretAccessKeyUpdate = resolveEncryptedUpdate(
+    input.awsSecretAccessKey,
+    input.clearBedrockCredentials,
+  );
+
+  await prisma.platformAiConfig.upsert({
+    where: { id: PLATFORM_AI_CONFIG_ID },
+    create: {
+      id: PLATFORM_AI_CONFIG_ID,
+      defaultProvider: defaultProviderUpdate ?? null,
+      defaultModel: defaultModelUpdate ?? null,
+      openaiApiKey: openaiUpdate ?? null,
+      openrouterApiKey: openrouterUpdate ?? null,
+      anthropicApiKey: anthropicUpdate ?? null,
+      awsAccessKeyId: awsAccessKeyIdUpdate ?? null,
+      awsSecretAccessKey: awsSecretAccessKeyUpdate ?? null,
+      awsRegion: awsRegionUpdate ?? null,
+      updatedByEmail,
+    },
+    update: {
+      defaultProvider: defaultProviderUpdate,
+      defaultModel: defaultModelUpdate,
+      openaiApiKey: openaiUpdate,
+      openrouterApiKey: openrouterUpdate,
+      anthropicApiKey: anthropicUpdate,
+      awsAccessKeyId: awsAccessKeyIdUpdate,
+      awsSecretAccessKey: awsSecretAccessKeyUpdate,
+      awsRegion: awsRegionUpdate,
+      updatedByEmail,
+    },
+  });
+
+  return getPlatformEnvStatus();
 }
 
 export async function listOrganizationAiSettingsForSuperAdmin(): Promise<
   SanitizedOrgAiSetting[]
 > {
-  const [organizations, aiSettings] = await Promise.all([
+  const [organizations, aiSettings, platformDetails] = await Promise.all([
     prisma.organization.findMany({
       orderBy: { createdAt: "asc" },
       select: {
@@ -97,11 +250,15 @@ export async function listOrganizationAiSettingsForSuperAdmin(): Promise<
         updatedAt: true,
       },
     }),
+    getEffectivePlatformEnvDetails(),
   ]);
 
   const byOrgId = new Map(aiSettings.map((row) => [row.organizationId, row]));
-  const platformProvider = getPlatformDefaultProvider();
-  const platformModel = getPlatformDefaultModel(platformProvider);
+  const platformProvider = getPlatformDefaultProvider(platformDetails.env);
+  const platformModel = getPlatformDefaultModel(
+    platformProvider,
+    platformDetails.env,
+  );
 
   return organizations.map((org) => {
     const setting = byOrgId.get(org.id);
@@ -135,26 +292,30 @@ export async function listOrganizationAiSettingsForSuperAdmin(): Promise<
 export async function updateOrganizationAiSettingForSuperAdmin(
   input: UpdateOrgAiSettingInput,
 ): Promise<SanitizedOrgAiSetting | null> {
-  const org = await prisma.organization.findUnique({
-    where: { id: input.organizationId },
-    select: {
-      id: true,
-      name: true,
-      type: true,
-      _count: { select: { members: true } },
-    },
-  });
+  const [org, platformDetails] = await Promise.all([
+    prisma.organization.findUnique({
+      where: { id: input.organizationId },
+      select: {
+        id: true,
+        name: true,
+        type: true,
+        _count: { select: { members: true } },
+      },
+    }),
+    getEffectivePlatformEnvDetails(),
+  ]);
 
   if (!org) {
     return null;
   }
+
+  const platformProvider = getPlatformDefaultProvider(platformDetails.env);
 
   if (input.resetToPlatformDefault) {
     await prisma.aiSetting.deleteMany({
       where: { organizationId: org.id },
     });
 
-    const platformProvider = getPlatformDefaultProvider();
     return {
       organizationId: org.id,
       organizationName: org.name,
@@ -162,7 +323,7 @@ export async function updateOrganizationAiSettingForSuperAdmin(
       memberCount: org._count.members,
       hasCustomRouting: false,
       provider: platformProvider,
-      model: getPlatformDefaultModel(platformProvider),
+      model: getPlatformDefaultModel(platformProvider, platformDetails.env),
       analysisModel: "",
       draftingModel: "",
       temperature: 0.7,
@@ -172,7 +333,7 @@ export async function updateOrganizationAiSettingForSuperAdmin(
 
   const provider: AiProvider = isValidAiProvider(input.provider)
     ? input.provider
-    : getPlatformDefaultProvider();
+    : platformProvider;
 
   const trimmedModel =
     typeof input.model === "string" && input.model.trim()
@@ -245,7 +406,7 @@ export async function updateOrganizationAiSettingForSuperAdmin(
 
   const resolvedProvider: AiProvider = isValidAiProvider(updated.provider)
     ? updated.provider
-    : getPlatformDefaultProvider();
+    : platformProvider;
 
   return {
     organizationId: org.id,

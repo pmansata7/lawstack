@@ -13,9 +13,9 @@ import {
 import { AdminApiKeysPanel } from "@/components/admin/admin-api-keys-panel";
 
 export const metadata: Metadata = {
-  title: "Super Admin — Platform Keys & AI · Lawstack",
+  title: "Super Admin — Platform AI & Routing · Lawstack",
   description:
-    "Super admin status for Lawstack platform environment keys and organization AI model routing.",
+    "Super admin controls for Lawstack platform credentials and per-organization AI model routing.",
 };
 
 export default async function AdminPage() {
@@ -29,7 +29,7 @@ export default async function AdminPage() {
 
   const [organizations, platformEnv] = await Promise.all([
     listOrganizationAiSettingsForSuperAdmin(),
-    Promise.resolve(getPlatformEnvStatus()),
+    getPlatformEnvStatus(),
   ]);
 
   return (

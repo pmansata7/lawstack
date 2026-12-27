@@ -68,7 +68,7 @@ export async function runClientIntakeTurn(
 
   if (link.caseId) {
     const result = await runAdaptiveIntakeTurn(link.caseId, link.organizationId, input, {
-      getProvider: () => Promise.resolve(resolvePlatformClientIntakeProvider()),
+      getProvider: () => resolvePlatformClientIntakeProvider(),
     });
     const evidenceNeeds = (result.evidenceRequests ?? []) as EvidenceNeed[];
     if (result.complete) {
@@ -127,7 +127,7 @@ async function runStandaloneClientIntakeTurn(
   if (input.narrative?.trim()) {
     messages.push({ role: "user", content: `Narrative: ${input.narrative.trim()}` });
 
-    const provider = resolvePlatformClientIntakeProvider();
+    const provider = await resolvePlatformClientIntakeProvider();
     const caseResult = await provider.generateCompletion(
       [
         { role: "system", content: buildCaseIntakeSystemPrompt() },
@@ -154,7 +154,7 @@ async function runStandaloneClientIntakeTurn(
       ? getDefendantIntakeQuestions()
       : getIntakeQuestionsForClaims(claimTypes);
 
-  const provider = resolvePlatformClientIntakeProvider();
+  const provider = await resolvePlatformClientIntakeProvider();
 
   if (input.answer) {
     const question = catalog.find((q) => q.id === input.answer!.questionId);
@@ -290,9 +290,11 @@ async function runStandaloneClientIntakeTurn(
 }
 
 export async function getPublicIntakeMeta(link: ClientIntakeLink) {
-  const withPin = await ensureClientIntakeVoicePin(link);
-  const voice = getPublicVoiceIntakeConfig();
-  const intakeAvailable = isPlatformClientIntakeAiConfigured();
+  const [withPin, voice, intakeAvailable] = await Promise.all([
+    ensureClientIntakeVoicePin(link),
+    getPublicVoiceIntakeConfig(),
+    isPlatformClientIntakeAiConfigured(),
+  ]);
 
   const org = await prisma.organization.findUnique({
     where: { id: link.organizationId },

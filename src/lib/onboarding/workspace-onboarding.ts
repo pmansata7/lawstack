@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { hasPlatformAiCredentials } from "@/lib/ai/provider";
+import { getEffectivePlatformEnv } from "@/lib/ai/platform-config";
 import {
   buildOnboardingSteps,
   onboardingComplete,
@@ -26,7 +27,7 @@ export async function getWorkspaceOnboarding(
 
   const progress = parseOnboardingProgress(member?.onboarding);
 
-  const [caseAgg, orgCases] = await Promise.all([
+  const [caseAgg, orgCases, effectiveEnv] = await Promise.all([
     prisma.case.aggregate({
       where: { organizationId },
       _count: { id: true },
@@ -47,9 +48,10 @@ export async function getWorkspaceOnboarding(
       take: 50,
       orderBy: { updatedAt: "desc" },
     }),
+    getEffectivePlatformEnv(),
   ]);
 
-  const aiReady = hasPlatformAiCredentials();
+  const aiReady = hasPlatformAiCredentials(effectiveEnv);
   const caseCount = caseAgg._count.id;
   const hasFactsOrEvidence = orgCases.some(
     (c) => c._count.facts > 0 || c._count.evidence > 0,

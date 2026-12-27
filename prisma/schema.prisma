@@ -577,6 +577,23 @@ model AiSetting {
   @@map("ai_settings")
 }
 
+model PlatformAiConfig {
+  id                 String   @id @default("default")
+  defaultProvider    String?  @map("default_provider") // openai / openrouter / anthropic / bedrock
+  defaultModel       String?  @map("default_model")
+  openaiApiKey       String?  @map("openai_api_key") // encrypted
+  openrouterApiKey   String?  @map("openrouter_api_key") // encrypted
+  anthropicApiKey    String?  @map("anthropic_api_key") // encrypted
+  awsAccessKeyId     String?  @map("aws_access_key_id") // encrypted
+  awsSecretAccessKey String?  @map("aws_secret_access_key") // encrypted
+  awsRegion          String?  @map("aws_region")
+  updatedByEmail     String?  @map("updated_by_email")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  @@map("platform_ai_config")
+}
+
 // ─── Per-User Integrations ──────────────────────────────────────────
 // Personal connector credentials scoped strictly to the owning Supabase user.
 
