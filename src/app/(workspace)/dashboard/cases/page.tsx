@@ -4,7 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { caseListWhere } from "@/lib/cases/case-access";
-import { CasesDirectory } from "@/components/dashboard/cases-directory";
+import { CasesDirectoryLazy } from "@/components/dashboard/cases-directory-lazy";
 import type { WorkspaceCaseSummary } from "@/lib/workspace/product-guide";
 
 export const metadata: Metadata = {
@@ -63,7 +63,7 @@ export default async function DashboardCasesPage() {
   }));
 
   return (
-    <CasesDirectory
+    <CasesDirectoryLazy
       orgName={session.orgName}
       cases={serializedCases}
       loadError={loadError}

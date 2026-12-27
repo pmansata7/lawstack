@@ -1,19 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getAuthFetchHeaders } from "@/lib/auth/auth-fetch-headers";
+import type { OrgAnalyticsSummary } from "@/lib/analytics/org-summary";
 
-export function AnalyticsDashboard() {
-  const [summary, setSummary] = useState<{
-    casesCreated: number;
-    draftsGenerated: number;
-    analysesRun: number;
-    intakeCompleted: number;
-    events: Array<{ name: string; count: number }>;
-  } | null>(null);
+export function AnalyticsDashboard({
+  initialSummary,
+}: {
+  initialSummary?: OrgAnalyticsSummary;
+}) {
+  const [summary, setSummary] = useState<OrgAnalyticsSummary | null>(
+    initialSummary ?? null,
+  );
 
   useEffect(() => {
+    if (initialSummary) return;
     void (async () => {
       const headers = await getAuthFetchHeaders();
       const res = await fetch("/api/analytics/summary", {
@@ -22,25 +23,45 @@ export function AnalyticsDashboard() {
       });
       if (res.ok) setSummary(await res.json());
     })();
-  }, []);
+  }, [initialSummary]);
 
-  if (!summary) return null;
+  if (!summary) {
+    return (
+      <div
+        aria-busy
+        className="h-40 animate-pulse rounded-2xl bg-tint"
+        aria-label="Loading analytics"
+      />
+    );
+  }
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <MetricCard title="Matters (30d)" value={summary.casesCreated} />
-        <MetricCard title="Analyses" value={summary.analysesRun} />
-        <MetricCard title="Drafts" value={summary.draftsGenerated} />
-        <MetricCard title="Intakes completed" value={summary.intakeCompleted} />
-      </div>
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Event breakdown (30 days)</CardTitle>
-        </CardHeader>
-        <CardContent className="text-sm">
+      <dl className="grid grid-cols-2 overflow-hidden rounded-2xl border border-navy-950/[0.07] bg-white sm:grid-cols-4">
+        <MetricCell label="Matters (30d)" value={summary.casesCreated} />
+        <MetricCell
+          label="Analyses"
+          value={summary.analysesRun}
+          className="sm:border-l sm:border-navy-950/[0.06]"
+        />
+        <MetricCell
+          label="Drafts"
+          value={summary.draftsGenerated}
+          className="border-t border-navy-950/[0.06] sm:border-t-0 sm:border-l"
+        />
+        <MetricCell
+          label="Intakes completed"
+          value={summary.intakeCompleted}
+          className="border-t border-navy-950/[0.06] sm:border-t-0 sm:border-l"
+        />
+      </dl>
+      <section className="rounded-2xl border border-navy-950/[0.07] bg-white px-4 py-4 sm:px-5">
+        <h2 className="font-heading text-[15px] font-semibold text-navy-950">
+          Event breakdown (30 days)
+        </h2>
+        <div className="mt-3 text-sm">
           {summary.events.length === 0 ? (
-            <p className="text-muted-foreground">
+            <p className="text-ink-500">
               No organization events recorded in the last 30 days yet.
             </p>
           ) : (
@@ -50,33 +71,39 @@ export function AnalyticsDashboard() {
                   key={e.name}
                   className="flex items-baseline justify-between gap-3"
                 >
-                  <span className="min-w-0 break-all font-mono text-xs">
+                  <span className="min-w-0 break-all font-mono text-xs text-ink-600">
                     {e.name}
                   </span>
-                  <span className="shrink-0 tabular-nums">{e.count}</span>
+                  <span className="shrink-0 tabular-nums font-medium text-navy-950">
+                    {e.count}
+                  </span>
                 </li>
               ))}
             </ul>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </section>
     </div>
   );
 }
 
-function MetricCard({ title, value }: { title: string; value: number }) {
+function MetricCell({
+  label,
+  value,
+  className = "",
+}: {
+  label: string;
+  value: number;
+  className?: string;
+}) {
   return (
-    <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="text-xs font-medium text-ink-500 sm:text-sm">
-          {title}
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <p className="font-heading text-2xl font-bold tracking-[-0.03em] text-navy-950 tabular-nums sm:text-3xl">
-          {value}
-        </p>
-      </CardContent>
-    </Card>
+    <div className={`min-w-0 px-4 py-3.5 ${className}`}>
+      <dt className="text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-500">
+        {label}
+      </dt>
+      <dd className="mt-1 font-heading text-[22px] font-semibold tabular-nums tracking-tight text-navy-950">
+        {value}
+      </dd>
+    </div>
   );
 }

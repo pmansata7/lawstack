@@ -1,9 +1,14 @@
+import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth/session";
+import { loadOrgAnalyticsSummary } from "@/lib/analytics/org-summary";
 import { AnalyticsDashboard } from "@/components/settings/analytics-dashboard";
 import { ScopeBadge } from "@/components/settings/scope-badge";
 
 export default async function AnalyticsSettingsPage() {
   const session = await getSession();
+  if (!session) redirect("/login");
+
+  const summary = await loadOrgAnalyticsSummary(session.orgId);
 
   return (
     <div className="mx-auto max-w-5xl p-4 sm:p-8">
@@ -19,7 +24,7 @@ export default async function AnalyticsSettingsPage() {
         last 30 days.
       </p>
       <div className="mt-6 sm:mt-8">
-        <AnalyticsDashboard />
+        <AnalyticsDashboard initialSummary={summary} />
       </div>
     </div>
   );
