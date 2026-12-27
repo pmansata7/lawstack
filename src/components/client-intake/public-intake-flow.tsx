@@ -88,7 +88,7 @@ export function PublicIntakeFlow({ token }: { token: string }) {
           </div>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-navy-950/10">
             <div
-              className="h-full bg-navy-900 transition-all duration-500"
+              className="h-full bg-navy-900 transition-[width] duration-300 ease-out"
               style={{ width: `${complete ? 100 : progress}%` }}
             />
           </div>

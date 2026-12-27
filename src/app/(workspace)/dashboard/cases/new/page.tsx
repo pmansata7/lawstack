@@ -216,7 +216,7 @@ export default function NewCasePage() {
       {/* Step indicator */}
       <div className="mb-6 grid w-full grid-cols-2 items-center gap-1.5 rounded-2xl bg-surface p-1.5 sm:mb-8 sm:inline-flex sm:w-auto sm:gap-2">
         <div
-          className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-[13px] font-semibold transition-all sm:justify-start sm:px-4 ${
+          className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-[13px] font-semibold transition-colors duration-150 sm:justify-start sm:px-4 ${
             step === "case"
               ? "bg-white text-navy-950 shadow-2xs"
               : "text-ink-500"
@@ -234,7 +234,7 @@ export default function NewCasePage() {
           <span className="truncate">Case Details</span>
         </div>
         <div
-          className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-[13px] font-semibold transition-all sm:justify-start sm:px-4 ${
+          className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-[13px] font-semibold transition-colors duration-150 sm:justify-start sm:px-4 ${
             step === "claims"
               ? "bg-white text-navy-950 shadow-2xs"
               : "text-ink-500"

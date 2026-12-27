@@ -1,4 +1,4 @@
-import { PublicIntakeFlow } from "@/components/client-intake/public-intake-flow";
+import { PublicIntakeFlowLazy } from "@/components/client-intake/public-intake-flow-lazy";
 
 export const metadata = {
   title: "Client intake — Lawstack",
@@ -11,5 +11,5 @@ export default async function ClientIntakePage({
   params: Promise<{ token: string }>;
 }) {
   const { token } = await params;
-  return <PublicIntakeFlow token={token} />;
+  return <PublicIntakeFlowLazy token={token} />;
 }
