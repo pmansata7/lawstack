@@ -1,12 +1,25 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { Suspense } from "react";
-import { GettingStartedPanel } from "@/components/dashboard/getting-started-panel";
+import type { OnboardingPayload } from "@/components/dashboard/getting-started-panel";
 
-export function DashboardHomeIntro() {
+const GettingStartedPanel = dynamic(
+  () =>
+    import("@/components/dashboard/getting-started-panel").then((mod) => ({
+      default: mod.GettingStartedPanel,
+    })),
+  { loading: () => null },
+);
+
+export function DashboardHomeIntro({
+  initialOnboarding,
+}: {
+  initialOnboarding?: OnboardingPayload | null;
+}) {
   return (
     <Suspense fallback={null}>
-      <GettingStartedPanel />
+      <GettingStartedPanel initialData={initialOnboarding} />
     </Suspense>
   );
 }

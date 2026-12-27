@@ -6,6 +6,7 @@ import { canInviteOrgMembers } from "@/lib/auth/roles";
 import { prisma } from "@/lib/prisma";
 import { caseListWhere } from "@/lib/cases/case-access";
 import { getWorkspaceSidebarContext } from "@/lib/workspace/get-workspace-context";
+import { getWorkspaceOnboarding } from "@/lib/onboarding/workspace-onboarding";
 import { SignedInLanding } from "@/components/dashboard/signed-in-landing";
 import type { WorkspaceCaseSummary } from "@/lib/workspace/product-guide";
 
@@ -37,7 +38,8 @@ export default async function DashboardPage() {
   let cases: DashboardCase[] = [];
   let loadError: string | null = null;
 
-  const [sidebarContext, casesResult, orgMemberCount] = await Promise.all([
+  const [sidebarContext, casesResult, orgMemberCount, onboarding] =
+    await Promise.all([
     getWorkspaceSidebarContext(session),
     prisma.case
       .findMany({
@@ -55,6 +57,11 @@ export default async function DashboardPage() {
         };
       }),
     prisma.orgMember.count({ where: { organizationId: session.orgId } }),
+    getWorkspaceOnboarding(session.id, session.orgId, {
+      orgType: session.orgType,
+      role: session.role,
+      isSuperAdmin: session.isSuperAdmin,
+    }),
   ]);
 
   cases = casesResult.rows;
@@ -93,6 +100,10 @@ export default async function DashboardPage() {
       loadError={loadError}
       orgMemberCount={orgMemberCount}
       canInviteTeammates={canInviteOrgMembers(session)}
+      initialOnboarding={{
+        showPanel: onboarding.showPanel,
+        steps: onboarding.steps,
+      }}
     />
   );
 }

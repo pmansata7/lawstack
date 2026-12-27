@@ -76,8 +76,8 @@ describe("settings and admin scope clarity invariants", () => {
   });
 
   it("keeps /settings strictly Organization-scoped and moves personal Account to /settings/account", () => {
-    const orgPage = read("src/app/settings/page.tsx");
-    const accountPage = read("src/app/settings/account/page.tsx");
+    const orgPage = read("src/app/(workspace)/settings/page.tsx");
+    const accountPage = read("src/app/(workspace)/settings/account/page.tsx");
 
     assert.match(orgPage, /<ScopeBadge scope="organization"/);
     assert.doesNotMatch(orgPage, /<CardTitle>Account<\/CardTitle>/);
@@ -85,7 +85,7 @@ describe("settings and admin scope clarity invariants", () => {
   });
 
   it("labels Integrations as Personal and Clio/MyCase as Per matter", () => {
-    const page = read("src/app/settings/integrations/page.tsx");
+    const page = read("src/app/(workspace)/settings/integrations/page.tsx");
     const panel = read("src/components/settings/integrations-panel.tsx");
 
     assert.match(page, /<ScopeBadge scope="user"/);

@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FactsTab } from "@/components/cases/facts-tab";
@@ -11,9 +12,27 @@ import { LegalElementsTab } from "@/components/cases/legal-elements-tab";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { ArrowRight } from "lucide-react";
-import { NarrativeIntakeCard } from "@/components/ai/narrative-intake-card";
-import { TranscriptsPanel } from "@/components/cases/transcripts-panel";
-import { EvidenceUploadZone } from "@/components/cases/evidence-upload-zone";
+const NarrativeIntakeCard = dynamic(
+  () =>
+    import("@/components/ai/narrative-intake-card").then((mod) => ({
+      default: mod.NarrativeIntakeCard,
+    })),
+  { loading: () => null },
+);
+const TranscriptsPanel = dynamic(
+  () =>
+    import("@/components/cases/transcripts-panel").then((mod) => ({
+      default: mod.TranscriptsPanel,
+    })),
+  { loading: () => null },
+);
+const EvidenceUploadZone = dynamic(
+  () =>
+    import("@/components/cases/evidence-upload-zone").then((mod) => ({
+      default: mod.EvidenceUploadZone,
+    })),
+  { loading: () => null },
+);
 import { FactsIntakeReviewDialog } from "@/components/cases/facts-intake-review-dialog";
 import { FACTS_INTAKE_SAMPLE_PROMPTS } from "@/lib/ai/facts-intake-sample-prompts";
 import type { FactsIntakeSuggestion } from "@/lib/ai/intake-schemas";
@@ -96,11 +115,6 @@ export function FactsTabs({ caseId, initialData }: FactsTabsProps) {
   const docCount = initialData.evidence.length;
   const transcriptCount = initialData.transcripts.length;
   const witnessCount = initialData.witnesses.length;
-  const damageTotal = initialData.damages.reduce(
-    (sum, d) => sum + d.amount,
-    0,
-  );
-
   const readyTranscriptIds = initialData.transcripts
     .filter(
       (t) => t.status === "READY" && t.content.trim().length >= 20,
@@ -282,7 +296,11 @@ export function FactsTabs({ caseId, initialData }: FactsTabsProps) {
           />
         </TabsContent>
         <TabsContent value="documents">
-          <DocumentsTab caseId={caseId} initialEvidence={initialData.evidence} />
+          <DocumentsTab
+            key={initialData.evidence.map((item) => item.id).join(",")}
+            caseId={caseId}
+            initialEvidence={initialData.evidence}
+          />
         </TabsContent>
         <TabsContent value="witnesses">
           <WitnessesTab
@@ -294,7 +312,6 @@ export function FactsTabs({ caseId, initialData }: FactsTabsProps) {
           <DamagesTab
             caseId={caseId}
             initialDamages={initialData.damages}
-            total={damageTotal}
           />
         </TabsContent>
         <TabsContent value="elements">

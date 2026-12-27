@@ -118,7 +118,7 @@ export function CasesDirectory({
                     type="button"
                     onClick={() => setStatusFilter(status)}
                     className={cn(
-                      "shrink-0 rounded-full px-3.5 py-2 text-[12.5px] font-medium transition-all sm:py-1.5 sm:text-[12px]",
+                      "shrink-0 rounded-full px-3.5 py-2 text-[12.5px] font-medium transition-colors duration-150 sm:py-1.5 sm:text-[12px]",
                       active
                         ? "bg-navy-950 text-white shadow-xs"
                         : "bg-surface text-ink-600 hover:bg-tint hover:text-navy-950",

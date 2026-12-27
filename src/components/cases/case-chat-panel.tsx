@@ -141,7 +141,7 @@ function ChatBody({
                   key={prompt}
                   type="button"
                   onClick={() => send(prompt)}
-                  className="rounded-xl bg-white px-3.5 py-2.5 text-left text-[13px] font-medium text-navy-950 shadow-2xs ring-1 ring-navy-950/[0.04] transition-all hover:bg-paper hover:shadow-xs"
+                  className="rounded-xl bg-white px-3.5 py-2.5 text-left text-[13px] font-medium text-navy-950 shadow-2xs ring-1 ring-navy-950/[0.04] transition-colors duration-150 hover:bg-paper"
                 >
                   {prompt}
                 </button>

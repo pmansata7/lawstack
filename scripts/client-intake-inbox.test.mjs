@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const INTAKE_INBOX_PAGE_PATH = new URL(
-  "../src/app/dashboard/intake/page.tsx",
+  "../src/app/(workspace)/dashboard/intake/page.tsx",
   import.meta.url,
 );
 

@@ -22,7 +22,7 @@ export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-50 border-b border-navy-950/[0.05] bg-paper/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+    <header className="sticky top-0 z-50 border-b border-navy-950/[0.06] bg-paper pt-[env(safe-area-inset-top)]">
       <div className="container-x flex h-15 items-center justify-between gap-2 sm:h-16">
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>

@@ -1,7 +1,7 @@
 import { getSession } from "@/lib/auth/session";
 import { getCaseForSession } from "@/lib/cases/get-case-for-org";
 import { notFound } from "next/navigation";
-import { ReviewView } from "@/components/cases/review-view";
+import { ReviewViewLazy } from "@/components/cases/review-view-lazy";
 
 export default async function ReviewPage({
   params,
@@ -37,12 +37,10 @@ export default async function ReviewPage({
         </p>
       </div>
 
-      <ReviewView
+      <ReviewViewLazy
         caseId={id}
         draft={caseData.drafts[0]}
         analysis={caseData.analyses[0]}
-        userEmail={session.email}
-        userId={session.id}
       />
     </div>
   );

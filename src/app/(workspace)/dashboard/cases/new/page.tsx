@@ -1,11 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Card,
   CardContent,
@@ -69,17 +68,18 @@ export default function NewCasePage() {
   );
   const jurisdictionGroups = getJurisdictionGroups(caseData.courtType);
   const availableClaims = getClaimTemplatesForCourtType(effectiveCourtType);
-  const filteredClaims = useMemo(() => {
-    const q = claimSearch.trim().toLowerCase();
-    if (!q) return availableClaims;
-    return availableClaims.filter(
-      (c) =>
-        c.label.toLowerCase().includes(q) ||
-        c.category.toLowerCase().includes(q) ||
-        c.description.toLowerCase().includes(q) ||
-        c.elements.some((e) => e.element.toLowerCase().includes(q)),
-    );
-  }, [availableClaims, claimSearch]);
+  const claimSearchQuery = claimSearch.trim().toLowerCase();
+  const filteredClaims = !claimSearchQuery
+    ? availableClaims
+    : availableClaims.filter(
+        (c) =>
+          c.label.toLowerCase().includes(claimSearchQuery) ||
+          c.category.toLowerCase().includes(claimSearchQuery) ||
+          c.description.toLowerCase().includes(claimSearchQuery) ||
+          c.elements.some((e) =>
+            e.element.toLowerCase().includes(claimSearchQuery),
+          ),
+      );
 
   const enableSmallClaims = () => {
     setCaseData({
@@ -216,7 +216,7 @@ export default function NewCasePage() {
       {/* Step indicator */}
       <div className="mb-6 grid w-full grid-cols-2 items-center gap-1.5 rounded-2xl bg-surface p-1.5 sm:mb-8 sm:inline-flex sm:w-auto sm:gap-2">
         <div
-          className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-[13px] font-semibold transition-all sm:justify-start sm:px-4 ${
+          className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-[13px] font-semibold transition-colors duration-150 sm:justify-start sm:px-4 ${
             step === "case"
               ? "bg-white text-navy-950 shadow-2xs"
               : "text-ink-500"
@@ -234,7 +234,7 @@ export default function NewCasePage() {
           <span className="truncate">Case Details</span>
         </div>
         <div
-          className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-[13px] font-semibold transition-all sm:justify-start sm:px-4 ${
+          className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-[13px] font-semibold transition-colors duration-150 sm:justify-start sm:px-4 ${
             step === "claims"
               ? "bg-white text-navy-950 shadow-2xs"
               : "text-ink-500"

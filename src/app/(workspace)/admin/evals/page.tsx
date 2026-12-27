@@ -14,7 +14,7 @@ import type {
   SerializedEvalRunDetail,
   SerializedEvalRunListItem,
 } from "@/lib/evals/types";
-import { AdminEvalsDashboard } from "@/components/admin/evals-dashboard";
+import { AdminEvalsDashboardLazy } from "@/components/admin/evals-dashboard-lazy";
 
 export const metadata: Metadata = {
   title: "Evals — Admin — Lawstack",
@@ -86,7 +86,7 @@ export default async function AdminEvalsPage({
 
   return (
     <div className="mx-auto max-w-7xl p-4 sm:p-8">
-      <AdminEvalsDashboard
+      <AdminEvalsDashboardLazy
         initialCatalog={catalog}
         initialRuns={runs}
         initialSelectedRun={selectedRun}

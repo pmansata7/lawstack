@@ -1,7 +1,8 @@
 import { getSession } from "@/lib/auth/session";
 import { getCaseForSession } from "@/lib/cases/get-case-for-org";
 import { notFound } from "next/navigation";
-import { DraftView } from "@/components/cases/draft-view";
+import { DraftViewLazy } from "@/components/cases/draft-view-lazy";
+import { caseDraftInclude } from "@/lib/cases/case-workflow-includes";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { ArrowRight } from "lucide-react";
@@ -15,19 +16,7 @@ export default async function DraftPage({
   if (!session) return null;
   const { id } = await params;
 
-  const caseData = await getCaseForSession(session, id, {
-      claims: true,
-      facts: true,
-      evidence: true,
-      timeline: { orderBy: { date: "asc" } },
-      witnesses: true,
-      damages: true,
-      analyses: { orderBy: { createdAt: "desc" }, take: 1 },
-      drafts: {
-        orderBy: { createdAt: "desc" },
-        include: { comments: true },
-      },
-  });
+  const caseData = await getCaseForSession(session, id, caseDraftInclude);
 
   if (!caseData) notFound();
 
@@ -52,7 +41,7 @@ export default async function DraftPage({
         )}
       </div>
 
-      <DraftView caseId={id} caseData={caseData} />
+      <DraftViewLazy caseId={id} caseData={caseData} />
     </div>
   );
 }

@@ -29,11 +29,9 @@ interface Damages {
 export function DamagesTab({
   caseId,
   initialDamages,
-  total,
 }: {
   caseId: string;
   initialDamages: Damages[];
-  total: number;
 }) {
   const router = useRouter();
   const [damages, setDamages] = useState(initialDamages);

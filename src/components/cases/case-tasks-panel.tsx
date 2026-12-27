@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OrgMemberEmailInput } from "@/components/settings/org-member-email-picker";
@@ -19,11 +19,13 @@ type Task = {
 export function CaseTasksPanel({
   caseId,
   currentUserEmail,
+  initialTasks,
 }: {
   caseId: string;
   currentUserEmail?: string;
+  initialTasks: Task[];
 }) {
-  const [tasks, setTasks] = useState<Task[]>([]);
+  const [tasks, setTasks] = useState<Task[]>(initialTasks);
   const [title, setTitle] = useState("");
   const [assigneeEmail, setAssigneeEmail] = useState("");
   const [loading, setLoading] = useState(false);
@@ -34,10 +36,6 @@ export function CaseTasksPanel({
     const data = await res.json();
     setTasks(data.tasks ?? []);
   };
-
-  useEffect(() => {
-    void load();
-  }, [caseId]);
 
   const addTask = async () => {
     if (!title.trim()) return;
