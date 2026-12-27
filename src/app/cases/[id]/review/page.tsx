@@ -41,8 +41,6 @@ export default async function ReviewPage({
         caseId={id}
         draft={caseData.drafts[0]}
         analysis={caseData.analyses[0]}
-        userEmail={session.email}
-        userId={session.id}
       />
     </div>
   );

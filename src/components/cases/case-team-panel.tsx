@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -32,17 +32,16 @@ export function CaseTeamPanel({
   initialTeam,
 }: {
   caseId: string;
-  initialTeam?: {
+  initialTeam: {
     collaborators: Collaborator[];
     members: Member[];
   };
 }) {
   const [collaborators, setCollaborators] = useState<Collaborator[]>(
-    initialTeam?.collaborators ?? [],
+    initialTeam.collaborators,
   );
-  const [members, setMembers] = useState<Member[]>(initialTeam?.members ?? []);
+  const [members, setMembers] = useState<Member[]>(initialTeam.members);
   const [addUserId, setAddUserId] = useState("");
-  const [loading, setLoading] = useState(initialTeam === undefined);
   const [busy, setBusy] = useState(false);
 
   const load = async () => {
@@ -52,15 +51,6 @@ export function CaseTeamPanel({
     setCollaborators(data.collaborators ?? []);
     setMembers(data.members ?? []);
   };
-
-  useEffect(() => {
-    if (initialTeam !== undefined) return;
-    void (async () => {
-      setLoading(true);
-      await load();
-      setLoading(false);
-    })();
-  }, [caseId, initialTeam]);
 
   const onTeam = new Set(collaborators.map((c) => c.userId));
   const available = members.filter((m) => !onTeam.has(m.userId));
@@ -104,15 +94,6 @@ export function CaseTeamPanel({
       setBusy(false);
     }
   };
-
-  if (loading) {
-    return (
-      <div className="surface-card flex items-center gap-2 p-4 text-sm text-ink-500">
-        <Loader2 className="h-4 w-4 animate-spin" />
-        Loading matter team…
-      </div>
-    );
-  }
 
   return (
     <div className="surface-card min-w-0 p-4 sm:p-5">

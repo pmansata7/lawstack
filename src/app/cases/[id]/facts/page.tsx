@@ -67,8 +67,17 @@ export default async function FactsPage({
           <FactsTabs caseId={id} initialData={caseData} />
         </div>
         <div className="min-w-0 space-y-4">
-          <CaseTeamPanel caseId={id} initialTeam={initialTeam ?? undefined} />
+          <CaseTeamPanel
+            key={(initialTeam?.collaborators ?? [])
+              .map((row) => row.id)
+              .join(",")}
+            caseId={id}
+            initialTeam={
+              initialTeam ?? { collaborators: [], members: [] }
+            }
+          />
           <CaseTasksPanel
+            key={initialTasks.map((row) => row.id).join(",")}
             caseId={id}
             currentUserEmail={session.email}
             initialTasks={initialTasks}

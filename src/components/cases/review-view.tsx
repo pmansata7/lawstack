@@ -55,16 +55,12 @@ interface ReviewViewProps {
     strengths: unknown;
     vulnerabilities: unknown;
   } | null;
-  userEmail: string;
-  userId: string;
 }
 
 export function ReviewView({
   caseId,
   draft,
   analysis,
-  userEmail,
-  userId,
 }: ReviewViewProps) {
   const router = useRouter();
   const [comments, setComments] = useState(draft?.comments ?? []);

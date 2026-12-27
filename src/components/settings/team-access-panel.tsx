@@ -42,7 +42,6 @@ import {
   accessTierSummaryForViewer,
   canEditMemberRole,
   canRemoveOrgMember,
-  formatAccessTierLabel,
   formatMemberAccessTierLabel,
   formatOrgRoleDisplay,
   INVITABLE_ROLE_OPTIONS,

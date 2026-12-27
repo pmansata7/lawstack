@@ -115,11 +115,6 @@ export function FactsTabs({ caseId, initialData }: FactsTabsProps) {
   const docCount = initialData.evidence.length;
   const transcriptCount = initialData.transcripts.length;
   const witnessCount = initialData.witnesses.length;
-  const damageTotal = initialData.damages.reduce(
-    (sum, d) => sum + d.amount,
-    0,
-  );
-
   const readyTranscriptIds = initialData.transcripts
     .filter(
       (t) => t.status === "READY" && t.content.trim().length >= 20,
@@ -317,7 +312,6 @@ export function FactsTabs({ caseId, initialData }: FactsTabsProps) {
           <DamagesTab
             caseId={caseId}
             initialDamages={initialData.damages}
-            total={damageTotal}
           />
         </TabsContent>
         <TabsContent value="elements">

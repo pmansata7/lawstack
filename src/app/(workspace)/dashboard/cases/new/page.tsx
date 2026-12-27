@@ -1,11 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Card,
   CardContent,
@@ -69,17 +68,18 @@ export default function NewCasePage() {
   );
   const jurisdictionGroups = getJurisdictionGroups(caseData.courtType);
   const availableClaims = getClaimTemplatesForCourtType(effectiveCourtType);
-  const filteredClaims = useMemo(() => {
-    const q = claimSearch.trim().toLowerCase();
-    if (!q) return availableClaims;
-    return availableClaims.filter(
-      (c) =>
-        c.label.toLowerCase().includes(q) ||
-        c.category.toLowerCase().includes(q) ||
-        c.description.toLowerCase().includes(q) ||
-        c.elements.some((e) => e.element.toLowerCase().includes(q)),
-    );
-  }, [availableClaims, claimSearch]);
+  const claimSearchQuery = claimSearch.trim().toLowerCase();
+  const filteredClaims = !claimSearchQuery
+    ? availableClaims
+    : availableClaims.filter(
+        (c) =>
+          c.label.toLowerCase().includes(claimSearchQuery) ||
+          c.category.toLowerCase().includes(claimSearchQuery) ||
+          c.description.toLowerCase().includes(claimSearchQuery) ||
+          c.elements.some((e) =>
+            e.element.toLowerCase().includes(claimSearchQuery),
+          ),
+      );
 
   const enableSmallClaims = () => {
     setCaseData({
