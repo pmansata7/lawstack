@@ -1,9 +1,43 @@
+import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import {
   caseByIdWhere,
   type CaseAccessSession,
 } from "@/lib/cases/case-access";
+
+function sessionCacheKey(session: CaseAccessSession): string {
+  return [
+    session.orgId,
+    session.id,
+    session.role,
+    session.isOrgAdmin ? "1" : "0",
+    session.isSuperAdmin ? "1" : "0",
+  ].join(":");
+}
+
+function serializeCaseInclude(include: Prisma.CaseInclude | undefined): string {
+  return include === undefined ? "" : JSON.stringify(include);
+}
+
+const fetchCaseForSession = cache(
+  async (
+    sessionKey: string,
+    session: CaseAccessSession,
+    id: string,
+    includeSerialized: string,
+  ) => {
+    const include =
+      includeSerialized === ""
+        ? undefined
+        : (JSON.parse(includeSerialized) as Prisma.CaseInclude);
+
+    return prisma.case.findFirst({
+      where: caseByIdWhere(session, id),
+      include,
+    });
+  },
+);
 
 export async function getCaseForSession<
   TInclude extends Prisma.CaseInclude | undefined = undefined,
@@ -19,17 +53,50 @@ export async function getCaseForSession<
     >
   | null
 > {
-  return prisma.case.findFirst({
-    where: caseByIdWhere(session, id),
-    include,
-  }) as Promise<
+  const row = await fetchCaseForSession(
+    sessionCacheKey(session),
+    session,
+    id,
+    serializeCaseInclude(include),
+  );
+
+  return row as
     | Prisma.CaseGetPayload<
         TInclude extends Prisma.CaseInclude
           ? { include: TInclude }
           : { include: undefined }
       >
-    | null
-  >;
+    | null;
+}
+
+const fetchCaseShellForSession = cache(
+  async (sessionKey: string, session: CaseAccessSession, id: string) => {
+    void sessionKey;
+    return prisma.case.findFirst({
+      where: caseByIdWhere(session, id),
+      select: {
+        id: true,
+        title: true,
+        status: true,
+        _count: {
+          select: {
+            claims: true,
+            facts: true,
+            evidence: true,
+            analyses: true,
+            drafts: true,
+          },
+        },
+      },
+    });
+  },
+);
+
+export async function getCaseShellForSession(
+  session: CaseAccessSession,
+  id: string,
+) {
+  return fetchCaseShellForSession(sessionCacheKey(session), session, id);
 }
 
 /** @deprecated Use getCaseForSession so matter ACLs apply. */

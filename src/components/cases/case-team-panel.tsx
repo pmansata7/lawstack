@@ -27,11 +27,22 @@ type Member = {
   role: string;
 };
 
-export function CaseTeamPanel({ caseId }: { caseId: string }) {
-  const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
-  const [members, setMembers] = useState<Member[]>([]);
+export function CaseTeamPanel({
+  caseId,
+  initialTeam,
+}: {
+  caseId: string;
+  initialTeam?: {
+    collaborators: Collaborator[];
+    members: Member[];
+  };
+}) {
+  const [collaborators, setCollaborators] = useState<Collaborator[]>(
+    initialTeam?.collaborators ?? [],
+  );
+  const [members, setMembers] = useState<Member[]>(initialTeam?.members ?? []);
   const [addUserId, setAddUserId] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(initialTeam === undefined);
   const [busy, setBusy] = useState(false);
 
   const load = async () => {
@@ -43,12 +54,13 @@ export function CaseTeamPanel({ caseId }: { caseId: string }) {
   };
 
   useEffect(() => {
+    if (initialTeam !== undefined) return;
     void (async () => {
       setLoading(true);
       await load();
       setLoading(false);
     })();
-  }, [caseId]);
+  }, [caseId, initialTeam]);
 
   const onTeam = new Set(collaborators.map((c) => c.userId));
   const available = members.filter((m) => !onTeam.has(m.userId));

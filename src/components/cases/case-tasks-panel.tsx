@@ -19,11 +19,13 @@ type Task = {
 export function CaseTasksPanel({
   caseId,
   currentUserEmail,
+  initialTasks,
 }: {
   caseId: string;
   currentUserEmail?: string;
+  initialTasks?: Task[];
 }) {
-  const [tasks, setTasks] = useState<Task[]>([]);
+  const [tasks, setTasks] = useState<Task[]>(initialTasks ?? []);
   const [title, setTitle] = useState("");
   const [assigneeEmail, setAssigneeEmail] = useState("");
   const [loading, setLoading] = useState(false);
@@ -36,8 +38,9 @@ export function CaseTasksPanel({
   };
 
   useEffect(() => {
+    if (initialTasks !== undefined) return;
     void load();
-  }, [caseId]);
+  }, [caseId, initialTasks]);
 
   const addTask = async () => {
     if (!title.trim()) return;

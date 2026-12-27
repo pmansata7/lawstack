@@ -52,7 +52,7 @@ export function CaseNav({
               key={step.href}
               href={href}
               className={cn(
-                "flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-[13.5px] font-medium transition-all",
+                "flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-[13.5px] font-medium transition-colors duration-150",
                 isActive
                   ? "bg-navy-950 text-white shadow-xs"
                   : "text-ink-700 hover:bg-white/75 hover:text-navy-950",
