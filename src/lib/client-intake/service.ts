@@ -141,10 +141,15 @@ async function runStandaloneClientIntakeTurn(
     const suggestion = normalizeCaseIntake(
       parseCompletionJson<unknown>(caseResult.content),
     );
-    prefill = { ...suggestion, partyRole: link.partyRole };
+    prefill = {
+      ...suggestion,
+      title: suggestion.title || "New client intake",
+      jurisdiction: suggestion.jurisdiction || "unspecified",
+      partyRole: link.partyRole,
+    };
   }
 
-  if (!prefill?.jurisdiction) {
+  if (!prefill) {
     throw new Error("Start by describing what happened in a few sentences.");
   }
 
