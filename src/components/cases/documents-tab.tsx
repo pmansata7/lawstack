@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -26,10 +26,6 @@ export function DocumentsTab({
 }) {
   const router = useRouter();
   const [evidence, setEvidence] = useState(initialEvidence);
-
-  useEffect(() => {
-    setEvidence(initialEvidence);
-  }, [initialEvidence]);
 
   const handleDelete = async (evidenceId: string) => {
     try {

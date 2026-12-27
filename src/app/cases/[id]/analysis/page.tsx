@@ -1,7 +1,8 @@
 import { getSession } from "@/lib/auth/session";
 import { getCaseForSession } from "@/lib/cases/get-case-for-org";
 import { notFound } from "next/navigation";
-import { AnalysisView } from "@/components/cases/analysis-view";
+import { AnalysisViewLazy } from "@/components/cases/analysis-view-lazy";
+import { caseAnalysisInclude } from "@/lib/cases/case-workflow-includes";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { ArrowRight } from "lucide-react";
@@ -16,15 +17,7 @@ export default async function AnalysisPage({
   if (!session) return null;
   const { id } = await params;
 
-  const caseData = await getCaseForSession(session, id, {
-      claims: true,
-      facts: true,
-      evidence: true,
-      timeline: { orderBy: { date: "asc" } },
-      witnesses: true,
-      damages: true,
-      analyses: { orderBy: { createdAt: "desc" } },
-  });
+  const caseData = await getCaseForSession(session, id, caseAnalysisInclude);
 
   if (!caseData) notFound();
 
@@ -50,7 +43,7 @@ export default async function AnalysisPage({
         )}
       </div>
 
-      <AnalysisView caseId={id} caseData={caseData} />
+      <AnalysisViewLazy caseId={id} caseData={caseData} />
     </div>
   );
 }

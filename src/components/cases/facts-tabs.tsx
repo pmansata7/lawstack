@@ -301,7 +301,11 @@ export function FactsTabs({ caseId, initialData }: FactsTabsProps) {
           />
         </TabsContent>
         <TabsContent value="documents">
-          <DocumentsTab caseId={caseId} initialEvidence={initialData.evidence} />
+          <DocumentsTab
+            key={initialData.evidence.map((item) => item.id).join(",")}
+            caseId={caseId}
+            initialEvidence={initialData.evidence}
+          />
         </TabsContent>
         <TabsContent value="witnesses">
           <WitnessesTab
