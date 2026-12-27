@@ -37,11 +37,13 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { getAuthFetchHeaders } from "@/lib/auth/auth-fetch-headers";
+import { isSuperAdminEmail } from "@/lib/auth/super-admin";
 import {
-  ACCESS_TIER_SUMMARY,
+  accessTierSummaryForViewer,
   canEditMemberRole,
   canRemoveOrgMember,
   formatAccessTierLabel,
+  formatMemberAccessTierLabel,
   formatOrgRoleDisplay,
   INVITABLE_ROLE_OPTIONS,
   invitableRoleOptionsForSession,
@@ -77,6 +79,7 @@ export interface TeamInvitationRow {
 interface TeamAccessPanelProps {
   orgName: string;
   currentUserId: string;
+  currentUserEmail: string;
   currentUserRole: string;
   currentUserAccessTier: AccessTier;
   isSuperAdmin: boolean;
@@ -99,6 +102,7 @@ function tierBadgeClass(tier: AccessTier): string {
 export function TeamAccessPanel({
   orgName,
   currentUserId,
+  currentUserEmail,
   currentUserRole,
   currentUserAccessTier,
   isSuperAdmin,
@@ -138,6 +142,8 @@ export function TeamAccessPanel({
   const pendingInvitations = invitations.filter(
     (inv) => inv.status === "PENDING" || inv.status === "EXPIRED",
   );
+
+  const visibleTierSummary = accessTierSummaryForViewer(currentUserEmail);
 
   const resolvedInviteRole: InvitableOrgRole = invitableRoles.some(
     (option) => option.value === inviteRole,
@@ -355,8 +361,12 @@ export function TeamAccessPanel({
   return (
     <div className="space-y-6">
       {/* 3-Tier Access Model Overview */}
-      <div className="grid gap-3 md:grid-cols-3">
-        {ACCESS_TIER_SUMMARY.map((item) => {
+      <div
+        className={`grid gap-3 ${
+          visibleTierSummary.length === 3 ? "md:grid-cols-3" : "md:grid-cols-2"
+        }`}
+      >
+        {visibleTierSummary.map((item) => {
           const isMine = item.tier === currentUserAccessTier;
           return (
             <div
@@ -709,9 +719,14 @@ export function TeamAccessPanel({
                       )}
                       <Badge
                         variant="secondary"
-                        className={tierBadgeClass(member.accessTier)}
+                        className={tierBadgeClass(
+                          member.accessTier === "SUPER_ADMIN" &&
+                            !isSuperAdminEmail(currentUserEmail)
+                            ? "ORG_ADMIN"
+                            : member.accessTier,
+                        )}
                       >
-                        {formatAccessTierLabel(member.accessTier)}
+                        {formatMemberAccessTierLabel(member, currentUserEmail)}
                       </Badge>
                     </div>
                     <p className="text-xs text-muted-foreground">

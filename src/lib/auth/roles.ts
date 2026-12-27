@@ -1,4 +1,4 @@
-import { isSuperAdminSession } from "./super-admin.ts";
+import { isSuperAdminEmail, isSuperAdminSession } from "./super-admin.ts";
 
 export const ACCESS_TIERS = ["SUPER_ADMIN", "ORG_ADMIN", "END_USER"] as const;
 export type AccessTier = (typeof ACCESS_TIERS)[number];
@@ -127,6 +127,29 @@ export const ACCESS_TIER_SUMMARY: readonly {
     ],
   },
 ] as const;
+
+/** Tier overview cards on Team & Access — Super Admin is visible only to the platform owner email. */
+export function accessTierSummaryForViewer(
+  viewerEmail: string | null | undefined,
+): readonly (typeof ACCESS_TIER_SUMMARY)[number][] {
+  if (isSuperAdminEmail(viewerEmail)) {
+    return ACCESS_TIER_SUMMARY;
+  }
+  return ACCESS_TIER_SUMMARY.filter((item) => item.tier !== "SUPER_ADMIN");
+}
+
+export function formatMemberAccessTierLabel(
+  member: { accessTier: AccessTier; role: string },
+  viewerEmail: string | null | undefined,
+): string {
+  if (
+    member.accessTier === "SUPER_ADMIN" &&
+    !isSuperAdminEmail(viewerEmail)
+  ) {
+    return formatOrgRoleDisplay(member.role);
+  }
+  return formatAccessTierLabel(member.accessTier);
+}
 
 export function normalizeOrgRole(
   role: string | null | undefined,

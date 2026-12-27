@@ -123,6 +123,7 @@ export default async function TeamSettingsPage() {
       <TeamAccessPanel
         orgName={session.orgName}
         currentUserId={session.id}
+        currentUserEmail={session.email}
         currentUserRole={session.role}
         currentUserAccessTier={session.accessTier}
         isSuperAdmin={session.isSuperAdmin}
