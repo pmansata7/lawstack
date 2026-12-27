@@ -38,13 +38,13 @@ export function twilioIntakeWebhookUrl(token: string): string | null {
   return `${base}/api/twilio/voice/intake?token=${encodeURIComponent(token)}`;
 }
 
-export function getPublicVoiceIntakeConfig(): PublicVoiceIntakeConfig {
+export async function getPublicVoiceIntakeConfig(): Promise<PublicVoiceIntakeConfig> {
   const phoneNumber = getTwilioPhoneNumber();
   const webhookBaseConfigured = Boolean(getTwilioWebhookBaseUrl());
   return {
     phoneEnabled: isTwilioVoiceConfigured(),
     phoneNumber,
-    ttsAvailable: isPlatformOpenAiTtsConfigured(),
+    ttsAvailable: await isPlatformOpenAiTtsConfigured(),
     webhookBaseConfigured,
   };
 }

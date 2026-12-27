@@ -7,12 +7,19 @@ import {
   AlertTriangle,
   Building2,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Eye,
+  EyeOff,
   Loader2,
+  Lock,
+  Pencil,
   RotateCcw,
   Save,
   Server,
   ShieldCheck,
   SlidersHorizontal,
+  Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -41,20 +48,24 @@ import type {
   PlatformEnvStatus,
   SanitizedOrgAiSetting,
 } from "@/lib/admin/ai-settings-admin";
+import type { PlatformProviderCredentialStatus } from "@/lib/ai/platform-config-core";
 import type { AiProvider } from "@/lib/ai/provider";
 
 const PROVIDERS: ReadonlyArray<{
   value: AiProvider;
+  shortLabel: string;
   label: string;
   models: readonly string[];
 }> = [
   {
     value: "openai",
+    shortLabel: "OpenAI",
     label: "OpenAI (GPT-4o, GPT-4 Turbo)",
     models: ["gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "o1-preview"],
   },
   {
     value: "openrouter",
+    shortLabel: "OpenRouter",
     label: "OpenRouter (Claude, GLM, GPT, …)",
     models: [
       "anthropic/claude-opus-5.5",
@@ -67,7 +78,8 @@ const PROVIDERS: ReadonlyArray<{
   },
   {
     value: "anthropic",
-    label: "Anthropic Claude (Claude 3.5 Sonnet, Opus)",
+    shortLabel: "Anthropic",
+    label: "Anthropic Claude (Claude Sonnet 4, 3.5)",
     models: [
       "claude-sonnet-4-20250514",
       "claude-3-5-sonnet-20241022",
@@ -77,6 +89,7 @@ const PROVIDERS: ReadonlyArray<{
   },
   {
     value: "bedrock",
+    shortLabel: "AWS Bedrock",
     label: "AWS Bedrock (Claude, Llama, etc.)",
     models: [
       "anthropic.claude-3-5-sonnet-20241022-v2:0",
@@ -86,19 +99,53 @@ const PROVIDERS: ReadonlyArray<{
   },
 ];
 
-const ENV_PROVIDER_ROWS: Array<{
-  key: keyof PlatformEnvStatus["providers"];
+type EditableAiSlot = keyof PlatformEnvStatus["aiKeyStatus"];
+
+const EDITABLE_AI_KEY_ROWS: Array<{
+  key: EditableAiSlot;
   label: string;
   envVar: string;
+  placeholder: string;
+  description: string;
 }> = [
-  { key: "openai", label: "OpenAI & Whisper", envVar: "OPENAI_API_KEY" },
-  { key: "openrouter", label: "OpenRouter", envVar: "OPENROUTER_API_KEY" },
-  { key: "anthropic", label: "Anthropic", envVar: "ANTHROPIC_API_KEY" },
+  {
+    key: "openai",
+    label: "OpenAI & Whisper",
+    envVar: "OPENAI_API_KEY",
+    placeholder: "sk-...",
+    description:
+      "Powers OpenAI chat/drafting, Whisper audio transcription, and public intake voice TTS.",
+  },
+  {
+    key: "openrouter",
+    label: "OpenRouter",
+    envVar: "OPENROUTER_API_KEY",
+    placeholder: "sk-or-...",
+    description:
+      "Optional multi-model gateway for Claude, GPT, and GLM behind one key.",
+  },
+  {
+    key: "anthropic",
+    label: "Anthropic",
+    envVar: "ANTHROPIC_API_KEY",
+    placeholder: "sk-ant-...",
+    description: "Optional direct Anthropic API key for Claude models.",
+  },
   {
     key: "bedrock",
     label: "AWS Bedrock",
     envVar: "AWS_ACCESS_KEY_ID / SECRET",
+    placeholder: "AKIA...",
+    description:
+      "Optional AWS IAM credentials for running Claude or Llama inside your AWS account.",
   },
+];
+
+const ENV_ONLY_SERVICE_ROWS: Array<{
+  key: "resend" | "twilio";
+  label: string;
+  envVar: string;
+}> = [
   { key: "resend", label: "Resend Email", envVar: "RESEND_API_KEY" },
   {
     key: "twilio",
@@ -106,6 +153,42 @@ const ENV_PROVIDER_ROWS: Array<{
     envVar: "TWILIO_ACCOUNT_SID / AUTH_TOKEN",
   },
 ];
+
+const AUTO_MODEL_VALUE = "__auto__";
+
+function getProviderLabel(value: string): string {
+  return PROVIDERS.find((p) => p.value === value)?.label ?? value;
+}
+
+function getProviderShortLabel(value: string): string {
+  return PROVIDERS.find((p) => p.value === value)?.shortLabel ?? value;
+}
+
+function getCredentialBadge(status: PlatformProviderCredentialStatus): {
+  label: string;
+  className: string;
+  variant: "secondary" | "outline";
+} {
+  if (status.source === "database") {
+    return {
+      label: "Saved in Admin",
+      variant: "secondary",
+      className: "shrink-0 bg-success-500/12 text-success-500",
+    };
+  }
+  if (status.source === "env") {
+    return {
+      label: "Env var",
+      variant: "secondary",
+      className: "shrink-0 bg-success-500/12 text-success-500",
+    };
+  }
+  return {
+    label: "Not set",
+    variant: "outline",
+    className: "shrink-0 text-ink-500",
+  };
+}
 
 interface AdminApiKeysPanelProps {
   superAdminEmail: string;
@@ -117,12 +200,36 @@ interface AdminApiKeysPanelProps {
 export function AdminApiKeysPanel({
   superAdminEmail,
   currentOrgId,
-  platformEnv,
+  platformEnv: initialPlatformEnv,
   initialOrganizations,
 }: AdminApiKeysPanelProps) {
   const router = useRouter();
+
+  // ─── Editable Platform AI defaults & keys ─────────────────────────
+  const [platformEnv, setPlatformEnv] =
+    useState<PlatformEnvStatus>(initialPlatformEnv);
+  const [platformProvider, setPlatformProvider] = useState<AiProvider>(
+    initialPlatformEnv.defaultProvider,
+  );
+  const [platformModel, setPlatformModel] = useState<string>(
+    initialPlatformEnv.defaultModel ?? AUTO_MODEL_VALUE,
+  );
+  const [expandedSlot, setExpandedSlot] = useState<EditableAiSlot | null>(null);
+  const [openaiSecret, setOpenaiSecret] = useState("");
+  const [openrouterSecret, setOpenrouterSecret] = useState("");
+  const [anthropicSecret, setAnthropicSecret] = useState("");
+  const [awsAccessKeyId, setAwsAccessKeyId] = useState("");
+  const [awsSecretAccessKey, setAwsSecretAccessKey] = useState("");
+  const [awsRegion, setAwsRegion] = useState(
+    initialPlatformEnv.awsRegion || "us-east-1",
+  );
+  const [showPlatformSecret, setShowPlatformSecret] = useState(false);
+  const [savingPlatform, setSavingPlatform] = useState(false);
+
+  // ─── Per-Organization Model Routing ───────────────────────────────
   const [organizations, setOrganizations] =
     useState<SanitizedOrgAiSetting[]>(initialOrganizations);
+  const [routingOpen, setRoutingOpen] = useState(true);
   const [selectedOrgId, setSelectedOrgId] = useState<string>(
     initialOrganizations.find((o) => o.organizationId === currentOrgId)
       ?.organizationId ??
@@ -136,7 +243,7 @@ export function AdminApiKeysPanel({
     null;
 
   const [provider, setProvider] = useState<AiProvider>(
-    selectedOrg?.provider ?? platformEnv.defaultProvider,
+    selectedOrg?.provider ?? initialPlatformEnv.defaultProvider,
   );
   const [model, setModel] = useState(selectedOrg?.model ?? "gpt-4o");
   const [analysisModel, setAnalysisModel] = useState(
@@ -148,7 +255,7 @@ export function AdminApiKeysPanel({
   const [temperature, setTemperature] = useState(
     selectedOrg?.temperature ?? 0.7,
   );
-  const [saving, setSaving] = useState(false);
+  const [savingOrg, setSavingOrg] = useState(false);
 
   const syncFormForOrg = (org: SanitizedOrgAiSetting | undefined) => {
     if (!org) return;
@@ -166,17 +273,134 @@ export function AdminApiKeysPanel({
     syncFormForOrg(next);
   };
 
+  const platformProviderDef = PROVIDERS.find(
+    (p) => p.value === platformProvider,
+  );
+  const platformAvailableModels = platformProviderDef
+    ? platformModel !== AUTO_MODEL_VALUE &&
+      !platformProviderDef.models.includes(platformModel)
+      ? [platformModel, ...platformProviderDef.models]
+      : [...platformProviderDef.models]
+    : [];
+
+  const pendingPlatformKeyCount = [
+    openaiSecret.trim(),
+    openrouterSecret.trim(),
+    anthropicSecret.trim(),
+    awsAccessKeyId.trim() || awsSecretAccessKey.trim(),
+  ].filter(Boolean).length;
+
+  const clearDraftPlatformSecrets = () => {
+    setOpenaiSecret("");
+    setOpenrouterSecret("");
+    setAnthropicSecret("");
+    setAwsAccessKeyId("");
+    setAwsSecretAccessKey("");
+    setShowPlatformSecret(false);
+  };
+
+  const submitPlatformUpdate = async (clearAction?: {
+    slot: EditableAiSlot;
+  }) => {
+    setSavingPlatform(true);
+    try {
+      const headers = await getAuthFetchHeaders();
+      const payload: Record<string, unknown> = clearAction
+        ? {
+            clearOpenaiSecret: clearAction.slot === "openai",
+            clearOpenrouterSecret: clearAction.slot === "openrouter",
+            clearAnthropicSecret: clearAction.slot === "anthropic",
+            clearBedrockCredentials: clearAction.slot === "bedrock",
+          }
+        : {
+            defaultProvider: platformProvider,
+            defaultModel:
+              platformModel === AUTO_MODEL_VALUE ? null : platformModel,
+            clearDefaultModel: platformModel === AUTO_MODEL_VALUE,
+            openaiSecret: openaiSecret.trim() || undefined,
+            openrouterSecret: openrouterSecret.trim() || undefined,
+            anthropicSecret: anthropicSecret.trim() || undefined,
+            awsAccessKeyId: awsAccessKeyId.trim() || undefined,
+            awsSecretAccessKey: awsSecretAccessKey.trim() || undefined,
+            awsRegion: awsRegion.trim() || undefined,
+          };
+
+      const res = await fetch("/api/admin/api-keys", {
+        method: "PUT",
+        credentials: "same-origin",
+        headers,
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json.error ?? "Failed to update platform AI settings");
+      }
+
+      const nextPlatform = json.platformEnv as PlatformEnvStatus;
+      setPlatformEnv(nextPlatform);
+      setPlatformProvider(nextPlatform.defaultProvider);
+      setPlatformModel(nextPlatform.defaultModel ?? AUTO_MODEL_VALUE);
+      setAwsRegion(nextPlatform.awsRegion || "us-east-1");
+      clearDraftPlatformSecrets();
+      setExpandedSlot(null);
+
+      if (Array.isArray(json.organizations)) {
+        const nextOrgs = json.organizations as SanitizedOrgAiSetting[];
+        setOrganizations(nextOrgs);
+        const refreshedSelected = nextOrgs.find(
+          (o) => o.organizationId === selectedOrgId,
+        );
+        if (refreshedSelected && !refreshedSelected.hasCustomRouting) {
+          syncFormForOrg(refreshedSelected);
+        }
+      }
+
+      if (clearAction) {
+        const meta = EDITABLE_AI_KEY_ROWS.find(
+          (m) => m.key === clearAction.slot,
+        );
+        const nowSource = nextPlatform.aiKeyStatus[clearAction.slot].source;
+        toast.success(
+          nowSource === "env"
+            ? `Cleared saved ${meta?.label ?? clearAction.slot} key — falling back to server env var`
+            : `Cleared saved ${meta?.label ?? clearAction.slot} key`,
+        );
+      } else {
+        toast.success("Platform AI defaults & keys updated");
+      }
+      router.refresh();
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Failed to save platform settings",
+      );
+    } finally {
+      setSavingPlatform(false);
+    }
+  };
+
   const currentProvider = PROVIDERS.find((p) => p.value === provider);
   const availableModels = currentProvider
     ? currentProvider.models.includes(model)
       ? [...currentProvider.models]
       : [model, ...currentProvider.models].filter(Boolean)
     : [model].filter(Boolean);
-  const selectedProviderHasEnvKey = platformEnv.providers[provider];
 
-  const submitUpdate = async (extra?: { resetToPlatformDefault?: boolean }) => {
+  const selectedProviderHasPlatformKey = platformEnv.providers[provider];
+  const activeRoutingCount = organizations.filter(
+    (o) => o.hasCustomRouting,
+  ).length;
+
+  const selectedOrgTriggerLabel = selectedOrg
+    ? `${selectedOrg.organizationName} (${formatOrgTypeLabel(selectedOrg.organizationType)})`
+    : "Select organization";
+
+  const submitOrgUpdate = async (options?: {
+    resetToPlatformDefault?: boolean;
+  }) => {
     if (!selectedOrg) return;
-    setSaving(true);
+    setSavingOrg(true);
     try {
       const headers = await getAuthFetchHeaders();
       const res = await fetch("/api/admin/api-keys", {
@@ -184,7 +408,7 @@ export function AdminApiKeysPanel({
         credentials: "same-origin",
         headers,
         body: JSON.stringify(
-          extra?.resetToPlatformDefault
+          options?.resetToPlatformDefault
             ? {
                 organizationId: selectedOrg.organizationId,
                 resetToPlatformDefault: true,
@@ -201,7 +425,7 @@ export function AdminApiKeysPanel({
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(json.error ?? "Failed to update AI routing");
+        throw new Error(json.error ?? "Failed to update model routing");
       }
 
       const updated = json.settings as SanitizedOrgAiSetting;
@@ -212,17 +436,19 @@ export function AdminApiKeysPanel({
       );
       syncFormForOrg(updated);
       toast.success(
-        extra?.resetToPlatformDefault
-          ? `Reset ${updated.organizationName} to platform AI defaults`
-          : `Updated AI routing for ${updated.organizationName}`,
+        options?.resetToPlatformDefault
+          ? `${updated.organizationName} reset to platform default routing`
+          : `Updated AI model routing for ${updated.organizationName}`,
       );
       router.refresh();
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Failed to save AI routing",
+        error instanceof Error
+          ? error.message
+          : "Failed to save model routing",
       );
     } finally {
-      setSaving(false);
+      setSavingOrg(false);
     }
   };
 
@@ -230,315 +456,681 @@ export function AdminApiKeysPanel({
     <div className="space-y-8">
       <div>
         <div className="flex flex-wrap items-center gap-2">
-          <p className="section-kicker">Platform Admin</p>
+          <p className="section-kicker">Super Admin</p>
           <ScopeBadge scope="platform" />
-          <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-medium text-ink-600 ring-1 ring-navy-950/8">
-            <ShieldCheck className="h-3 w-3 shrink-0 text-navy-950" />
+          <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-navy-950 px-2.5 py-0.5 text-[11px] font-medium text-white">
+            <ShieldCheck className="h-3 w-3 shrink-0" />
             <span className="truncate">Restricted to {superAdminEmail}</span>
           </span>
         </div>
         <h1 className="heading-display mt-2 text-[25px] sm:text-[32px]">
-          Platform Keys &amp; AI Routing
+          Platform AI Keys &amp; Model Routing
         </h1>
         <p className="mt-1.5 max-w-2xl text-[14px] leading-relaxed text-ink-600 sm:text-[14.5px]">
-          All AI, Whisper transcription, email, and voice credentials are
-          managed centrally as server-side platform environment keys for all of
-          Lawstack. Personal Granola keys are managed per user under{" "}
+          Manage Lawstack&apos;s platform-wide AI credentials and default
+          provider/model. Keys saved here are encrypted at rest and take effect
+          immediately across all workspaces. Personal connectors like Granola
+          are configured per user in{" "}
           <Link
             href="/settings/integrations"
-            className="font-medium text-navy-950 underline underline-offset-2"
+            className="font-medium text-primary underline-offset-4 hover:underline"
           >
-            Your Account → Integrations
+            Settings → Integrations
           </Link>
           .
         </p>
       </div>
 
-      {/* Platform deployment env status */}
+      {/* Platform Default AI & Editable API Keys */}
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2 text-base">
               <Server className="h-4 w-4 shrink-0 text-primary" />
-              Platform Environment Keys
+              Platform Default AI &amp; API Keys
             </CardTitle>
-            <ScopeBadge scope="platform" label="All of Lawstack" />
+            <ScopeBadge scope="platform" />
           </div>
           <CardDescription>
-            Server-side deployment credentials shared across every organization
-            on Lawstack. Rotate or update these in your hosting environment
-            (e.g. Vercel Environment Variables).
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-600">
-            <span className="max-w-full break-all rounded-lg bg-surface px-2.5 py-1 font-medium text-navy-950">
-              AI_PROVIDER: {platformEnv.defaultProvider}
-            </span>
-            {platformEnv.defaultModel && (
-              <span className="max-w-full break-all rounded-lg bg-surface px-2.5 py-1 font-medium text-navy-950">
-                AI_MODEL: {platformEnv.defaultModel}
-              </span>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {ENV_PROVIDER_ROWS.map((row) => {
-              const configured = platformEnv.providers[row.key];
-              return (
-                <div
-                  key={row.key}
-                  className="flex items-center justify-between gap-2 rounded-xl bg-surface/75 px-3.5 py-2.5"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-[13px] font-semibold text-navy-950">
-                      {row.label}
-                    </p>
-                    <p className="truncate font-mono text-[11px] text-ink-500">
-                      {row.envVar}
-                    </p>
-                  </div>
-                  <Badge
-                    variant={configured ? "secondary" : "outline"}
-                    className={
-                      configured
-                        ? "shrink-0 bg-success-500/12 text-success-500"
-                        : "shrink-0 text-ink-500"
-                    }
-                  >
-                    {configured ? "Configured" : "Not set"}
-                  </Badge>
-                </div>
-              );
-            })}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Organization model routing */}
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <SlidersHorizontal className="h-4 w-4 shrink-0 text-primary" />
-              Organization AI Model Routing
-            </CardTitle>
-            <ScopeBadge
-              scope="organization"
-              label={
-                selectedOrg
-                  ? `Override · ${selectedOrg.organizationName}`
-                  : "Per-organization override"
-              }
-            />
-          </div>
-          <CardDescription>
-            Optionally override the AI provider, model routing, or temperature
-            for a single organization. All requests still authenticate with the
-            platform environment keys above.
+            Shared credentials used by all workspaces unless routed to another
+            configured provider below. Saved keys are encrypted at rest
+            (AES-256-GCM) and override deployment environment variables;
+            clearing a saved key falls back to the server environment variable.
           </CardDescription>
         </CardHeader>
 
         <CardContent className="space-y-5">
-          {!selectedOrg ? (
-            <p className="text-sm text-muted-foreground">
-              No organizations found in the database yet.
-            </p>
-          ) : (
-            <>
-              {/* Organization picker */}
-              <div className="space-y-2">
-                <Label htmlFor="admin-org-select">Target Organization</Label>
-                <Select
-                  value={selectedOrg.organizationId}
-                  onValueChange={handleSelectOrg}
-                >
-                  <SelectTrigger id="admin-org-select" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {organizations.map((org) => (
-                      <SelectItem
-                        key={org.organizationId}
-                        value={org.organizationId}
-                      >
-                        {org.organizationName} (
-                        {formatOrgTypeLabel(org.organizationType)})
-                        {org.hasCustomRouting
-                          ? " · Custom routing"
-                          : " · Platform defaults"}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-
-                <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-ink-500">
-                  <span className="inline-flex items-center gap-1 font-medium text-navy-950">
-                    <Building2 className="h-3.5 w-3.5 text-ink-400" />
-                    {formatOrgTypeLabel(selectedOrg.organizationType)}
-                  </span>
-                  <span>·</span>
-                  <span>
-                    {selectedOrg.memberCount}{" "}
-                    {selectedOrg.memberCount === 1 ? "member" : "members"}
-                  </span>
-                  <span>·</span>
-                  {selectedOrg.hasCustomRouting ? (
-                    <span className="inline-flex items-center gap-1 font-medium text-success-500">
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Custom routing active
-                    </span>
-                  ) : (
-                    <span>Using platform default routing</span>
-                  )}
-                </div>
-              </div>
-
-              <Separator />
-
-              {/* Provider */}
-              <div className="space-y-2">
-                <Label htmlFor="admin-provider">AI Provider</Label>
-                <Select
-                  value={provider}
-                  onValueChange={(value: string | null) => {
-                    const nextProvider = (value ?? "openai") as AiProvider;
-                    setProvider(nextProvider);
-                    const firstModel =
-                      PROVIDERS.find((p) => p.value === nextProvider)
-                        ?.models[0] ?? "";
-                    if (firstModel) setModel(firstModel);
-                  }}
-                >
-                  <SelectTrigger id="admin-provider" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {PROVIDERS.map((p) => (
-                      <SelectItem key={p.value} value={p.value}>
-                        {p.label}
-                        {platformEnv.providers[p.value]
-                          ? ""
-                          : " (platform key not set)"}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {!selectedProviderHasEnvKey && (
-                  <p className="flex items-center gap-1.5 text-xs text-amber-700">
-                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                    No platform environment key is configured for {provider}.
-                    Requests will fall back to the configured platform default (
-                    {platformEnv.defaultProvider}) until its env key is added.
-                  </p>
-                )}
-              </div>
-
-              {/* Default Model */}
-              <div className="space-y-2">
-                <Label htmlFor="admin-model">Default Model</Label>
-                <Select
-                  value={model}
-                  onValueChange={(v: string | null) => setModel(v ?? "")}
-                >
-                  <SelectTrigger id="admin-model" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {availableModels.map((m) => (
-                      <SelectItem key={m} value={m}>
-                        {m}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {/* Temperature */}
-              <div className="space-y-2">
-                <Label htmlFor="admin-temperature">
-                  Temperature: {temperature.toFixed(1)}
-                </Label>
-                <Input
-                  id="admin-temperature"
-                  type="range"
-                  min="0"
-                  max="1"
-                  step="0.1"
-                  value={temperature}
-                  onChange={(e) => setTemperature(parseFloat(e.target.value))}
-                />
-                <p className="text-xs text-muted-foreground">
-                  Lower = more precise and consistent. Higher = more creative.
+          {/* Default AI Provider & Default Model */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="platform-default-provider">
+                Default AI Provider
+              </Label>
+              <Select
+                value={platformProvider}
+                onValueChange={(value: string | null) => {
+                  const nextProvider = (value ?? "openai") as AiProvider;
+                  setPlatformProvider(nextProvider);
+                  setPlatformModel(AUTO_MODEL_VALUE);
+                }}
+              >
+                <SelectTrigger id="platform-default-provider" className="w-full">
+                  <SelectValue>
+                    {getProviderLabel(platformProvider)}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {PROVIDERS.map((p) => (
+                    <SelectItem key={p.value} value={p.value}>
+                      {p.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {!platformEnv.providers[platformProvider] && (
+                <p className="flex items-center gap-1.5 text-xs text-amber-700">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                  Add a {getProviderShortLabel(platformProvider)} key below so
+                  workspaces can use this provider.
                 </p>
-              </div>
+              )}
+            </div>
 
-              <Separator />
+            <div className="space-y-2">
+              <Label htmlFor="platform-default-model">Default Model</Label>
+              <Select
+                value={platformModel}
+                onValueChange={(v: string | null) =>
+                  setPlatformModel(v ?? AUTO_MODEL_VALUE)
+                }
+              >
+                <SelectTrigger id="platform-default-model" className="w-full">
+                  <SelectValue>
+                    {platformModel === AUTO_MODEL_VALUE
+                      ? `Provider default (${platformProviderDef?.models[0] ?? "auto"})`
+                      : platformModel}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={AUTO_MODEL_VALUE}>
+                    Provider default ({platformProviderDef?.models[0] ?? "auto"}
+                    )
+                  </SelectItem>
+                  {platformAvailableModels.map((m) => (
+                    <SelectItem key={m} value={m}>
+                      {m}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
 
-              {/* Per-task model routing */}
-              <div className="space-y-3">
-                <div>
-                  <p className="text-sm font-medium">
-                    Per-Task Model Routing (optional)
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Use different models for analysis vs drafting.
-                  </p>
-                </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="admin-analysisModel">Analysis Model</Label>
-                    <Input
-                      id="admin-analysisModel"
-                      placeholder="Same as default"
-                      value={analysisModel}
-                      onChange={(e) => setAnalysisModel(e.target.value)}
-                    />
+          <Separator />
+
+          {/* Editable AI Keys */}
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-medium text-navy-950">
+                AI Provider Keys
+              </p>
+              <span className="inline-flex items-center gap-1 text-xs text-ink-500">
+                <Lock className="h-3 w-3 shrink-0" />
+                Write-only · encrypted at rest
+              </span>
+            </div>
+
+            <div className="space-y-2.5">
+              {EDITABLE_AI_KEY_ROWS.map((row) => {
+                const status = platformEnv.aiKeyStatus[row.key];
+                const badge = getCredentialBadge(status);
+                const isExpanded = expandedSlot === row.key;
+                const hasPendingInput =
+                  row.key === "openai"
+                    ? Boolean(openaiSecret.trim())
+                    : row.key === "openrouter"
+                      ? Boolean(openrouterSecret.trim())
+                      : row.key === "anthropic"
+                        ? Boolean(anthropicSecret.trim())
+                        : Boolean(
+                            awsAccessKeyId.trim() || awsSecretAccessKey.trim(),
+                          );
+
+                return (
+                  <div
+                    key={row.key}
+                    className="rounded-xl border border-border/60 bg-surface/65 p-3.5"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-[13.5px] font-semibold text-navy-950">
+                            {row.label}
+                          </p>
+                          <span className="font-mono text-[11px] text-ink-500">
+                            {row.envVar}
+                          </span>
+                          <Badge
+                            variant={badge.variant}
+                            className={badge.className}
+                          >
+                            {badge.label}
+                          </Badge>
+                          {hasPendingInput && (
+                            <Badge
+                              variant="outline"
+                              className="border-primary/40 text-primary"
+                            >
+                              Unsaved
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="text-xs text-ink-600">
+                          {row.description}
+                        </p>
+                        {status.source === "database" && status.hasEnvKey && (
+                          <p className="text-[11px] text-ink-500">
+                            Overriding server env var — clearing reverts to env.
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {status.hasDbKey && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="xs"
+                            disabled={savingPlatform}
+                            onClick={() =>
+                              void submitPlatformUpdate({ slot: row.key })
+                            }
+                            className="text-xs text-destructive hover:text-destructive"
+                          >
+                            <Trash2 className="mr-1 h-3 w-3" />
+                            Clear
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          variant={isExpanded ? "secondary" : "outline"}
+                          size="xs"
+                          onClick={() => {
+                            setExpandedSlot(isExpanded ? null : row.key);
+                            setShowPlatformSecret(false);
+                          }}
+                        >
+                          <Pencil className="mr-1 h-3 w-3" />
+                          {isExpanded
+                            ? "Close"
+                            : status.configured
+                              ? "Replace"
+                              : "Add key"}
+                        </Button>
+                      </div>
+                    </div>
+
+                    {isExpanded && (
+                      <div className="mt-3 space-y-3 border-t border-border/50 pt-3">
+                        {row.key === "bedrock" ? (
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <div className="space-y-1.5">
+                              <Label
+                                htmlFor="platform-aws-access-key"
+                                className="text-xs"
+                              >
+                                AWS Access Key ID
+                              </Label>
+                              <Input
+                                id="platform-aws-access-key"
+                                type={showPlatformSecret ? "text" : "password"}
+                                placeholder="AKIA..."
+                                value={awsAccessKeyId}
+                                onChange={(e) =>
+                                  setAwsAccessKeyId(e.target.value)
+                                }
+                              />
+                            </div>
+                            <div className="space-y-1.5">
+                              <Label
+                                htmlFor="platform-aws-secret-key"
+                                className="text-xs"
+                              >
+                                AWS Secret Access Key
+                              </Label>
+                              <div className="flex gap-2">
+                                <Input
+                                  id="platform-aws-secret-key"
+                                  type={
+                                    showPlatformSecret ? "text" : "password"
+                                  }
+                                  placeholder="••••••••••••"
+                                  value={awsSecretAccessKey}
+                                  onChange={(e) =>
+                                    setAwsSecretAccessKey(e.target.value)
+                                  }
+                                />
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="icon"
+                                  className="shrink-0"
+                                  aria-label={
+                                    showPlatformSecret
+                                      ? "Hide secret"
+                                      : "Show secret"
+                                  }
+                                  onClick={() =>
+                                    setShowPlatformSecret((prev) => !prev)
+                                  }
+                                >
+                                  {showPlatformSecret ? (
+                                    <EyeOff className="h-4 w-4" />
+                                  ) : (
+                                    <Eye className="h-4 w-4" />
+                                  )}
+                                </Button>
+                              </div>
+                            </div>
+                            <div className="space-y-1.5 sm:col-span-2">
+                              <Label
+                                htmlFor="platform-aws-region"
+                                className="text-xs"
+                              >
+                                AWS Region
+                              </Label>
+                              <Input
+                                id="platform-aws-region"
+                                type="text"
+                                placeholder="us-east-1"
+                                value={awsRegion}
+                                onChange={(e) => setAwsRegion(e.target.value)}
+                              />
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-1.5">
+                            <Label
+                              htmlFor={`platform-secret-${row.key}`}
+                              className="text-xs"
+                            >
+                              {row.label} Secret Key
+                            </Label>
+                            <div className="flex gap-2">
+                              <Input
+                                id={`platform-secret-${row.key}`}
+                                type={showPlatformSecret ? "text" : "password"}
+                                placeholder={
+                                  status.configured
+                                    ? "Enter a new key to replace…"
+                                    : row.placeholder
+                                }
+                                value={
+                                  row.key === "openai"
+                                    ? openaiSecret
+                                    : row.key === "openrouter"
+                                      ? openrouterSecret
+                                      : anthropicSecret
+                                }
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  if (row.key === "openai") {
+                                    setOpenaiSecret(val);
+                                  } else if (row.key === "openrouter") {
+                                    setOpenrouterSecret(val);
+                                  } else {
+                                    setAnthropicSecret(val);
+                                  }
+                                }}
+                              />
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="icon"
+                                className="shrink-0"
+                                aria-label={
+                                  showPlatformSecret ? "Hide key" : "Show key"
+                                }
+                                onClick={() =>
+                                  setShowPlatformSecret((prev) => !prev)
+                                }
+                              >
+                                {showPlatformSecret ? (
+                                  <EyeOff className="h-4 w-4" />
+                                ) : (
+                                  <Eye className="h-4 w-4" />
+                                )}
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="admin-draftingModel">Drafting Model</Label>
-                    <Input
-                      id="admin-draftingModel"
-                      placeholder="Same as default"
-                      value={draftingModel}
-                      onChange={(e) => setDraftingModel(e.target.value)}
-                    />
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <Button
+              type="button"
+              className="h-10 w-full sm:h-9 sm:w-auto"
+              onClick={() => void submitPlatformUpdate()}
+              disabled={savingPlatform}
+            >
+              {savingPlatform ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Save className="mr-2 h-4 w-4" />
+              )}
+              Save Platform Defaults
+              {pendingPlatformKeyCount > 0 &&
+                ` (${pendingPlatformKeyCount} ${pendingPlatformKeyCount === 1 ? "key" : "keys"})`}
+            </Button>
+
+            {platformEnv.updatedAt && (
+              <p className="text-xs text-ink-500">
+                Last saved by {platformEnv.updatedByEmail ?? "Super Admin"}
+              </p>
+            )}
+          </div>
+
+          <Separator />
+
+          {/* Other deployment-only platform services */}
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-ink-500">
+              Other Deployment Environment Integrations (managed via Vercel env
+              vars)
+            </p>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {ENV_ONLY_SERVICE_ROWS.map((row) => {
+                const configured = platformEnv.providers[row.key];
+                return (
+                  <div
+                    key={row.key}
+                    className="flex items-center justify-between gap-2 rounded-xl bg-surface/75 px-3.5 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-[13px] font-semibold text-navy-950">
+                        {row.label}
+                      </p>
+                      <p className="truncate font-mono text-[11px] text-ink-500">
+                        {row.envVar}
+                      </p>
+                    </div>
+                    <Badge
+                      variant={configured ? "secondary" : "outline"}
+                      className={
+                        configured
+                          ? "shrink-0 bg-success-500/12 text-success-500"
+                          : "shrink-0 text-ink-500"
+                      }
+                    >
+                      {configured ? "Configured" : "Not set"}
+                    </Badge>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Organization model routing overrides */}
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <SlidersHorizontal className="h-4 w-4 shrink-0 text-primary" />
+                  Organization AI Model Routing
+                </CardTitle>
+                <ScopeBadge scope="organization" />
+                <Badge variant="outline" className="font-normal text-ink-500">
+                  {activeRoutingCount === 0
+                    ? "All using platform defaults"
+                    : `${activeRoutingCount} custom`}
+                </Badge>
+              </div>
+              <CardDescription>
+                Optionally route a specific organization to a different
+                provider, model, or temperature. Requests always use the
+                platform keys configured above.
+              </CardDescription>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="shrink-0 text-xs text-ink-600"
+              onClick={() => setRoutingOpen((prev) => !prev)}
+            >
+              {routingOpen ? (
+                <>
+                  Hide
+                  <ChevronUp className="ml-1 h-3.5 w-3.5" />
+                </>
+              ) : (
+                <>
+                  Manage
+                  <ChevronDown className="ml-1 h-3.5 w-3.5" />
+                </>
+              )}
+            </Button>
+          </div>
+        </CardHeader>
+
+        {routingOpen && (
+          <CardContent className="space-y-5">
+            {!selectedOrg ? (
+              <p className="text-sm text-muted-foreground">
+                No organizations found in the database yet.
+              </p>
+            ) : (
+              <>
+                {/* Organization picker */}
+                <div className="space-y-2">
+                  <Label htmlFor="admin-org-select">Target Organization</Label>
+                  <Select
+                    value={selectedOrg.organizationId}
+                    onValueChange={handleSelectOrg}
+                  >
+                    <SelectTrigger id="admin-org-select" className="w-full">
+                      <SelectValue>{selectedOrgTriggerLabel}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {organizations.map((org) => (
+                        <SelectItem
+                          key={org.organizationId}
+                          value={org.organizationId}
+                        >
+                          {org.organizationName} (
+                          {formatOrgTypeLabel(org.organizationType)})
+                          {org.hasCustomRouting
+                            ? " · Custom routing"
+                            : " · Platform defaults"}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-ink-500">
+                    <span className="inline-flex items-center gap-1 font-medium text-navy-950">
+                      <Building2 className="h-3.5 w-3.5 text-ink-400" />
+                      {formatOrgTypeLabel(selectedOrg.organizationType)}
+                    </span>
+                    <span>·</span>
+                    <span>
+                      {selectedOrg.memberCount}{" "}
+                      {selectedOrg.memberCount === 1 ? "member" : "members"}
+                    </span>
+                    <span>·</span>
+                    {selectedOrg.hasCustomRouting ? (
+                      <span className="inline-flex items-center gap-1 font-medium text-success-500">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Custom routing active
+                      </span>
+                    ) : (
+                      <span>Using platform default routing</span>
+                    )}
                   </div>
                 </div>
-              </div>
 
-              <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
-                <Button
-                  type="button"
-                  className="h-10 w-full sm:h-9 sm:w-auto"
-                  onClick={() => void submitUpdate()}
-                  disabled={saving}
-                >
-                  {saving ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <Save className="mr-2 h-4 w-4" />
+                <Separator />
+
+                {/* Provider */}
+                <div className="space-y-2">
+                  <Label htmlFor="admin-provider">AI Provider</Label>
+                  <Select
+                    value={provider}
+                    onValueChange={(value: string | null) => {
+                      const nextProvider = (value ?? "openai") as AiProvider;
+                      setProvider(nextProvider);
+                      const firstModel =
+                        PROVIDERS.find((p) => p.value === nextProvider)
+                          ?.models[0] ?? "";
+                      if (firstModel) setModel(firstModel);
+                    }}
+                  >
+                    <SelectTrigger id="admin-provider" className="w-full">
+                      <SelectValue>{getProviderLabel(provider)}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {PROVIDERS.map((p) => (
+                        <SelectItem key={p.value} value={p.value}>
+                          {p.label}
+                          {platformEnv.providers[p.value]
+                            ? ""
+                            : " (platform key not set)"}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {!selectedProviderHasPlatformKey && (
+                    <p className="flex items-center gap-1.5 text-xs text-amber-700">
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                      No platform key is configured for{" "}
+                      {getProviderShortLabel(provider)}. Requests will fall back
+                      to the platform default (
+                      {getProviderShortLabel(platformEnv.defaultProvider)})
+                      until you add its key above.
+                    </p>
                   )}
-                  Save Routing
-                </Button>
-                {selectedOrg.hasCustomRouting && (
+                </div>
+
+                {/* Default Model */}
+                <div className="space-y-2">
+                  <Label htmlFor="admin-model">Default Model</Label>
+                  <Select
+                    value={model}
+                    onValueChange={(v: string | null) => setModel(v ?? "")}
+                  >
+                    <SelectTrigger id="admin-model" className="w-full">
+                      <SelectValue>{model}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {availableModels.map((m) => (
+                        <SelectItem key={m} value={m}>
+                          {m}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Temperature */}
+                <div className="space-y-2">
+                  <Label htmlFor="admin-temperature">
+                    Temperature: {temperature.toFixed(1)}
+                  </Label>
+                  <Input
+                    id="admin-temperature"
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.1"
+                    value={temperature}
+                    onChange={(e) => setTemperature(parseFloat(e.target.value))}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Lower = more precise and consistent. Higher = more creative.
+                  </p>
+                </div>
+
+                <Separator />
+
+                {/* Per-task model routing */}
+                <div className="space-y-3">
+                  <div>
+                    <p className="text-sm font-medium">
+                      Per-Task Model Routing (optional)
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Use different models for analysis vs drafting.
+                    </p>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="admin-analysisModel">
+                        Analysis Model
+                      </Label>
+                      <Input
+                        id="admin-analysisModel"
+                        placeholder="Same as default"
+                        value={analysisModel}
+                        onChange={(e) => setAnalysisModel(e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="admin-draftingModel">
+                        Drafting Model
+                      </Label>
+                      <Input
+                        id="admin-draftingModel"
+                        placeholder="Same as default"
+                        value={draftingModel}
+                        onChange={(e) => setDraftingModel(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
                   <Button
                     type="button"
-                    variant="outline"
                     className="h-10 w-full sm:h-9 sm:w-auto"
-                    onClick={() =>
-                      void submitUpdate({ resetToPlatformDefault: true })
-                    }
-                    disabled={saving}
+                    onClick={() => void submitOrgUpdate()}
+                    disabled={savingOrg}
                   >
-                    <RotateCcw className="mr-2 h-4 w-4" />
-                    Reset to Platform Defaults
+                    {savingOrg ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <Save className="mr-2 h-4 w-4" />
+                    )}
+                    Save Routing
                   </Button>
-                )}
-              </div>
-            </>
-          )}
-        </CardContent>
+                  {selectedOrg.hasCustomRouting && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-10 w-full sm:h-9 sm:w-auto"
+                      onClick={() =>
+                        void submitOrgUpdate({ resetToPlatformDefault: true })
+                      }
+                      disabled={savingOrg}
+                    >
+                      <RotateCcw className="mr-2 h-4 w-4" />
+                      Reset to Platform Defaults
+                    </Button>
+                  )}
+                </div>
+              </>
+            )}
+          </CardContent>
+        )}
       </Card>
     </div>
   );

@@ -9,6 +9,7 @@ import {
   hasPlatformAiCredentials,
   resolvePlatformAiConfig,
 } from "@/lib/ai/provider";
+import { getEffectivePlatformEnv } from "@/lib/ai/platform-config";
 import { pickPrimaryCase } from "@/lib/workspace/product-guide";
 
 export interface WorkspaceSidebarContext {
@@ -47,36 +48,41 @@ export const getWorkspaceSidebarContext = cache(
     const envProvider = formatAiProviderLabel(getPlatformDefaultProvider());
 
     try {
-      const [caseCount, recentCases, aiSetting] = await Promise.all([
-        prisma.case.count({
-          where: caseWhere,
-        }),
-        prisma.case.findMany({
-          where: caseWhere,
-          orderBy: { updatedAt: "desc" },
-          take: 10,
-          select: {
-            id: true,
-            title: true,
-            status: true,
-          },
-        }),
-        prisma.aiSetting.findUnique({
-          where: { organizationId },
-          select: {
-            provider: true,
-            model: true,
-            analysisModel: true,
-            draftingModel: true,
-            temperature: true,
-            createdAt: true,
-            updatedAt: true,
-          },
-        }),
-      ]);
+      const [caseCount, recentCases, aiSetting, effectiveEnv] =
+        await Promise.all([
+          prisma.case.count({
+            where: caseWhere,
+          }),
+          prisma.case.findMany({
+            where: caseWhere,
+            orderBy: { updatedAt: "desc" },
+            take: 10,
+            select: {
+              id: true,
+              title: true,
+              status: true,
+            },
+          }),
+          prisma.aiSetting.findUnique({
+            where: { organizationId },
+            select: {
+              provider: true,
+              model: true,
+              analysisModel: true,
+              draftingModel: true,
+              temperature: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          }),
+          getEffectivePlatformEnv(),
+        ]);
 
       const latestCase = pickPrimaryCase(recentCases);
-      const resolved = resolvePlatformAiConfig({ orgRouting: aiSetting });
+      const resolved = resolvePlatformAiConfig({
+        orgRouting: aiSetting,
+        env: effectiveEnv,
+      });
       const aiReady = Boolean(resolved);
       const aiProviderLabel = resolved
         ? `${formatAiProviderLabel(resolved.provider)} · ${resolved.model}`

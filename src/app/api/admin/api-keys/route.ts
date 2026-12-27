@@ -6,6 +6,7 @@ import {
   isValidAiProvider,
   listOrganizationAiSettingsForSuperAdmin,
   updateOrganizationAiSettingForSuperAdmin,
+  updatePlatformAiConfigForSuperAdmin,
 } from "@/lib/admin/ai-settings-admin";
 import { prisma } from "@/lib/prisma";
 
@@ -33,8 +34,80 @@ export async function GET(req: NextRequest) {
 
   const [organizations, platformEnv] = await Promise.all([
     listOrganizationAiSettingsForSuperAdmin(),
-    Promise.resolve(getPlatformEnvStatus()),
+    getPlatformEnvStatus(),
   ]);
+
+  return NextResponse.json({
+    platformEnv,
+    organizations,
+  });
+}
+
+export async function PUT(req: NextRequest) {
+  const auth = await requireSuperAdminUser(req);
+  if ("error" in auth) return auth.error;
+
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object") {
+    return NextResponse.json(
+      { error: "Invalid request body" },
+      { status: 400 },
+    );
+  }
+
+  if (
+    body.defaultProvider !== undefined &&
+    body.defaultProvider !== null &&
+    !isValidAiProvider(body.defaultProvider)
+  ) {
+    return NextResponse.json(
+      { error: "Invalid default AI provider" },
+      { status: 400 },
+    );
+  }
+
+  const platformEnv = await updatePlatformAiConfigForSuperAdmin(
+    {
+      defaultProvider:
+        typeof body.defaultProvider === "string" || body.defaultProvider === null
+          ? body.defaultProvider
+          : undefined,
+      defaultModel:
+        typeof body.defaultModel === "string" || body.defaultModel === null
+          ? body.defaultModel
+          : undefined,
+      clearDefaultModel: Boolean(body.clearDefaultModel),
+      openaiSecret:
+        typeof body.openaiSecret === "string" ? body.openaiSecret : undefined,
+      clearOpenaiSecret: Boolean(body.clearOpenaiSecret),
+      openrouterSecret:
+        typeof body.openrouterSecret === "string"
+          ? body.openrouterSecret
+          : undefined,
+      clearOpenrouterSecret: Boolean(body.clearOpenrouterSecret),
+      anthropicSecret:
+        typeof body.anthropicSecret === "string"
+          ? body.anthropicSecret
+          : undefined,
+      clearAnthropicSecret: Boolean(body.clearAnthropicSecret),
+      awsAccessKeyId:
+        typeof body.awsAccessKeyId === "string"
+          ? body.awsAccessKeyId
+          : undefined,
+      awsSecretAccessKey:
+        typeof body.awsSecretAccessKey === "string"
+          ? body.awsSecretAccessKey
+          : undefined,
+      awsRegion:
+        typeof body.awsRegion === "string" || body.awsRegion === null
+          ? body.awsRegion
+          : undefined,
+      clearBedrockCredentials: Boolean(body.clearBedrockCredentials),
+    },
+    auth.user.email ?? "super-admin",
+  );
+
+  const organizations = await listOrganizationAiSettingsForSuperAdmin();
 
   return NextResponse.json({
     platformEnv,

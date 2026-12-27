@@ -203,10 +203,20 @@ export class BedrockProvider implements IAiProvider {
   constructor(
     apiKey?: string,
     model = "anthropic.claude-3-5-sonnet-20241022-v2:0",
+    options?: {
+      accessKeyId?: string;
+      secretAccessKey?: string;
+      region?: string;
+    },
   ) {
+    const accessKeyId = options?.accessKeyId?.trim() || apiKey?.trim();
+    const secretAccessKey = options?.secretAccessKey?.trim();
     this.client = new BedrockRuntimeClient({
-      region: process.env.AWS_REGION ?? "us-east-1",
-      credentials: fromEnv(),
+      region: options?.region?.trim() || process.env.AWS_REGION || "us-east-1",
+      credentials:
+        accessKeyId && secretAccessKey
+          ? { accessKeyId, secretAccessKey }
+          : fromEnv(),
     });
     this.defaultModel = model;
   }
@@ -283,17 +293,20 @@ export function isValidAiProvider(value: unknown): value is AiProvider {
   );
 }
 
-export function resolveEnvApiKey(provider: AiProvider): string {
+export function resolveEnvApiKey(
+  provider: AiProvider,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
   switch (provider) {
     case "openrouter":
-      return process.env.OPENROUTER_API_KEY?.trim() ?? "";
+      return env.OPENROUTER_API_KEY?.trim() ?? "";
     case "anthropic":
-      return process.env.ANTHROPIC_API_KEY?.trim() ?? "";
+      return env.ANTHROPIC_API_KEY?.trim() ?? "";
     case "bedrock":
-      return process.env.AWS_ACCESS_KEY_ID?.trim() ?? "";
+      return env.AWS_ACCESS_KEY_ID?.trim() ?? "";
     case "openai":
     default:
-      return process.env.OPENAI_API_KEY?.trim() ?? "";
+      return env.OPENAI_API_KEY?.trim() ?? "";
   }
 }
 
@@ -491,6 +504,10 @@ export function createAiProvider(
   provider: AiProvider,
   apiKey: string,
   model?: string,
+  options?: {
+    awsSecretAccessKey?: string;
+    awsRegion?: string;
+  },
 ): IAiProvider {
   switch (provider) {
     case "openai":
@@ -503,7 +520,11 @@ export function createAiProvider(
     case "anthropic":
       return new AnthropicProvider(apiKey, model);
     case "bedrock":
-      return new BedrockProvider(apiKey, model);
+      return new BedrockProvider(apiKey, model, {
+        accessKeyId: apiKey,
+        secretAccessKey: options?.awsSecretAccessKey,
+        region: options?.awsRegion,
+      });
     default:
       throw new Error(`Unknown AI provider: ${provider}`);
   }

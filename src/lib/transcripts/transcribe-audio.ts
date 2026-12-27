@@ -1,6 +1,7 @@
 import "server-only";
 
 import OpenAI from "openai";
+import { getEffectivePlatformEnv } from "@/lib/ai/platform-config";
 import type { TranscriptSegment } from "@/lib/transcripts/format-segments";
 
 export class TranscriptionNotConfiguredError extends Error {
@@ -12,8 +13,9 @@ export class TranscriptionNotConfiguredError extends Error {
   }
 }
 
-function resolvePlatformOpenAiKey(): string | null {
-  const key = process.env.OPENAI_API_KEY?.trim();
+async function resolvePlatformOpenAiKey(): Promise<string | null> {
+  const env = await getEffectivePlatformEnv();
+  const key = env.OPENAI_API_KEY?.trim();
   return key ? key : null;
 }
 
@@ -40,7 +42,7 @@ export async function transcribeAudioBuffer(
   fileName: string,
   mimeType?: string | null,
 ): Promise<{ content: string; segments: TranscriptSegment[] }> {
-  const apiKey = resolvePlatformOpenAiKey();
+  const apiKey = await resolvePlatformOpenAiKey();
   if (!apiKey) {
     throw new TranscriptionNotConfiguredError();
   }

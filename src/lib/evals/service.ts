@@ -19,6 +19,8 @@ import type {
   SerializedEvalRunListItem,
 } from "@/lib/evals/types";
 
+import { getEffectivePlatformEnv } from "@/lib/ai/platform-config";
+
 export interface ResolvedEvalProvider {
   provider: IAiProvider | null;
   providerName: string | null;
@@ -29,30 +31,38 @@ export interface ResolvedEvalProvider {
 export async function resolveEvalProviderForOrg(
   organizationId: string,
 ): Promise<ResolvedEvalProvider> {
-  const aiSetting = await prisma.aiSetting.findUnique({
-    where: { organizationId },
-    select: {
-      provider: true,
-      model: true,
-      analysisModel: true,
-      draftingModel: true,
-      temperature: true,
-      createdAt: true,
-      updatedAt: true,
-    },
-  });
+  const [aiSetting, effectiveEnv] = await Promise.all([
+    prisma.aiSetting.findUnique({
+      where: { organizationId },
+      select: {
+        provider: true,
+        model: true,
+        analysisModel: true,
+        draftingModel: true,
+        temperature: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    }),
+    getEffectivePlatformEnv(),
+  ]);
 
   const resolved = resolvePlatformAiConfig({
     orgRouting: aiSetting,
     task: "analysis",
+    env: effectiveEnv,
   });
 
   if (resolved) {
     return {
       provider: createAiProvider(
         resolved.provider,
-        resolveEnvApiKey(resolved.provider),
+        resolveEnvApiKey(resolved.provider, effectiveEnv),
         resolved.model,
+        {
+          awsSecretAccessKey: effectiveEnv.AWS_SECRET_ACCESS_KEY?.trim(),
+          awsRegion: effectiveEnv.AWS_REGION?.trim(),
+        },
       ),
       providerName: resolved.provider,
       modelName: resolved.model,
