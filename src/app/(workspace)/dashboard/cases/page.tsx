@@ -36,13 +36,20 @@ export default async function DashboardCasesPage() {
   let cases: CaseRow[] = [];
   let loadError: string | null = null;
 
+  let totalCaseCount = 0;
+
   try {
-    cases = await prisma.case.findMany({
-      where: caseListWhere(session),
-      orderBy: { updatedAt: "desc" },
-      take: MAX_ORG_CASES_LIST,
-      include: casesInclude,
-    });
+    const [rows, count] = await Promise.all([
+      prisma.case.findMany({
+        where: caseListWhere(session),
+        orderBy: { updatedAt: "desc" },
+        take: MAX_ORG_CASES_LIST,
+        include: casesInclude,
+      }),
+      prisma.case.count({ where: caseListWhere(session) }),
+    ]);
+    cases = rows;
+    totalCaseCount = count;
   } catch (error) {
     console.error("Cases directory load error:", error);
     loadError =
@@ -68,6 +75,8 @@ export default async function DashboardCasesPage() {
     <CasesDirectoryLazy
       orgName={session.orgName}
       cases={serializedCases}
+      totalCaseCount={totalCaseCount}
+      casesTruncated={totalCaseCount > serializedCases.length}
       loadError={loadError}
     />
   );

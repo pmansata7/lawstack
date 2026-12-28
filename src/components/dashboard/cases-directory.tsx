@@ -27,12 +27,16 @@ type StatusFilter = (typeof STATUS_FILTERS)[number];
 interface CasesDirectoryProps {
   orgName: string;
   cases: WorkspaceCaseSummary[];
+  totalCaseCount?: number;
+  casesTruncated?: boolean;
   loadError: string | null;
 }
 
 export function CasesDirectory({
   orgName,
   cases,
+  totalCaseCount,
+  casesTruncated = false,
   loadError,
 }: CasesDirectoryProps) {
   const [query, setQuery] = useState("");
@@ -64,8 +68,10 @@ export function CasesDirectory({
               Matters
             </h1>
             <p className="mt-1.5 text-[14px] text-ink-600 sm:text-[14.5px]">
-              {cases.length} {cases.length === 1 ? "matter" : "matters"} across{" "}
-              {orgName}. Click any file to pick up at its active stage.
+              {casesTruncated && totalCaseCount != null
+                ? `Showing the ${cases.length} most recently updated of ${totalCaseCount} matters in ${orgName}.`
+                : `${cases.length} ${cases.length === 1 ? "matter" : "matters"} across ${orgName}.`}{" "}
+              Click any file to pick up at its active stage.
             </p>
           </div>
           <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
