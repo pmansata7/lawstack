@@ -37,6 +37,7 @@ describe("GET /api/workspace/org-metrics", () => {
       "org member count deferred to client API",
     );
     assert.doesNotMatch(page, /loadWorkspaceOrgMetrics/, "metrics deferred");
+    assert.doesNotMatch(page, /getWorkspaceOnboarding/, "onboarding deferred");
   });
 
   it("client hook validates API response shape", () => {

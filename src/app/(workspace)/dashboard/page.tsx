@@ -57,15 +57,6 @@ export default async function DashboardPage() {
             "Could not load cases. Confirm the database schema is up to date (run `npx prisma db push`).",
         };
       }),
-<<<<<<< HEAD
-    prisma.orgMember.count({ where: { organizationId: session.orgId } }),
-=======
-    getWorkspaceOnboarding(session, {
-      orgType: session.orgType,
-      role: session.role,
-      isSuperAdmin: session.isSuperAdmin,
-    }),
->>>>>>> 205299b (perf(dashboard): defer org member count with org metrics API)
   ]);
 
   cases = casesResult.rows;
