@@ -14,6 +14,10 @@ const dashboardPage = readFileSync(
   new URL("../src/app/(workspace)/dashboard/page.tsx", import.meta.url),
   "utf8",
 );
+const mattersPage = readFileSync(
+  new URL("../src/app/(workspace)/dashboard/cases/page.tsx", import.meta.url),
+  "utf8",
+);
 
 const middleware = readFileSync(
   new URL("../src/lib/supabase/middleware.ts", import.meta.url),
@@ -35,11 +39,16 @@ describe("workspace home cases cache", () => {
   it("exports slim sidebar loader and dashboard-home path gate", () => {
     assert.match(homeCases, /getWorkspaceSidebarRecentCases/);
     assert.match(homeCases, /isWorkspaceDashboardHomePath/);
+    assert.match(homeCases, /getWorkspaceMattersDirectoryRows/);
+    assert.match(homeCases, /isWorkspaceMattersDirectoryPath/);
     assert.match(sidebarCtx, /getWorkspaceHomeCaseRows/);
+    assert.match(sidebarCtx, /getWorkspaceMattersDirectoryRows/);
     assert.match(sidebarCtx, /getWorkspaceSidebarRecentCases/);
     assert.match(sidebarCtx, /isWorkspaceDashboardHomePath/);
     assert.doesNotMatch(sidebarCtx, /prisma\.case\.findMany/);
     assert.match(dashboardPage, /getWorkspaceHomeCaseRows/);
     assert.doesNotMatch(dashboardPage, /prisma\.case/);
+    assert.match(mattersPage, /getWorkspaceMattersDirectoryRows/);
+    assert.doesNotMatch(mattersPage, /prisma\.case/);
   });
 });

@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import type { Prisma } from "@prisma/client";
 import { getSession } from "@/lib/auth/session";
-import { prisma } from "@/lib/prisma";
-import { caseListWhere } from "@/lib/cases/case-access";
 import { CasesDirectoryLazy } from "@/components/dashboard/cases-directory-lazy";
-import { MATTERS_DIRECTORY_CASES_LIMIT } from "@/lib/cases/case-list-limits";
 import { getAccessibleCaseCount } from "@/lib/workspace/org-metrics";
 import type { WorkspaceCaseSummary } from "@/lib/workspace/product-guide";
+import {
+  getWorkspaceMattersDirectoryRows,
+  type WorkspaceMattersDirectoryCaseRow,
+} from "@/lib/workspace/workspace-home-cases";
 
 export const metadata: Metadata = {
   title: "Matters — Lawstack",
@@ -15,38 +15,18 @@ export const metadata: Metadata = {
     "Browse, search, and resume all litigation matters in your Lawstack organization.",
 };
 
-const casesInclude = {
-  _count: {
-    select: {
-      facts: true,
-      evidence: true,
-      drafts: true,
-      analyses: true,
-    },
-  },
-} satisfies Prisma.CaseInclude;
-
-type CaseRow = Prisma.CaseGetPayload<{
-  include: typeof casesInclude;
-}>;
-
 export default async function DashboardCasesPage() {
   const session = await getSession();
   if (!session) redirect("/login");
 
-  let cases: CaseRow[] = [];
+  let cases: WorkspaceMattersDirectoryCaseRow[] = [];
   let loadError: string | null = null;
 
   let totalCaseCount = 0;
 
   try {
     const [rows, count] = await Promise.all([
-      prisma.case.findMany({
-        where: caseListWhere(session),
-        orderBy: { updatedAt: "desc" },
-        take: MATTERS_DIRECTORY_CASES_LIMIT,
-        include: casesInclude,
-      }),
+      getWorkspaceMattersDirectoryRows(session),
       getAccessibleCaseCount(session),
     ]);
     cases = rows;
