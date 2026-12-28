@@ -5,7 +5,10 @@ import {
   caseListWhere,
   type CaseAccessSession,
 } from "@/lib/cases/case-access";
-import { DASHBOARD_HOME_CASES_LIMIT } from "@/lib/cases/case-list-limits";
+import {
+  DASHBOARD_HOME_CASES_LIMIT,
+  MATTERS_DIRECTORY_CASES_LIMIT,
+} from "@/lib/cases/case-list-limits";
 
 /** Shared include for workspace home + sidebar (deduped per request via `cache`). */
 export const workspaceHomeCaseInclude = {
@@ -66,4 +69,25 @@ export const getWorkspaceSidebarRecentCases = cache(
 export function isWorkspaceDashboardHomePath(pathname: string): boolean {
   const path = pathname.split("?")[0] ?? "";
   return path === "/dashboard" || path === "/dashboard/";
+}
+
+export type WorkspaceMattersDirectoryCaseRow = WorkspaceHomeCaseRow;
+
+/** Initial SSR list for `/dashboard/cases` (shared with sidebar on that route). */
+export const getWorkspaceMattersDirectoryRows = cache(
+  async function getWorkspaceMattersDirectoryRows(
+    session: CaseAccessSession,
+  ): Promise<WorkspaceMattersDirectoryCaseRow[]> {
+    return prisma.case.findMany({
+      where: caseListWhere(session),
+      orderBy: { updatedAt: "desc" },
+      take: MATTERS_DIRECTORY_CASES_LIMIT,
+      include: workspaceHomeCaseInclude,
+    });
+  },
+);
+
+export function isWorkspaceMattersDirectoryPath(pathname: string): boolean {
+  const path = pathname.split("?")[0] ?? "";
+  return path === "/dashboard/cases" || path === "/dashboard/cases/";
 }
