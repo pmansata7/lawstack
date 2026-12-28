@@ -5,7 +5,9 @@ import {
   buildCaseIntakeSystemPrompt,
   buildCaseIntakeUserPrompt,
 } from "@/lib/ai/intake-prompts";
-import { normalizeCaseIntake } from "@/lib/ai/intake-schemas";
+import { catalogFallbackQuestions } from "@/lib/adaptive-intake/fallback-questions";
+import { normalizeNextQuestions } from "@/lib/adaptive-intake/normalize-next-questions";
+import { coerceFactCategory, normalizeCaseIntake } from "@/lib/ai/intake-schemas";
 import {
   buildAdaptiveAnswerMergePrompt,
   buildAdaptiveIntakeSystemPrompt,
@@ -138,9 +140,18 @@ async function runStandaloneClientIntakeTurn(
       ],
       { temperature: 0.2, maxTokens: 2048 },
     );
-    const suggestion = normalizeCaseIntake(
-      parseCompletionJson<unknown>(caseResult.content),
-    );
+    let suggestion;
+    try {
+      suggestion = normalizeCaseIntake(
+        parseCompletionJson<unknown>(caseResult.content),
+      );
+    } catch {
+      console.warn("Client intake case prefill: could not parse model JSON");
+      suggestion = normalizeCaseIntake({
+        title: "New client intake",
+        claimTypes: [],
+      });
+    }
     prefill = {
       ...suggestion,
       title: suggestion.title || "New client intake",
@@ -184,16 +195,23 @@ async function runStandaloneClientIntakeTurn(
       { temperature: 0.2, maxTokens: 2048 },
     );
 
-    const merged = parseAiJson(mergeResult.content) as {
+    let merged: {
       factsToAdd?: Array<{ statement: string; category: string }>;
       timelineToAdd?: Array<{ date: string | null; title: string; description: string }>;
-    };
+    } = {};
+    try {
+      merged = parseAiJson(mergeResult.content) as typeof merged;
+    } catch {
+      console.warn("Client intake merge: could not parse model JSON");
+    }
 
     accumulated = mergeAccumulated(accumulated, {
-      facts: (merged.factsToAdd ?? []).map((f) => ({
-        statement: f.statement,
-        category: f.category,
-      })),
+      facts: (merged.factsToAdd ?? [])
+        .filter((f) => typeof f.statement === "string" && f.statement.trim())
+        .map((f) => ({
+          statement: f.statement.trim(),
+          category: coerceFactCategory(f.category),
+        })),
       timeline: (merged.timelineToAdd ?? []).map((t) => ({
         date: t.date ?? new Date().toISOString().slice(0, 10),
         title: t.title,
@@ -235,13 +253,25 @@ async function runStandaloneClientIntakeTurn(
     { temperature: 0.3, maxTokens: 3072 },
   );
 
-  const parsed = parseAiJson(adaptiveResult.content) as {
+  let parsed: {
     complete?: boolean;
     coverage?: { answeredQuestionIds?: string[]; missingCategories?: string[] };
     nextQuestions?: ClientIntakeQuestion[];
     suggestedFacts?: Array<{ statement: string; category: string }>;
     evidenceRequests?: EvidenceNeed[];
-  };
+  } = {};
+  try {
+    parsed = parseAiJson(adaptiveResult.content) as typeof parsed;
+  } catch {
+    console.warn("Client intake adaptive turn: could not parse model JSON");
+  }
+
+  const fallbackQuestions = catalogFallbackQuestions(catalog, answeredIds);
+  const nextQuestionsResolved = normalizeNextQuestions(
+    parsed.nextQuestions,
+    fallbackQuestions,
+    Boolean(parsed.complete),
+  );
 
   if (parsed.suggestedFacts?.length) {
     accumulated = mergeAccumulated(accumulated, {
@@ -268,7 +298,7 @@ async function runStandaloneClientIntakeTurn(
     data: {
       prefill: prefill as object,
       intakeMessages: messages as object,
-      intakePendingQuestions: (parsed.nextQuestions ?? []) as object,
+      intakePendingQuestions: nextQuestionsResolved as object,
       intakeCoverage: nextCoverage as object,
       intakePhase: phase,
       accumulatedIntake: accumulated as object,
@@ -284,13 +314,12 @@ async function runStandaloneClientIntakeTurn(
     await finalizeClientIntakeLink(refreshed, evidenceNeeds);
   }
 
-  const nextQuestions = parsed.nextQuestions ?? [];
   return {
     complete,
-    nextQuestions,
+    nextQuestions: nextQuestionsResolved,
     evidenceRequests: evidenceNeeds,
     needsCaseSetup: false,
-    progress: computeProgress(nextCoverage, nextQuestions.length, complete),
+    progress: computeProgress(nextCoverage, nextQuestionsResolved.length, complete),
   };
 }
 

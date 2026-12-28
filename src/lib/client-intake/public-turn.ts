@@ -4,6 +4,7 @@ import {
   runClientIntakeTurn,
 } from "@/lib/client-intake/service";
 import { logAnalyticsEvent } from "@/lib/analytics/log-event";
+import { classifyPublicIntakeTurnError } from "@/lib/client-intake/public-turn-errors";
 import {
   CLIENT_INTAKE_UNAVAILABLE_MESSAGE,
   PlatformClientIntakeNotConfiguredError,
@@ -92,6 +93,10 @@ export async function executePublicIntakeTurn(
     }
     if (error instanceof Error && error.message.includes("describing")) {
       return { ok: false, status: 400, error: error.message };
+    }
+    const classified = classifyPublicIntakeTurnError(error);
+    if (classified) {
+      return { ok: false, ...classified };
     }
     const errRecord = error as { status?: unknown; code?: unknown; message?: unknown };
     console.error("Public client intake turn error:", {
