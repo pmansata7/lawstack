@@ -26,14 +26,14 @@ type Template = {
 };
 
 export function FirmTemplatesForm({
-  canEdit: initialCanEdit = true,
+  canEdit: initialCanEdit,
   initialTemplates,
 }: {
   canEdit?: boolean;
   initialTemplates?: Template[];
 }) {
   const [templates, setTemplates] = useState<Template[]>(initialTemplates ?? []);
-  const [canEdit, setCanEdit] = useState(initialCanEdit);
+  const [canEdit, setCanEdit] = useState(initialCanEdit ?? false);
   const [loading, setLoading] = useState(initialTemplates === undefined);
   const [saving, setSaving] = useState(false);
   const [name, setName] = useState("");

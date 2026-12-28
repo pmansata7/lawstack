@@ -21,5 +21,6 @@ describe("settings templates SSR defer", () => {
   it("firm templates form loads via API when no initial data", () => {
     assert.match(form, /\/api\/firm-templates/);
     assert.match(form, /initialTemplates === undefined/);
+    assert.match(form, /initialCanEdit \?\? false/);
   });
 });
