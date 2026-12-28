@@ -36,10 +36,10 @@ describe("dashboard home SSR defer", () => {
     assert.match(view, /SignedInLandingLazy/);
   });
 
-  it("workspace home API uses cache-backed home case rows", () => {
+  it("workspace home API uses shared case-list helper", () => {
     assert.match(homeApi, /getWorkspaceHomeCaseRows/);
-    assert.match(homeApi, /getAccessibleCaseCount/);
-    assert.match(homeApi, /serializeWorkspaceHomeCaseRow/);
+    assert.match(homeApi, /buildWorkspaceCaseListPayload/);
+    assert.match(homeApi, /force-dynamic/);
   });
 
   it("sidebar on dashboard home uses slim recent cases only", () => {

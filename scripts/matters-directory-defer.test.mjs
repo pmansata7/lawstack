@@ -36,9 +36,10 @@ describe("matters directory SSR defer", () => {
     assert.match(view, /CasesDirectoryLazy/);
   });
 
-  it("matters API uses cache-backed directory rows", () => {
+  it("matters API uses shared case-list helper", () => {
     assert.match(mattersApi, /getWorkspaceMattersDirectoryRows/);
-    assert.match(mattersApi, /getAccessibleCaseCount/);
+    assert.match(mattersApi, /buildWorkspaceCaseListPayload/);
+    assert.match(mattersApi, /force-dynamic/);
   });
 
   it("sidebar always uses slim recent cases loader", () => {

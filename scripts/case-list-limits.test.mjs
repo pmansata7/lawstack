@@ -41,8 +41,21 @@ describe("matters directory SSR", () => {
       new URL("../src/app/api/workspace/matters/route.ts", import.meta.url),
       "utf8",
     );
-    assert.match(api, /getAccessibleCaseCount/);
-    assert.match(api, /MATTERS_DIRECTORY_CASES_LIMIT|getWorkspaceMattersDirectoryRows/);
+    assert.match(api, /buildWorkspaceCaseListPayload/);
+    assert.match(api, /getWorkspaceMattersDirectoryRows/);
+    const helper = readFileSync(
+      new URL(
+        "../src/lib/workspace/workspace-case-list-response.ts",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    assert.match(helper, /getAccessibleCaseCount/);
+    const homeCases = readFileSync(
+      new URL("../src/lib/workspace/workspace-home-cases.ts", import.meta.url),
+      "utf8",
+    );
+    assert.match(homeCases, /MATTERS_DIRECTORY_CASES_LIMIT/);
   });
 });
 
