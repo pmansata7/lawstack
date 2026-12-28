@@ -1,13 +1,10 @@
 import { cache } from "react";
+import { headers } from "next/headers";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
-import { isSuperAdminEmail } from "@/lib/auth/super-admin";
-import {
-  isOrgAdminRole,
-  resolveAccessTier,
-  type AccessTier,
-} from "@/lib/auth/roles";
-import { prisma } from "@/lib/prisma";
+import { buildSessionUserFromIds } from "@/lib/auth/build-session-user";
+import { readMiddlewareAuthHeaders } from "@/lib/auth/middleware-auth-headers";
+import type { AccessTier } from "@/lib/auth/roles";
 
 export interface SessionUser {
   id: string;
@@ -27,6 +24,15 @@ export const getSession = cache(async function getSession(): Promise<SessionUser
   }
 
   try {
+    const requestHeaders = await headers();
+    const fromMiddleware = readMiddlewareAuthHeaders(requestHeaders);
+    if (fromMiddleware) {
+      return buildSessionUserFromIds(
+        fromMiddleware.userId,
+        fromMiddleware.email,
+      );
+    }
+
     const supabase = await createSupabaseServerClient();
     const {
       data: { user },
@@ -38,41 +44,9 @@ export const getSession = cache(async function getSession(): Promise<SessionUser
       return null;
     }
 
-    if (!user) return null;
+    if (!user?.email) return null;
 
-    const member = await prisma.orgMember.findFirst({
-      where: { userId: user.id },
-      select: {
-        organizationId: true,
-        email: true,
-        role: true,
-        organization: {
-          select: { name: true, type: true },
-        },
-      },
-    });
-
-    if (!member) return null;
-
-    const email = user.email ?? member.email;
-    const isSuperAdmin = isSuperAdminEmail(user.email);
-    const accessTier = resolveAccessTier({
-      email,
-      role: member.role,
-      isSuperAdmin,
-    });
-
-    return {
-      id: user.id,
-      email,
-      orgId: member.organizationId,
-      orgName: member.organization.name,
-      orgType: member.organization.type,
-      role: member.role,
-      isSuperAdmin,
-      isOrgAdmin: isSuperAdmin || isOrgAdminRole(member.role),
-      accessTier,
-    };
+    return buildSessionUserFromIds(user.id, user.email);
   } catch (error) {
     console.error("getSession error:", error);
     return null;
