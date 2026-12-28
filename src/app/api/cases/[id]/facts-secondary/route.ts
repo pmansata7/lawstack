@@ -24,10 +24,10 @@ export async function GET(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  const [timeline, witnesses, damages] = await Promise.all([
+  const [timelineRaw, witnesses, damages] = await Promise.all([
     prisma.timelineEntry.findMany({
       where: { case: caseWhere },
-      orderBy: { date: "asc" },
+      orderBy: { date: "desc" },
       take: FACTS_SECONDARY_LIST_LIMIT,
     }),
     prisma.witness.findMany({
@@ -42,5 +42,16 @@ export async function GET(
     }),
   ]);
 
-  return NextResponse.json({ timeline, witnesses, damages });
+  const timeline = [...timelineRaw].reverse();
+
+  return NextResponse.json({
+    timeline,
+    witnesses,
+    damages,
+    truncated: {
+      timeline: timelineRaw.length === FACTS_SECONDARY_LIST_LIMIT,
+      witnesses: witnesses.length === FACTS_SECONDARY_LIST_LIMIT,
+      damages: damages.length === FACTS_SECONDARY_LIST_LIMIT,
+    },
+  });
 }

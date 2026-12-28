@@ -11,7 +11,7 @@ export const caseDraftInclude = {
     orderBy: { createdAt: "desc" },
     take: 1,
     include: {
-      comments: { orderBy: { createdAt: "asc" }, take: 50 },
+      comments: { orderBy: { createdAt: "desc" }, take: 50 },
     },
   },
 } satisfies Prisma.CaseInclude;
