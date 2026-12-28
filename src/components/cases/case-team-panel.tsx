@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -27,26 +27,32 @@ type Member = {
   role: string;
 };
 
+type TeamSnapshot = {
+  collaborators: Collaborator[];
+  members: Member[];
+  memberCount?: number;
+};
+
 export function CaseTeamPanel({
   caseId,
   initialTeam,
 }: {
   caseId: string;
-  initialTeam: {
-    collaborators: Collaborator[];
-    members: Member[];
-    memberCount?: number;
-  };
+  initialTeam?: TeamSnapshot;
 }) {
+  const fetchOnMount = initialTeam === undefined;
   const [collaborators, setCollaborators] = useState<Collaborator[]>(
-    initialTeam.collaborators,
+    initialTeam?.collaborators ?? [],
   );
-  const [members, setMembers] = useState<Member[]>(initialTeam.members);
+  const [members, setMembers] = useState<Member[]>(
+    initialTeam?.members ?? [],
+  );
+  const [panelLoading, setPanelLoading] = useState(fetchOnMount);
   const [addUserId, setAddUserId] = useState("");
   const [busy, setBusy] = useState(false);
   const [membersLoading, setMembersLoading] = useState(false);
 
-  const orgMemberCount = initialTeam.memberCount ?? members.length;
+  const orgMemberCount = initialTeam?.memberCount ?? members.length;
 
   const load = async () => {
     const res = await fetch(`/api/cases/${caseId}/collaborators`);
@@ -55,6 +61,18 @@ export function CaseTeamPanel({
     setCollaborators(data.collaborators ?? []);
     setMembers(data.members ?? []);
   };
+
+  useEffect(() => {
+    if (!fetchOnMount) return;
+    let cancelled = false;
+    void (async () => {
+      await load();
+      if (!cancelled) setPanelLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [caseId, fetchOnMount]);
 
   const ensureMembersForPicker = async () => {
     if (members.length > 0 || membersLoading) return;
