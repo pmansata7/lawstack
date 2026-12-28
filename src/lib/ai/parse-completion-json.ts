@@ -1,3 +1,10 @@
+export function isCompletionJsonParseError(error: unknown): boolean {
+  if (error instanceof SyntaxError) return true;
+  return (
+    error instanceof Error && error.message === "Model returned an empty response."
+  );
+}
+
 export function parseCompletionJson<T>(raw: string): T {
   const trimmed = raw.trim();
   if (!trimmed) {

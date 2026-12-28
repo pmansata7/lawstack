@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  classifyPublicIntakeTurnError,
+  isRetryableIntakePersistenceError,
+} from "../src/lib/client-intake/public-turn-errors.ts";
+
+describe("classifyPublicIntakeTurnError", () => {
+  it("maps JSON parse failures to 502", () => {
+    const out = classifyPublicIntakeTurnError(new SyntaxError("Unexpected token"));
+    assert.equal(out?.status, 502);
+    assert.match(out?.error ?? "", /try again/i);
+  });
+
+  it("maps empty model responses to 502", () => {
+    const out = classifyPublicIntakeTurnError(
+      new Error("Model returned an empty response."),
+    );
+    assert.equal(out?.status, 502);
+  });
+
+  it("maps provider rate limits to 429", () => {
+    const out = classifyPublicIntakeTurnError({ status: 429, message: "rate limit" });
+    assert.equal(out?.status, 429);
+  });
+
+  it("maps Prisma client errors to 502", () => {
+    assert.equal(isRetryableIntakePersistenceError({ code: "P2002" }), true);
+    const out = classifyPublicIntakeTurnError({ code: "P2002" });
+    assert.equal(out?.status, 502);
+    assert.match(out?.error ?? "", /save/i);
+  });
+});

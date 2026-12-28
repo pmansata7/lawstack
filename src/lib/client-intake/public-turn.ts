@@ -4,6 +4,7 @@ import {
   runClientIntakeTurn,
 } from "@/lib/client-intake/service";
 import { logAnalyticsEvent } from "@/lib/analytics/log-event";
+import { classifyPublicIntakeTurnError } from "@/lib/client-intake/public-turn-errors";
 import {
   CLIENT_INTAKE_UNAVAILABLE_MESSAGE,
   PlatformClientIntakeNotConfiguredError,
@@ -93,26 +94,11 @@ export async function executePublicIntakeTurn(
     if (error instanceof Error && error.message.includes("describing")) {
       return { ok: false, status: 400, error: error.message };
     }
-    if (
-      error instanceof SyntaxError ||
-      (error instanceof Error &&
-        (error.message.includes("Model returned an empty") ||
-          error.message.includes("JSON")))
-    ) {
-      return {
-        ok: false,
-        status: 502,
-        error: "We couldn't process that step. Please try again.",
-      };
+    const classified = classifyPublicIntakeTurnError(error);
+    if (classified) {
+      return { ok: false, ...classified };
     }
     const errRecord = error as { status?: unknown; code?: unknown; message?: unknown };
-    if (errRecord?.status === 429) {
-      return {
-        ok: false,
-        status: 429,
-        error: "Intake is busy right now. Please wait a moment and try again.",
-      };
-    }
     console.error("Public client intake turn error:", {
       linkId: link.id,
       status: errRecord?.status,

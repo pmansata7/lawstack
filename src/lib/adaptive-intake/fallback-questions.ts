@@ -1,11 +1,16 @@
-import type { IntakeQuestion } from "@/lib/legal/intake-requirements";
-import type { ClientIntakeQuestion } from "@/lib/client-intake/types";
+import type { IntakeQuestion } from "../legal/intake-requirements";
+
+export type FallbackIntakeQuestion = {
+  id: string;
+  prompt: string;
+  whyItMatters?: string;
+};
 
 export function catalogFallbackQuestions(
   catalog: IntakeQuestion[],
   answeredIds: string[],
   limit = 3,
-): ClientIntakeQuestion[] {
+): FallbackIntakeQuestion[] {
   return catalog
     .filter((q) => !answeredIds.includes(q.id))
     .slice(0, limit)

@@ -8,8 +8,9 @@ import {
   getDefendantIntakeQuestions,
   getIntakeQuestionsForClaims,
 } from "@/lib/legal/intake-requirements";
-import { coerceFactCategory } from "@/lib/ai/fact-category";
 import { catalogFallbackQuestions } from "@/lib/adaptive-intake/fallback-questions";
+import { normalizeNextQuestions } from "@/lib/adaptive-intake/normalize-next-questions";
+import { persistSuggestedFacts } from "@/lib/adaptive-intake/persist-suggested-facts";
 import { parseAiJson, resolveOrgAiProvider } from "@/lib/drafting/resolve-ai-provider";
 import type { IAiProvider } from "@/lib/ai/provider";
 
@@ -24,8 +25,8 @@ type AdaptiveTurnParsed = {
 function parseAdaptiveTurnJson(content: string): AdaptiveTurnParsed {
   try {
     return parseAiJson(content) as AdaptiveTurnParsed;
-  } catch (error) {
-    console.warn("Adaptive intake: could not parse model JSON", error);
+  } catch {
+    console.warn("Adaptive intake: could not parse model JSON");
     return {};
   }
 }
@@ -96,20 +97,12 @@ export async function runAdaptiveIntakeTurn(
     } = {};
     try {
       merged = parseAiJson(mergeResult.content) as typeof merged;
-    } catch (error) {
-      console.warn("Adaptive intake merge: could not parse model JSON", error);
+    } catch {
+      console.warn("Adaptive intake merge: could not parse model JSON");
     }
 
     if (merged.factsToAdd?.length) {
-      await prisma.fact.createMany({
-        data: merged.factsToAdd
-          .filter((f) => typeof f.statement === "string" && f.statement.trim())
-          .map((f) => ({
-            caseId,
-            statement: f.statement.trim(),
-            category: coerceFactCategory(f.category),
-          })),
-      });
+      await persistSuggestedFacts(caseId, merged.factsToAdd);
     }
     if (merged.timelineToAdd?.length) {
       await prisma.timelineEntry.createMany({
@@ -160,12 +153,11 @@ export async function runAdaptiveIntakeTurn(
 
   const parsed = parseAdaptiveTurnJson(result.content);
   const fallbackQuestions = catalogFallbackQuestions(catalog, answeredIds);
-  const nextQuestions =
-    parsed.nextQuestions && parsed.nextQuestions.length > 0
-      ? parsed.nextQuestions
-      : parsed.complete
-        ? []
-        : fallbackQuestions;
+  const nextQuestions = normalizeNextQuestions(
+    parsed.nextQuestions,
+    fallbackQuestions,
+    Boolean(parsed.complete),
+  );
 
   const nextCoverage = {
     answeredQuestionIds: [
@@ -175,15 +167,7 @@ export async function runAdaptiveIntakeTurn(
   };
 
   if (parsed.suggestedFacts?.length) {
-    await prisma.fact.createMany({
-      data: parsed.suggestedFacts
-        .filter((f) => typeof f.statement === "string" && f.statement.trim())
-        .map((f) => ({
-          caseId,
-          statement: f.statement.trim(),
-          category: coerceFactCategory(f.category),
-        })),
-    });
+    await persistSuggestedFacts(caseId, parsed.suggestedFacts);
   }
 
   const phase = parsed.complete ? "complete" : "active";

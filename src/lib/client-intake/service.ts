@@ -6,6 +6,7 @@ import {
   buildCaseIntakeUserPrompt,
 } from "@/lib/ai/intake-prompts";
 import { catalogFallbackQuestions } from "@/lib/adaptive-intake/fallback-questions";
+import { normalizeNextQuestions } from "@/lib/adaptive-intake/normalize-next-questions";
 import { normalizeCaseIntake } from "@/lib/ai/intake-schemas";
 import {
   buildAdaptiveAnswerMergePrompt,
@@ -144,8 +145,8 @@ async function runStandaloneClientIntakeTurn(
       suggestion = normalizeCaseIntake(
         parseCompletionJson<unknown>(caseResult.content),
       );
-    } catch (parseError) {
-      console.warn("Client intake case prefill: could not parse model JSON", parseError);
+    } catch {
+      console.warn("Client intake case prefill: could not parse model JSON");
       suggestion = normalizeCaseIntake({
         title: "New client intake",
         claimTypes: [],
@@ -200,8 +201,8 @@ async function runStandaloneClientIntakeTurn(
     } = {};
     try {
       merged = parseAiJson(mergeResult.content) as typeof merged;
-    } catch (parseError) {
-      console.warn("Client intake merge: could not parse model JSON", parseError);
+    } catch {
+      console.warn("Client intake merge: could not parse model JSON");
     }
 
     accumulated = mergeAccumulated(accumulated, {
@@ -259,17 +260,16 @@ async function runStandaloneClientIntakeTurn(
   } = {};
   try {
     parsed = parseAiJson(adaptiveResult.content) as typeof parsed;
-  } catch (parseError) {
-    console.warn("Client intake adaptive turn: could not parse model JSON", parseError);
+  } catch {
+    console.warn("Client intake adaptive turn: could not parse model JSON");
   }
 
   const fallbackQuestions = catalogFallbackQuestions(catalog, answeredIds);
-  const nextQuestionsResolved =
-    parsed.nextQuestions && parsed.nextQuestions.length > 0
-      ? parsed.nextQuestions
-      : parsed.complete
-        ? []
-        : fallbackQuestions;
+  const nextQuestionsResolved = normalizeNextQuestions(
+    parsed.nextQuestions,
+    fallbackQuestions,
+    Boolean(parsed.complete),
+  );
 
   if (parsed.suggestedFacts?.length) {
     accumulated = mergeAccumulated(accumulated, {
