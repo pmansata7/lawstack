@@ -46,3 +46,23 @@ test("rollupMetricsFromDashboardCases handles empty case window", async () => {
   assert.equal(metrics.analysisCount, 0);
   assert.equal(metrics.draftCount, 0);
 });
+
+test("rollupMetricsFromDashboardCases uses org case total separate from window sums", async () => {
+  const { rollupMetricsFromDashboardCases } = await import(
+    "../src/lib/workspace/rollup-case-metrics.ts"
+  );
+  const cases = [
+    {
+      id: "a",
+      title: "A",
+      status: "active",
+      courtType: "state",
+      jurisdiction: "CA",
+      updatedAt: new Date().toISOString(),
+      counts: { facts: 10, evidence: 0, analyses: 0, drafts: 0 },
+    },
+  ];
+  const metrics = rollupMetricsFromDashboardCases(cases, 200);
+  assert.equal(metrics.caseCount, 200);
+  assert.equal(metrics.factCount, 10);
+});
