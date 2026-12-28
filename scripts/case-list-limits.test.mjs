@@ -26,7 +26,7 @@ describe("DASHBOARD_HOME_CASES_LIMIT", () => {
 });
 
 describe("matters directory SSR", () => {
-  it("reuses cached getAccessibleCaseCount for totals", async () => {
+  it("defers matter list load to workspace matters API", async () => {
     const { readFileSync } = await import("node:fs");
     const page = readFileSync(
       new URL(
@@ -35,8 +35,14 @@ describe("matters directory SSR", () => {
       ),
       "utf8",
     );
-    assert.match(page, /getAccessibleCaseCount\(session\)/);
-    assert.doesNotMatch(page, /prisma\.case\.count/);
+    assert.doesNotMatch(page, /getAccessibleCaseCount\(session\)/);
+    assert.match(page, /MattersDirectoryView/);
+    const api = readFileSync(
+      new URL("../src/app/api/workspace/matters/route.ts", import.meta.url),
+      "utf8",
+    );
+    assert.match(api, /getAccessibleCaseCount/);
+    assert.match(api, /MATTERS_DIRECTORY_CASES_LIMIT|getWorkspaceMattersDirectoryRows/);
   });
 });
 
