@@ -22,8 +22,12 @@ describe("workspace home cases cache", () => {
     assert.match(homeCases, /workspaceHomeCaseInclude/);
   });
 
-  it("sidebar and dashboard share the same loader (one DB round-trip on /dashboard)", () => {
+  it("exports slim sidebar loader and dashboard-home path gate", () => {
+    assert.match(homeCases, /getWorkspaceSidebarRecentCases/);
+    assert.match(homeCases, /isWorkspaceDashboardHomePath/);
     assert.match(sidebarCtx, /getWorkspaceHomeCaseRows/);
+    assert.match(sidebarCtx, /getWorkspaceSidebarRecentCases/);
+    assert.match(sidebarCtx, /isWorkspaceDashboardHomePath/);
     assert.doesNotMatch(sidebarCtx, /prisma\.case\.findMany/);
     assert.match(dashboardPage, /getWorkspaceHomeCaseRows/);
     assert.doesNotMatch(dashboardPage, /prisma\.case/);

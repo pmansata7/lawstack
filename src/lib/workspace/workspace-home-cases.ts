@@ -36,3 +36,34 @@ export const getWorkspaceHomeCaseRows = cache(
     });
   },
 );
+
+const WORKSPACE_SIDEBAR_RECENT_TAKE = 3;
+
+export type WorkspaceSidebarRecentCase = {
+  id: string;
+  title: string;
+  status: string;
+};
+
+/** Lightweight recent rows for sidebar off `/dashboard` (layout-only routes). */
+export const getWorkspaceSidebarRecentCases = cache(
+  async function getWorkspaceSidebarRecentCases(
+    session: CaseAccessSession,
+  ): Promise<WorkspaceSidebarRecentCase[]> {
+    return prisma.case.findMany({
+      where: caseListWhere(session),
+      orderBy: { updatedAt: "desc" },
+      take: WORKSPACE_SIDEBAR_RECENT_TAKE,
+      select: {
+        id: true,
+        title: true,
+        status: true,
+      },
+    });
+  },
+);
+
+export function isWorkspaceDashboardHomePath(pathname: string): boolean {
+  const path = pathname.split("?")[0] ?? "";
+  return path === "/dashboard" || path === "/dashboard/";
+}
