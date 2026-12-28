@@ -9,7 +9,7 @@ import { getWorkspaceSidebarContext } from "@/lib/workspace/get-workspace-contex
 import { getWorkspaceOnboarding } from "@/lib/onboarding/workspace-onboarding";
 import { SignedInLandingLazy } from "@/components/dashboard/signed-in-landing-lazy";
 import { DASHBOARD_HOME_CASES_LIMIT } from "@/lib/cases/case-list-limits";
-import { loadWorkspaceOrgMetrics } from "@/lib/workspace/org-metrics";
+import { rollupMetricsFromDashboardCases } from "@/lib/workspace/rollup-case-metrics";
 import type { WorkspaceCaseSummary } from "@/lib/workspace/product-guide";
 
 export const metadata: Metadata = {
@@ -40,7 +40,7 @@ export default async function DashboardPage() {
   let cases: DashboardCase[] = [];
   let loadError: string | null = null;
 
-  const [sidebarContext, casesResult, orgMetrics, orgMemberCount, onboarding] =
+  const [sidebarContext, casesResult, orgMemberCount, onboarding] =
     await Promise.all([
     getWorkspaceSidebarContext(session),
     prisma.case
@@ -59,13 +59,6 @@ export default async function DashboardPage() {
             "Could not load cases. Confirm the database schema is up to date (run `npx prisma db push`).",
         };
       }),
-    loadWorkspaceOrgMetrics(session).catch(() => ({
-      caseCount: 0,
-      factCount: 0,
-      evidenceCount: 0,
-      analysisCount: 0,
-      draftCount: 0,
-    })),
     prisma.orgMember.count({ where: { organizationId: session.orgId } }),
     getWorkspaceOnboarding(session, {
       orgType: session.orgType,
@@ -74,11 +67,10 @@ export default async function DashboardPage() {
     }),
   ]);
 
-  const totalCaseCount = orgMetrics.caseCount;
-
   cases = casesResult.rows;
   loadError = casesResult.error;
 
+  const totalCaseCount = sidebarContext.caseCount;
   const serializedCases: WorkspaceCaseSummary[] = cases.map((item) => ({
     id: item.id,
     title: item.title,
@@ -109,7 +101,10 @@ export default async function DashboardPage() {
             : "Unavailable"
       }
       cases={serializedCases}
-      workspaceMetrics={orgMetrics}
+      initialWorkspaceMetrics={rollupMetricsFromDashboardCases(
+        serializedCases,
+        totalCaseCount,
+      )}
       totalCaseCount={totalCaseCount}
       casesTruncated={totalCaseCount > serializedCases.length}
       loadError={loadError}
