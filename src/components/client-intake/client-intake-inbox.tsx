@@ -46,7 +46,9 @@ export function ClientIntakeInbox({
   }, [filterCaseId]);
 
   useEffect(() => {
-  if (initialLinks !== undefined) {
+    if (initialLinks !== undefined) {
+      setLinks(initialLinks);
+      setLoading(false);
       return;
     }
     void (async () => {

@@ -70,6 +70,7 @@ export default async function ClientIntakeInboxPage({ searchParams }: PageProps)
       </div>
 
       <ClientIntakeInbox
+        key={filterCaseId ?? "all"}
         filterCaseId={filterCaseId ?? null}
         firmUrl={firmUrl}
         initialLinks={initialLinks}
