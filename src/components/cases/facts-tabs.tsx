@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FactsTab } from "@/components/cases/facts-tab";
 import Link from "next/link";
@@ -210,13 +210,6 @@ export function FactsTabs({
       setSecondaryLoading(false);
     }
   }, [caseId, secondary]);
-
-  useEffect(() => {
-    const handle = window.setTimeout(() => {
-      void ensureSecondary();
-    }, 400);
-    return () => window.clearTimeout(handle);
-  }, [ensureSecondary]);
 
   const timelineRows = secondary?.timeline ?? initialData.timeline;
   const witnessRows = secondary?.witnesses ?? initialData.witnesses;

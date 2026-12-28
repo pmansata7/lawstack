@@ -12,6 +12,7 @@ import {
 
 import { caseListWhere, type CaseAccessSession } from "@/lib/cases/case-access";
 import { pickPrimaryCase } from "@/lib/workspace/product-guide";
+import { getAccessibleCaseCount } from "@/lib/workspace/org-metrics";
 
 export const getWorkspaceOnboarding = cache(async function getWorkspaceOnboarding(
   session: CaseAccessSession,
@@ -37,7 +38,7 @@ export const getWorkspaceOnboarding = cache(async function getWorkspaceOnboardin
     hasAnalysisRow,
     effectiveEnv,
   ] = await Promise.all([
-    prisma.case.count({ where: caseWhere }),
+    getAccessibleCaseCount(session),
     prisma.case.findFirst({
       where: caseWhere,
       orderBy: { updatedAt: "desc" },

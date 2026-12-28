@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 
 import {
   DASHBOARD_HOME_CASES_LIMIT,
+  MATTERS_DIRECTORY_CASES_LIMIT,
   MAX_ORG_CASES_LIST,
 } from "../src/lib/cases/case-list-limits.ts";
 
@@ -19,5 +20,13 @@ describe("DASHBOARD_HOME_CASES_LIMIT", () => {
     assert.equal(typeof DASHBOARD_HOME_CASES_LIMIT, "number");
     assert.ok(DASHBOARD_HOME_CASES_LIMIT >= 6);
     assert.ok(DASHBOARD_HOME_CASES_LIMIT <= MAX_ORG_CASES_LIST);
+  });
+});
+
+describe("MATTERS_DIRECTORY_CASES_LIMIT", () => {
+  it("bounds SSR for the matters directory below the API cap", () => {
+    assert.equal(typeof MATTERS_DIRECTORY_CASES_LIMIT, "number");
+    assert.ok(MATTERS_DIRECTORY_CASES_LIMIT >= 25);
+    assert.ok(MATTERS_DIRECTORY_CASES_LIMIT <= MAX_ORG_CASES_LIST);
   });
 });

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { caseByIdWhere } from "@/lib/cases/case-access";
+import { FACTS_SECONDARY_LIST_LIMIT } from "@/lib/cases/facts-list-limits";
 
 export async function GET(
   _req: Request,
@@ -27,14 +28,17 @@ export async function GET(
     prisma.timelineEntry.findMany({
       where: { case: caseWhere },
       orderBy: { date: "asc" },
+      take: FACTS_SECONDARY_LIST_LIMIT,
     }),
     prisma.witness.findMany({
       where: { case: caseWhere },
       orderBy: { createdAt: "desc" },
+      take: FACTS_SECONDARY_LIST_LIMIT,
     }),
     prisma.damages.findMany({
       where: { case: caseWhere },
       orderBy: { createdAt: "desc" },
+      take: FACTS_SECONDARY_LIST_LIMIT,
     }),
   ]);
 
