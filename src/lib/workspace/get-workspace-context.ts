@@ -1,13 +1,8 @@
 import { cache } from "react";
-import { headers } from "next/headers";
 import { type CaseAccessSession } from "@/lib/cases/case-access";
 import { getAccessibleCaseCount } from "@/lib/workspace/org-metrics";
 import { pickPrimaryCase } from "@/lib/workspace/product-guide";
-import {
-  getWorkspaceMattersDirectoryRows,
-  getWorkspaceSidebarRecentCases,
-  isWorkspaceMattersDirectoryPath,
-} from "@/lib/workspace/workspace-home-cases";
+import { getWorkspaceSidebarRecentCases } from "@/lib/workspace/workspace-home-cases";
 
 export interface WorkspaceSidebarContext {
   caseCount: number;
@@ -23,16 +18,9 @@ export const getWorkspaceSidebarContext = cache(
     session: CaseAccessSession,
   ): Promise<WorkspaceSidebarContext> {
     try {
-      const pathname = (await headers()).get("x-pathname") ?? "";
-      const onMattersDirectory = isWorkspaceMattersDirectoryPath(pathname);
-
-      const recentCasesLoader = onMattersDirectory
-        ? getWorkspaceMattersDirectoryRows(session)
-        : getWorkspaceSidebarRecentCases(session);
-
       const [caseCount, recentCases] = await Promise.all([
         getAccessibleCaseCount(session),
-        recentCasesLoader,
+        getWorkspaceSidebarRecentCases(session),
       ]);
 
       const primary = pickPrimaryCase(recentCases);
