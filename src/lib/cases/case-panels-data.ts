@@ -29,7 +29,7 @@ export const loadCaseTeamForSession = cache(
     });
     if (!matter) return null;
 
-    const [collaborators, members] = await Promise.all([
+    const [collaborators, memberCount] = await Promise.all([
       prisma.collaboration.findMany({
         where: { caseId },
         orderBy: { createdAt: "asc" },
@@ -40,17 +40,9 @@ export const loadCaseTeamForSession = cache(
           permission: true,
         },
       }),
-      prisma.orgMember.findMany({
-        where: { organizationId: session.orgId },
-        orderBy: { createdAt: "asc" },
-        select: {
-          userId: true,
-          email: true,
-          role: true,
-        },
-      }),
+      prisma.orgMember.count({ where: { organizationId: session.orgId } }),
     ]);
 
-    return { collaborators, members };
+    return { collaborators, members: [], memberCount };
   },
 );
