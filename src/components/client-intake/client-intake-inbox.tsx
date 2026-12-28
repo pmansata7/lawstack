@@ -47,8 +47,6 @@ export function ClientIntakeInbox({
 
   useEffect(() => {
     if (initialLinks !== undefined) {
-      setLinks(initialLinks);
-      setLoading(false);
       return;
     }
     void (async () => {
