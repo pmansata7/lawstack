@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { getAuthFetchHeaders } from "@/lib/auth/auth-fetch-headers";
 
 let resolvedUrl: string | null | undefined;
 let inflight: Promise<string | null> | undefined;
@@ -10,21 +11,26 @@ async function fetchFirmIntakePublicUrl(): Promise<string | null> {
     return resolvedUrl;
   }
   if (!inflight) {
-    inflight = fetch("/api/settings/org-intake", { credentials: "same-origin" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { publicUrl?: string | null } | null) => {
-        const url =
-          data && typeof data.publicUrl === "string" ? data.publicUrl : null;
+    inflight = (async () => {
+      try {
+        const headers = await getAuthFetchHeaders();
+        const res = await fetch("/api/settings/org-intake", {
+          credentials: "same-origin",
+          headers,
+        });
+        if (!res.ok) {
+          return null;
+        }
+        const data = (await res.json()) as { publicUrl?: string | null };
+        const url = typeof data.publicUrl === "string" ? data.publicUrl : null;
         resolvedUrl = url;
         return url;
-      })
-      .catch(() => {
-        resolvedUrl = null;
+      } catch {
         return null;
-      })
-      .finally(() => {
+      } finally {
         inflight = undefined;
-      });
+      }
+    })();
   }
   return inflight;
 }
