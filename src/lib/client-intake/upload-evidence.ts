@@ -2,6 +2,11 @@ import {
   evidenceTitleFromFile,
   inferEvidenceType,
 } from "@/lib/evidence/infer-evidence-type";
+import {
+  isAllowedPublicEvidenceUploadFile,
+  PUBLIC_EVIDENCE_UPLOAD_REJECTED_MESSAGE,
+} from "@/lib/evidence/public-evidence-upload-policy";
+import type { PublicIntakeEvidenceFields } from "@/lib/client-intake/public-evidence-form";
 import { persistCaseEvidenceFile } from "@/lib/evidence/persist-case-evidence-file";
 import {
   createSupabaseAdminClient,
@@ -16,9 +21,9 @@ export { clientIntakeLinkAllowsDocumentUpload } from "@/lib/client-intake/docume
 export async function uploadClientIntakeEvidence(
   token: string,
   file: File,
-  options?: { title?: string; type?: string; relativePath?: string | null },
+  options?: PublicIntakeEvidenceFields & { relativePath?: string | null },
 ): Promise<
-  | { ok: true; evidence: { id: string; title: string; type: string; fileName: string | null } }
+  | { ok: true; evidence: { id: string; title: string; type: string } }
   | { ok: false; error: string; status: number }
 > {
   const link = await getClientIntakeLinkByToken(token);
@@ -38,9 +43,21 @@ export async function uploadClientIntakeEvidence(
     };
   }
 
-  const title =
-    options?.title?.trim() ||
-    evidenceTitleFromFile(file);
+  if (
+    !isAllowedPublicEvidenceUploadFile({
+      name: file.name,
+      type: file.type,
+      size: file.size,
+    })
+  ) {
+    return {
+      ok: false,
+      status: 415,
+      error: PUBLIC_EVIDENCE_UPLOAD_REJECTED_MESSAGE,
+    };
+  }
+
+  const title = options?.title?.trim() || evidenceTitleFromFile(file);
   const type = options?.type ?? inferEvidenceType(file);
 
   const supabase = createSupabaseAdminClient();
@@ -73,7 +90,6 @@ export async function uploadClientIntakeEvidence(
       id: result.evidence.id,
       title: result.evidence.title,
       type: result.evidence.type,
-      fileName: result.evidence.fileName,
     },
   };
 }

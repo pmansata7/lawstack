@@ -7,7 +7,6 @@ export type PublicIntakeUploadedEvidence = {
   id: string;
   title: string;
   type: string;
-  fileName: string | null;
 };
 
 export async function uploadPublicIntakeEvidence(

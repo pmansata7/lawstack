@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { uploadClientIntakeEvidence } from "@/lib/client-intake/upload-evidence";
+import { parsePublicIntakeEvidenceFields } from "@/lib/client-intake/public-evidence-form";
 
 export const maxDuration = 120;
 
@@ -39,25 +40,36 @@ export async function POST(
     return NextResponse.json({ error: "A valid file is required." }, { status: 400 });
   }
 
-  const title =
-    typeof titleRaw === "string" && titleRaw.trim().length > 0
-      ? titleRaw.trim()
-      : undefined;
-  const type = typeof typeRaw === "string" ? typeRaw : undefined;
-  const relativePath =
-    typeof relativePathRaw === "string" && relativePathRaw.trim().length > 0
-      ? relativePathRaw.trim()
-      : null;
+  const fieldInput: Record<string, unknown> = {};
+  if (typeof titleRaw === "string" && titleRaw.length > 0) {
+    fieldInput.title = titleRaw;
+  }
+  if (typeof typeRaw === "string" && typeRaw.length > 0) {
+    fieldInput.type = typeRaw;
+  }
+  if (typeof relativePathRaw === "string" && relativePathRaw.length > 0) {
+    fieldInput.relativePath = relativePathRaw;
+  }
+
+  const fields = parsePublicIntakeEvidenceFields(fieldInput);
+  if (!fields.ok) {
+    return NextResponse.json({ error: fields.error }, { status: 400 });
+  }
 
   const result = await uploadClientIntakeEvidence(token, file, {
-    title,
-    type,
-    relativePath,
+    ...fields.value,
+    relativePath: fields.value.relativePath ?? null,
   });
 
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status });
   }
 
-  return NextResponse.json({ evidence: result.evidence });
+  return NextResponse.json({
+    evidence: {
+      id: result.evidence.id,
+      title: result.evidence.title,
+      type: result.evidence.type,
+    },
+  });
 }

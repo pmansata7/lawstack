@@ -5,6 +5,10 @@ import {
   evidenceUploadTooLarge,
   formatEvidenceUploadLimit,
 } from "@/lib/evidence/evidence-upload-limits";
+import {
+  sanitizeEvidenceRelativePath,
+  sanitizeEvidenceStorageFileName,
+} from "@/lib/evidence/sanitize-upload-filename";
 
 export type PersistCaseEvidenceInput = {
   organizationId: string;
@@ -38,8 +42,17 @@ export async function persistCaseEvidenceFile(
 
   const relativePath =
     input.relativePath && input.relativePath.trim().length > 0
-      ? input.relativePath.trim()
+      ? sanitizeEvidenceRelativePath(input.relativePath.trim())
       : null;
+
+  const safeFileName = sanitizeEvidenceStorageFileName(input.file.name);
+  if (!safeFileName) {
+    return {
+      ok: false,
+      status: 400,
+      error: "This file name is not allowed.",
+    };
+  }
 
   const matter = await prisma.case.findFirst({
     where: { id: input.caseId, organizationId: input.organizationId },
@@ -49,7 +62,7 @@ export async function persistCaseEvidenceFile(
     return { ok: false, status: 404, error: "Matter not found." };
   }
 
-  const filePath = `${input.organizationId}/${input.caseId}/${Date.now()}-${input.file.name}`;
+  const filePath = `${input.organizationId}/${input.caseId}/${Date.now()}-${safeFileName}`;
 
   const { data: uploadData, error: uploadError } = await input.supabase.storage
     .from("evidence")
@@ -84,7 +97,7 @@ export async function persistCaseEvidenceFile(
       type: evidenceType,
       title: input.title,
       fileUrl: uploadData?.path ?? urlData?.publicUrl ?? null,
-      fileName: relativePath ?? input.file.name,
+      fileName: relativePath ?? safeFileName,
       fileSize: input.file.size,
       mimeType: input.file.type || null,
       metadata: mergedMetadata,
