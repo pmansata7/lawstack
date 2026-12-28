@@ -59,6 +59,7 @@ describe("GET /api/workspace/org-metrics", () => {
     const route = readFileSync(ROUTE_PATH, "utf8");
     assert.match(route, /session\.isSuperAdmin/);
     assert.match(route, /aiForClient/);
+    assert.match(route, /aiReady \? "Ready" : "Unavailable"/);
   });
 
   it("client hook validates API response shape", () => {
