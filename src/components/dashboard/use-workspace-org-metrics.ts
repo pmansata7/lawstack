@@ -2,25 +2,20 @@
 
 import { useEffect, useState } from "react";
 import type { WorkspaceOrgMetrics } from "@/lib/workspace/org-metrics";
+import {
+  isWorkspaceOrgMetricsApiResponse,
+  type WorkspaceOrgMetricsApiResponse,
+} from "@/lib/workspace/org-metrics-api";
 
-const resolvedByOrgId = new Map<string, WorkspaceOrgMetrics>();
-const inflightByOrgId = new Map<string, Promise<WorkspaceOrgMetrics | null>>();
+const resolvedByOrgId = new Map<string, WorkspaceOrgMetricsApiResponse>();
+const inflightByOrgId = new Map<
+  string,
+  Promise<WorkspaceOrgMetricsApiResponse | null>
+>();
 
-function isWorkspaceOrgMetrics(value: unknown): value is WorkspaceOrgMetrics {
-  if (!value || typeof value !== "object") return false;
-  const m = value as WorkspaceOrgMetrics;
-  return (
-    typeof m.caseCount === "number" &&
-    typeof m.factCount === "number" &&
-    typeof m.evidenceCount === "number" &&
-    typeof m.analysisCount === "number" &&
-    typeof m.draftCount === "number"
-  );
-}
-
-function fetchWorkspaceOrgMetrics(
+function fetchWorkspaceOrgMetricsApi(
   orgId: string,
-): Promise<WorkspaceOrgMetrics | null> {
+): Promise<WorkspaceOrgMetricsApiResponse | null> {
   const cached = resolvedByOrgId.get(orgId);
   if (cached) {
     return Promise.resolve(cached);
@@ -30,7 +25,7 @@ function fetchWorkspaceOrgMetrics(
     inflight = fetch("/api/workspace/org-metrics")
       .then((res) => (res.ok ? res.json() : null))
       .then((data: unknown) => {
-        if (isWorkspaceOrgMetrics(data)) {
+        if (isWorkspaceOrgMetricsApiResponse(data)) {
           resolvedByOrgId.set(orgId, data);
           return data;
         }
@@ -55,7 +50,7 @@ export function useWorkspaceOrgMetrics(
 
   useEffect(() => {
     let cancelled = false;
-    void fetchWorkspaceOrgMetrics(orgId).then((data) => {
+    void fetchWorkspaceOrgMetricsApi(orgId).then((data) => {
       if (!cancelled && data) {
         setMetrics(data);
       }
@@ -66,4 +61,25 @@ export function useWorkspaceOrgMetrics(
   }, [orgId]);
 
   return metrics;
+}
+
+/** Org member count from the same deduped `/api/workspace/org-metrics` fetch. */
+export function useOrgMemberCount(orgId: string): number | null {
+  const [count, setCount] = useState<number | null>(
+    () => resolvedByOrgId.get(orgId)?.orgMemberCount ?? null,
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchWorkspaceOrgMetricsApi(orgId).then((data) => {
+      if (!cancelled && data) {
+        setCount(data.orgMemberCount);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [orgId]);
+
+  return count;
 }
