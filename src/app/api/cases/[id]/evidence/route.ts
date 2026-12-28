@@ -3,6 +3,7 @@ import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { caseByIdWhere } from "@/lib/cases/case-access";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { persistCaseEvidenceFile } from "@/lib/evidence/persist-case-evidence-file";
 
 export async function POST(
   req: NextRequest,
@@ -33,43 +34,26 @@ export async function POST(
 
   const caseData = await prisma.case.findFirst({
     where: caseByIdWhere(session, id),
+    select: { id: true, organizationId: true },
   });
   if (!caseData) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  // Upload to Supabase Storage
   const supabase = await createSupabaseServerClient();
-  const filePath = `${session.orgId}/${id}/${Date.now()}-${file.name}`;
-
-  const { data: uploadData, error: uploadError } = await supabase.storage
-    .from("evidence")
-    .upload(filePath, file, {
-      contentType: file.type,
-      upsert: false,
-    });
-
-  if (uploadError) {
-    // Fallback: store metadata only if storage isn't configured
-    console.error("Storage error:", uploadError);
-  }
-
-  const { data: urlData } = supabase.storage
-    .from("evidence")
-    .getPublicUrl(filePath);
-
-  const evidence = await prisma.evidence.create({
-    data: {
-      caseId: id,
-      type: (type ?? "DOCUMENT") as "DOCUMENT" | "TIMELINE" | "WITNESS" | "DAMAGES" | "PHOTO" | "VIDEO" | "AUDIO" | "OTHER",
-      title,
-      fileUrl: uploadData?.path ?? urlData?.publicUrl ?? null,
-      fileName: relativePath ?? file.name,
-      fileSize: file.size,
-      mimeType: file.type,
-      metadata: relativePath ? { relativePath } : undefined,
-    },
+  const result = await persistCaseEvidenceFile({
+    organizationId: caseData.organizationId,
+    caseId: id,
+    file,
+    title,
+    type: type ?? "DOCUMENT",
+    relativePath,
+    supabase,
   });
 
-  return NextResponse.json({ evidence });
+  if (!result.ok) {
+    return NextResponse.json({ error: result.error }, { status: result.status });
+  }
+
+  return NextResponse.json({ evidence: result.evidence });
 }
 
 export async function DELETE(

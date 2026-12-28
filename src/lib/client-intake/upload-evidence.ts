@@ -1,0 +1,79 @@
+import {
+  evidenceTitleFromFile,
+  inferEvidenceType,
+} from "@/lib/evidence/infer-evidence-type";
+import { persistCaseEvidenceFile } from "@/lib/evidence/persist-case-evidence-file";
+import {
+  createSupabaseAdminClient,
+  isSupabaseAdminConfigured,
+} from "@/lib/supabase/admin";
+import { prisma } from "@/lib/prisma";
+import { getClientIntakeLinkByToken } from "@/lib/client-intake/validate-link";
+import { clientIntakeLinkAllowsDocumentUpload } from "@/lib/client-intake/document-upload-policy";
+
+export { clientIntakeLinkAllowsDocumentUpload } from "@/lib/client-intake/document-upload-policy";
+
+export async function uploadClientIntakeEvidence(
+  token: string,
+  file: File,
+  options?: { title?: string; type?: string; relativePath?: string | null },
+): Promise<
+  | { ok: true; evidence: { id: string; title: string; type: string; fileName: string | null } }
+  | { ok: false; error: string; status: number }
+> {
+  const link = await getClientIntakeLinkByToken(token);
+  if (!clientIntakeLinkAllowsDocumentUpload(link)) {
+    return {
+      ok: false,
+      status: 404,
+      error: "Document upload is not available for this link.",
+    };
+  }
+
+  if (!isSupabaseAdminConfigured()) {
+    return {
+      ok: false,
+      status: 503,
+      error: "Document upload is temporarily unavailable.",
+    };
+  }
+
+  const title =
+    options?.title?.trim() ||
+    evidenceTitleFromFile(file);
+  const type = options?.type ?? inferEvidenceType(file);
+
+  const supabase = createSupabaseAdminClient();
+  const result = await persistCaseEvidenceFile({
+    organizationId: link.organizationId,
+    caseId: link.caseId,
+    file,
+    title,
+    type,
+    relativePath: options?.relativePath,
+    metadata: {
+      source: "client_intake_link",
+      clientIntakeLinkId: link.id,
+    },
+    supabase,
+  });
+
+  if (!result.ok) {
+    return result;
+  }
+
+  await prisma.clientIntakeLink.update({
+    where: { id: link.id },
+    data: { lastAccessedAt: new Date() },
+  });
+
+  return {
+    ok: true,
+    evidence: {
+      id: result.evidence.id,
+      title: result.evidence.title,
+      type: result.evidence.type,
+      fileName: result.evidence.fileName,
+    },
+  };
+}

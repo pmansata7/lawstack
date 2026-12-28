@@ -12,6 +12,8 @@ Example: `https://app.lawstack.example/start/smith-associates`
 
 This is separate from per-matter token links (`/intake/<token>`), which lawyers still create from matters.
 
+When a client link is tied to an existing matter, clients can **upload documents** on the same `/intake/<token>` page (during or after intake). Files are stored as matter evidence and tagged with the intake link in metadata. Uploads require `SUPABASE_SERVICE_ROLE_KEY` on the deployment (server-side storage, no client login).
+
 ## Firm setup
 
 1. Open **Settings → Organization**.
