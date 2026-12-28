@@ -3,6 +3,7 @@ import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { caseByIdWhere } from "@/lib/cases/case-access";
 import { FACTS_SECONDARY_LIST_LIMIT } from "@/lib/cases/facts-list-limits";
+import { chronologicalTimelineWindow } from "@/lib/cases/facts-timeline-window";
 
 export async function GET(
   _req: Request,
@@ -42,7 +43,7 @@ export async function GET(
     }),
   ]);
 
-  const timeline = [...timelineRaw].reverse();
+  const timeline = chronologicalTimelineWindow(timelineRaw);
 
   return NextResponse.json({
     timeline,

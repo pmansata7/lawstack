@@ -5,6 +5,7 @@ import {
   DASHBOARD_HOME_CASES_LIMIT,
   MATTERS_DIRECTORY_CASES_LIMIT,
   MAX_ORG_CASES_LIST,
+  parseCasesListTake,
 } from "../src/lib/cases/case-list-limits.ts";
 import { FACTS_SECONDARY_LIST_LIMIT } from "../src/lib/cases/facts-list-limits.ts";
 
@@ -29,6 +30,26 @@ describe("MATTERS_DIRECTORY_CASES_LIMIT", () => {
     assert.equal(typeof MATTERS_DIRECTORY_CASES_LIMIT, "number");
     assert.ok(MATTERS_DIRECTORY_CASES_LIMIT >= 25);
     assert.ok(MATTERS_DIRECTORY_CASES_LIMIT <= MAX_ORG_CASES_LIST);
+  });
+});
+
+describe("parseCasesListTake", () => {
+  it("defaults invalid or missing limit to directory cap", () => {
+    assert.equal(parseCasesListTake(null), MATTERS_DIRECTORY_CASES_LIMIT);
+    assert.equal(parseCasesListTake(""), MATTERS_DIRECTORY_CASES_LIMIT);
+    assert.equal(parseCasesListTake("0"), MATTERS_DIRECTORY_CASES_LIMIT);
+    assert.equal(parseCasesListTake("-5"), MATTERS_DIRECTORY_CASES_LIMIT);
+    assert.equal(parseCasesListTake("nope"), MATTERS_DIRECTORY_CASES_LIMIT);
+  });
+
+  it("floors positive limit and caps at MAX_ORG_CASES_LIST", () => {
+    assert.equal(parseCasesListTake("25"), 25);
+    assert.equal(parseCasesListTake("99.9"), 99);
+    assert.equal(parseCasesListTake(String(MAX_ORG_CASES_LIST)), MAX_ORG_CASES_LIST);
+    assert.equal(
+      parseCasesListTake(String(MAX_ORG_CASES_LIST + 500)),
+      MAX_ORG_CASES_LIST,
+    );
   });
 });
 
