@@ -40,6 +40,8 @@ describe("GET /api/workspace/org-metrics", () => {
     );
     assert.doesNotMatch(page, /loadWorkspaceOrgMetrics/, "metrics deferred");
     assert.doesNotMatch(page, /getWorkspaceOnboarding/, "onboarding deferred");
+    assert.doesNotMatch(page, /getWorkspaceSidebarContext/, "sidebar context via layout only");
+    assert.match(page, /getAccessibleCaseCount/);
   });
 
   it("sidebar SSR does not load platform AI config", () => {
