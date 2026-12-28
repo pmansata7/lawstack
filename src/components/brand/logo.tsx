@@ -1,29 +1,72 @@
 import Link from "next/link";
-import { Scale } from "lucide-react";
+import {
+  MARK_BARS,
+  MARK_HEIGHT,
+  MARK_LEFT_PAN,
+  MARK_RIGHT_PAN,
+  MARK_STRINGS,
+  MARK_STRING_WIDTH,
+  MARK_WIDTH,
+} from "@/lib/brand/mark";
 import { cn } from "@/lib/utils";
+
+type Ground = "light" | "dark";
+
+/** The brand guide sets 24px as the smallest height for the mark on its own. */
+function LogoMark({ ground, className }: { ground: Ground; className?: string }) {
+  return (
+    <svg
+      viewBox={`0 0 ${MARK_WIDTH} ${MARK_HEIGHT}`}
+      aria-hidden="true"
+      className={cn("h-6.5 w-auto shrink-0", className)}
+    >
+      <g fill="currentColor">
+        {MARK_BARS.map((bar) => (
+          <rect key={`${bar.x}-${bar.y}`} {...bar} />
+        ))}
+        <path
+          d={MARK_STRINGS}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={MARK_STRING_WIDTH}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <rect {...MARK_RIGHT_PAN} />
+      </g>
+      <rect
+        {...MARK_LEFT_PAN}
+        className={ground === "dark" ? "fill-brand-400" : "fill-brand-600"}
+      />
+    </svg>
+  );
+}
 
 export function Logo({
   href = "/",
   className,
   showWordmark = true,
+  ground = "light",
 }: {
   href?: string;
   className?: string;
   showWordmark?: boolean;
+  /** Surface the logo sits on: picks the navy or white version of the mark. */
+  ground?: Ground;
 }) {
   return (
     <Link
       href={href}
+      aria-label={showWordmark ? undefined : "Lawstack"}
       className={cn(
-        "group inline-flex items-center gap-2 text-navy-950 transition-opacity hover:opacity-90 sm:gap-2.5",
+        "inline-flex items-center gap-3.5 transition-opacity hover:opacity-90",
+        ground === "dark" ? "text-white" : "text-navy-950",
         className,
       )}
     >
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-navy-950 text-white shadow-xs">
-        <Scale className="h-4 w-4" strokeWidth={2} />
-      </span>
+      <LogoMark ground={ground} />
       {showWordmark && (
-        <span className="font-heading text-[16px] font-bold tracking-[-0.03em] sm:text-[17px]">
+        <span className="font-heading text-[17px] leading-none font-semibold tracking-[-0.027em]">
           Lawstack
         </span>
       )}

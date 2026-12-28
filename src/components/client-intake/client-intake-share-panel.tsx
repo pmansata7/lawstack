@@ -89,7 +89,7 @@ export function ClientIntakeSharePanel({
   const shell =
     variant === "card"
       ? "surface-card mb-6 min-w-0 p-4 sm:p-6"
-      : "min-w-0 rounded-xl border border-navy-950/10 bg-[#faf8f4] p-4";
+      : "min-w-0 rounded-xl border border-navy-950/10 bg-paper p-4";
 
   return (
     <div className={shell}>
