@@ -103,17 +103,19 @@ export function CaseTasksPanel({
       <p className="mt-0.5 text-xs text-ink-500">
         Assign element gaps to teammates—they get an email with a link to this matter.
       </p>
-      <div className="mt-3.5 space-y-2">
-        <div className="flex gap-2">
+      <div className="mt-3.5 space-y-2.5">
+        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
           <Input
-            placeholder="e.g. Obtain medical records for causation"
+            className="min-w-0 flex-1 text-sm md:text-xs"
+            placeholder="Task description"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
           <Button
             type="button"
-            size="icon"
-            className="shrink-0"
+            size="sm"
+            className="w-full shrink-0 gap-1.5 sm:h-9 sm:w-9 sm:gap-0 sm:px-0"
+            aria-label="Add task"
             onClick={addTask}
             disabled={loading}
           >
@@ -122,14 +124,15 @@ export function CaseTasksPanel({
             ) : (
               <Plus className="h-4 w-4" />
             )}
+            <span className="sm:hidden">Add task</span>
           </Button>
         </div>
         <OrgMemberEmailInput
-          placeholder="Assignee (pick teammate or type email)"
+          placeholder="Assignee (teammate or email)"
           value={assigneeEmail}
           onValueChange={setAssigneeEmail}
           excludeEmail={currentUserEmail}
-          className="h-10 text-base md:h-9 md:text-xs"
+          className="h-10 min-w-0 text-sm md:h-9 md:text-xs"
         />
       </div>
       <ul className="mt-3.5 space-y-2">

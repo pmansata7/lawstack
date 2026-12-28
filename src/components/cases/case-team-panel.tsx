@@ -212,34 +212,36 @@ export function CaseTeamPanel({
       </ul>
 
       {canAddTeammate && (
-        <div className="mt-3.5 flex flex-col gap-2 sm:flex-row">
-          <Select
-            value={addUserId}
-            onValueChange={(v: string | null) => setAddUserId(v ?? "")}
-            onOpenChange={(open) => {
-              if (open) void ensureMembersForPicker();
-            }}
-            disabled={busy}
-          >
-            <SelectTrigger className="h-9 flex-1 text-xs">
-              <SelectValue placeholder="Add org teammate…" />
-            </SelectTrigger>
-            <SelectContent>
-              {membersLoading ? (
-                <p className="px-2 py-1.5 text-xs text-ink-500">Loading teammates…</p>
-              ) : (
-                available.map((m) => (
-                  <SelectItem key={m.userId} value={m.userId}>
-                    {m.email} · {formatOrgRoleDisplay(m.role)}
-                  </SelectItem>
-                ))
-              )}
-            </SelectContent>
-          </Select>
+        <div className="mt-3.5 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          <div className="min-w-0 w-full sm:flex-1">
+            <Select
+              value={addUserId}
+              onValueChange={(v: string | null) => setAddUserId(v ?? "")}
+              onOpenChange={(open) => {
+                if (open) void ensureMembersForPicker();
+              }}
+              disabled={busy}
+            >
+              <SelectTrigger className="h-9 w-full min-w-0 max-w-full text-xs">
+                <SelectValue placeholder="Add org teammate…" />
+              </SelectTrigger>
+              <SelectContent alignItemWithTrigger={false} side="bottom">
+                {membersLoading ? (
+                  <p className="px-2 py-1.5 text-xs text-ink-500">Loading teammates…</p>
+                ) : (
+                  available.map((m) => (
+                    <SelectItem key={m.userId} value={m.userId}>
+                      {m.email} · {formatOrgRoleDisplay(m.role)}
+                    </SelectItem>
+                  ))
+                )}
+              </SelectContent>
+            </Select>
+          </div>
           <Button
             type="button"
             size="sm"
-            className="shrink-0"
+            className="w-full shrink-0 sm:w-auto"
             disabled={busy || !addUserId}
             onClick={() => void addTeammate()}
           >
