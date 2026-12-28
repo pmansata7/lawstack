@@ -2,7 +2,10 @@ import { createServerClient } from "@supabase/ssr";
 import type { User } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { redirectRootAuthCallback } from "@/lib/auth/redirect-auth-callback";
-import { forwardMiddlewareAuthHeaders } from "@/lib/auth/middleware-auth-headers";
+import {
+  forwardMiddlewareAuthHeaders,
+  stripMiddlewareAuthHeaders,
+} from "@/lib/auth/middleware-auth-forward-edge";
 import {
   SUPER_ADMIN_PATH,
   isLegacyAiSettingsPath,
@@ -15,13 +18,13 @@ const protectedPaths = ["/dashboard", "/cases", "/settings", SUPER_ADMIN_PATH];
 /** Logged-in users are sent to the app from these paths (not signup — org may still be missing). */
 const authPaths = ["/login", "/forgot-password"];
 
-function finalizeSessionResponse(
+async function finalizeSessionResponse(
   request: NextRequest,
   supabaseResponse: NextResponse,
   middlewareUser: User | null,
   pathname: string,
-): NextResponse {
-  const requestHeaders = forwardMiddlewareAuthHeaders(
+): Promise<NextResponse> {
+  const requestHeaders = await forwardMiddlewareAuthHeaders(
     request.headers,
     middlewareUser,
   );
@@ -77,10 +80,7 @@ export async function updateSession(request: NextRequest) {
           cookiesToSet.forEach(({ name, value }) =>
             request.cookies.set(name, value),
           );
-          const requestHeaders = forwardMiddlewareAuthHeaders(
-            request.headers,
-            middlewareUser,
-          );
+          const requestHeaders = stripMiddlewareAuthHeaders(request.headers);
           supabaseResponse = NextResponse.next({
             request: { headers: requestHeaders },
           });
@@ -139,7 +139,7 @@ export async function updateSession(request: NextRequest) {
     }
   }
 
-  return finalizeSessionResponse(
+  return await finalizeSessionResponse(
     request,
     supabaseResponse,
     middlewareUser,
