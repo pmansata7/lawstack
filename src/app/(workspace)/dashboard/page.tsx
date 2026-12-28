@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { caseListWhere } from "@/lib/cases/case-access";
 import { getWorkspaceSidebarContext } from "@/lib/workspace/get-workspace-context";
 import { getWorkspaceOnboarding } from "@/lib/onboarding/workspace-onboarding";
-import { SignedInLanding } from "@/components/dashboard/signed-in-landing";
+import { SignedInLandingLazy } from "@/components/dashboard/signed-in-landing-lazy";
 import { DASHBOARD_HOME_CASES_LIMIT } from "@/lib/cases/case-list-limits";
 import { loadWorkspaceOrgMetrics } from "@/lib/workspace/org-metrics";
 import type { WorkspaceCaseSummary } from "@/lib/workspace/product-guide";
@@ -95,7 +95,7 @@ export default async function DashboardPage() {
   }));
 
   return (
-    <SignedInLanding
+    <SignedInLandingLazy
       orgName={session.orgName}
       orgType={session.orgType}
       role={session.role}

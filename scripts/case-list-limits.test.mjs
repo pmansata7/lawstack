@@ -39,3 +39,16 @@ describe("FACTS_SECONDARY_LIST_LIMIT", () => {
     assert.ok(FACTS_SECONDARY_LIST_LIMIT <= 5_000);
   });
 });
+
+describe("FACTS_PAGE limits", () => {
+  it("bounds SSR and client fetch windows", async () => {
+    const {
+      FACTS_PAGE_EVIDENCE_LIMIT,
+      FACTS_PAGE_FACTS_LIMIT,
+      FACTS_PRIMARY_FETCH_LIMIT,
+    } = await import("../src/lib/cases/facts-list-limits.ts");
+    assert.ok(FACTS_PAGE_FACTS_LIMIT >= 50);
+    assert.ok(FACTS_PAGE_EVIDENCE_LIMIT >= 50);
+    assert.ok(FACTS_PRIMARY_FETCH_LIMIT >= FACTS_PAGE_FACTS_LIMIT);
+  });
+});

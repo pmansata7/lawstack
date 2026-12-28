@@ -6,7 +6,7 @@ import {
 } from "@/lib/cases/case-panels-data";
 import { factsPagePrimaryInclude } from "@/lib/cases/facts-page-primary-include";
 import { notFound } from "next/navigation";
-import { FactsTabs } from "@/components/cases/facts-tabs";
+import { FactsTabsLazy } from "@/components/cases/facts-tabs-lazy";
 import {
   AdaptiveIntakePanelLazy,
   CaseTasksPanelLazy,
@@ -37,6 +37,14 @@ export default async function FactsPage({
     witnesses: caseData._count.witnesses,
     damages: caseData._count.damages,
   };
+  const primaryTotals = {
+    facts: caseData._count.facts,
+    evidence: caseData._count.evidence,
+  };
+  const primaryTruncated = {
+    facts: primaryTotals.facts > caseData.facts.length,
+    evidence: primaryTotals.evidence > caseData.evidence.length,
+  };
 
   return (
     <div className="mx-auto max-w-5xl p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8">
@@ -61,7 +69,7 @@ export default async function FactsPage({
       <AdaptiveIntakePanelLazy caseId={id} />
       <div className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="min-w-0 lg:col-span-2">
-          <FactsTabs
+          <FactsTabsLazy
             caseId={id}
             initialData={{
               id: caseData.id,
@@ -74,6 +82,8 @@ export default async function FactsPage({
               damages: [],
             }}
             tabCounts={tabCounts}
+            primaryTotals={primaryTotals}
+            primaryTruncated={primaryTruncated}
           />
         </div>
         <div className="min-w-0 space-y-4">
