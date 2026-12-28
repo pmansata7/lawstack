@@ -142,7 +142,7 @@ export function DashboardSidebar({
           inDrawer && "pr-12",
         )}
       >
-        <Logo href="/dashboard" className="text-white" />
+        <Logo href="/dashboard" ground="dark" />
         {!inDrawer && (
           <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-white/70">
             {formatOrgTypeLabel(orgType)}
