@@ -38,16 +38,21 @@ export async function GET(req: NextRequest) {
     ]);
 
     const serializedRuns = runs.map(serializeEvalRunListItem);
-    const requestedRunId = new URL(req.url).searchParams.get("run")?.trim();
-    const selectedRunId =
+    const requestedRunId =
+      new URL(req.url).searchParams.get("run")?.trim() || null;
+    const targetRunId =
       requestedRunId &&
       serializedRuns.some((run) => run.id === requestedRunId)
         ? requestedRunId
         : (serializedRuns[0]?.id ?? null);
-    const latestRun =
-      selectedRunId !== null
-        ? await getEvalRunDetailForOrg(session.orgId, selectedRunId)
-        : null;
+
+    let latestRun: Awaited<ReturnType<typeof getEvalRunDetailForOrg>> = null;
+    if (requestedRunId) {
+      latestRun = await getEvalRunDetailForOrg(session.orgId, requestedRunId);
+    }
+    if (!latestRun && targetRunId) {
+      latestRun = await getEvalRunDetailForOrg(session.orgId, targetRunId);
+    }
 
     const completedRuns = serializedRuns.filter(
       (r) => r.status === "PASSED" || r.status === "FAILED",

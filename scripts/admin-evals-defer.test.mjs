@@ -34,4 +34,9 @@ describe("admin evals SSR defer", () => {
     assert.match(api, /getEvalRunDetailForOrg/);
     assert.match(api, /isSuperAdminSession/);
   });
+
+  it("evals API deep-links runs outside the latest list window", () => {
+    assert.match(api, /if \(requestedRunId\)/);
+    assert.match(api, /if \(!latestRun && targetRunId\)/);
+  });
 });
