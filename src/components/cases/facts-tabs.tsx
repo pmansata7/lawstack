@@ -249,7 +249,22 @@ export function FactsTabs({
         }>;
         witnesses: FactsTabsProps["initialData"]["witnesses"];
         damages: FactsTabsProps["initialData"]["damages"];
+        truncated?: {
+          timeline?: boolean;
+          witnesses?: boolean;
+          damages?: boolean;
+        };
       };
+      if (
+        data.truncated?.timeline ||
+        data.truncated?.witnesses ||
+        data.truncated?.damages
+      ) {
+        toast.message("Large matter", {
+          description:
+            "Some timeline, witness, or damages rows may be omitted at the safety cap.",
+        });
+      }
       const loaded: FactsSecondaryPayload = {
         timeline: data.timeline.map((entry) => ({
           ...entry,
