@@ -21,19 +21,14 @@ docs/marketing/explainer-videos/build-videos.sh
 
 Intermediate encodes are written under `.tmp-*` (gitignored).
 
-## Embed on the site
+## On the site
 
-```tsx
-<video
-  className="w-full rounded-2xl"
-  controls
-  playsInline
-  preload="metadata"
-  poster="/marketing/explainer-videos/poster-overview.jpg"
->
-  <source src="/marketing/explainer-videos/lawstack-explainer-overview.mp4" type="video/mp4" />
-</video>
-```
+Embedded on the homepage (`src/app/page.tsx`):
+
+- **Overview** — `ProductExplainer` section (`#product-video`) directly under the hero.
+- **Workflow** — inside `HowItWorks` (`#how-it-works`), under the five step cards.
+
+Static files remain under `public/marketing/explainer-videos/` (not a separate marketing route).
 
 ## Credits note
 

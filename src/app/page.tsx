@@ -2,6 +2,11 @@ import dynamic from "next/dynamic";
 import { Navbar } from "@/components/landing/navbar";
 import { Hero } from "@/components/landing/hero";
 
+const ProductExplainer = dynamic(() =>
+  import("@/components/landing/product-explainer").then((m) => ({
+    default: m.ProductExplainer,
+  })),
+);
 const FilingIntro = dynamic(() =>
   import("@/components/landing/filing-intro").then((m) => ({
     default: m.FilingIntro,
@@ -40,6 +45,7 @@ export default function Home() {
       <Navbar />
       <main className="flex-1">
         <Hero />
+        <ProductExplainer />
         <FilingIntro />
         <ValueProps />
         <HowItWorks />

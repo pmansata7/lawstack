@@ -1,3 +1,10 @@
+import { ExplainerVideo } from "@/components/landing/explainer-video";
+
+const WORKFLOW_VIDEO = {
+  src: "/marketing/explainer-videos/lawstack-explainer-workflow.mp4",
+  poster: "/marketing/explainer-videos/poster-overview.jpg",
+} as const;
+
 const STEPS = [
   {
     number: "01",
@@ -63,6 +70,18 @@ export function HowItWorks() {
             </li>
           ))}
         </ol>
+
+        <div className="mx-auto mt-10 max-w-3xl sm:mt-14">
+          <p className="mb-4 text-center text-[13px] font-semibold tracking-wide text-ink-500">
+            Walk through the five stops
+          </p>
+          <ExplainerVideo
+            src={WORKFLOW_VIDEO.src}
+            poster={WORKFLOW_VIDEO.poster}
+            title="Lawstack workflow explainer"
+            description="~42 seconds · sound on"
+          />
+        </div>
       </div>
     </section>
   );
