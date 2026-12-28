@@ -14,11 +14,11 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim() ?? "";
 
 export const metadata: Metadata = {
-  // Without a configured origin, Next.js falls back to the Vercel production URL.
-  metadataBase: siteUrl ? new URL(siteUrl) : undefined,
+  // Without a valid origin, Next.js falls back to the Vercel production URL.
+  metadataBase: URL.canParse(siteUrl) ? new URL(siteUrl) : undefined,
   title: "Lawstack — Facts first. Filings that hold up.",
   description:
     "Lawstack connects facts, evidence, and draft pleadings in one litigation workspace for firms, in-house teams, and courts.",
