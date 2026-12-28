@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
@@ -33,18 +33,53 @@ interface IntegrationsPanelProps {
 }
 
 export function IntegrationsPanel({
-  initialGranolaConfigured = false,
-  initialGranolaUpdatedAt = null,
+  initialGranolaConfigured,
+  initialGranolaUpdatedAt,
   userEmail = null,
 }: IntegrationsPanelProps) {
   const router = useRouter();
-  const [configured, setConfigured] = useState(initialGranolaConfigured);
-  const [updatedAt, setUpdatedAt] = useState<string | null>(
-    initialGranolaUpdatedAt,
+  const fetchInitialStatus =
+    initialGranolaConfigured === undefined &&
+    initialGranolaUpdatedAt === undefined;
+  const [configured, setConfigured] = useState(
+    initialGranolaConfigured ?? false,
   );
+  const [updatedAt, setUpdatedAt] = useState<string | null>(
+    initialGranolaUpdatedAt ?? null,
+  );
+  const [loadingInitial, setLoadingInitial] = useState(fetchInitialStatus);
   const [granolaApiKey, setGranolaApiKey] = useState("");
   const [showKey, setShowKey] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!fetchInitialStatus) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const headers = await getAuthFetchHeaders();
+        const res = await fetch("/api/settings/integrations/granola", {
+          credentials: "same-origin",
+          headers,
+        });
+        if (!res.ok) return;
+        const json = (await res.json()) as {
+          configured?: boolean;
+          updatedAt?: string | null;
+        };
+        if (cancelled) return;
+        setConfigured(Boolean(json.configured));
+        setUpdatedAt(
+          typeof json.updatedAt === "string" ? json.updatedAt : null,
+        );
+      } finally {
+        if (!cancelled) setLoadingInitial(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchInitialStatus]);
 
   const handleSave = async () => {
     const trimmed = granolaApiKey.trim();
@@ -114,6 +149,15 @@ export function IntegrationsPanel({
       setSaving(false);
     }
   };
+
+  if (loadingInitial) {
+    return (
+      <div className="flex items-center justify-center gap-2 py-16 text-ink-500">
+        <Loader2 className="size-5 animate-spin" aria-hidden />
+        <span className="text-[14px]">Loading integrations…</span>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
