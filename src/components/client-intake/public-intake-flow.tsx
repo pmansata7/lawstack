@@ -61,10 +61,10 @@ export function PublicIntakeFlow({ token }: { token: string }) {
   }
 
   return (
-    <div className="min-h-dvh bg-[#f4f1ea] pb-[env(safe-area-inset-bottom)]">
-      <header className="border-b border-navy-950/10 bg-[#faf8f4] pt-[env(safe-area-inset-top)]">
+    <div className="min-h-dvh bg-surface pb-[env(safe-area-inset-bottom)]">
+      <header className="border-b border-navy-950/10 bg-paper pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-4 sm:px-6 sm:py-5">
-          <Logo className="h-7 w-auto text-navy-950" />
+          <Logo />
           <span className="shrink-0 text-[11px] font-medium uppercase tracking-[0.14em] text-ink-500 sm:text-xs">
             Secure intake
           </span>
