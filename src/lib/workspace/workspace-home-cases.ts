@@ -93,7 +93,7 @@ export function isWorkspaceDashboardHomePath(pathname: string): boolean {
 
 export type WorkspaceMattersDirectoryCaseRow = WorkspaceHomeCaseRow;
 
-/** Initial SSR list for `/dashboard/cases` (shared with sidebar on that route). */
+/** Matter list for `GET /api/workspace/matters` (up to `MATTERS_DIRECTORY_CASES_LIMIT`). */
 export const getWorkspaceMattersDirectoryRows = cache(
   async function getWorkspaceMattersDirectoryRows(
     session: CaseAccessSession,

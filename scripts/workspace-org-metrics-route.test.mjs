@@ -22,6 +22,8 @@ const API_TYPES = new URL(
 describe("GET /api/workspace/org-metrics", () => {
   it("authenticates and returns org metrics plus member count", () => {
     const route = readFileSync(ROUTE_PATH, "utf8");
+    assert.match(route, /export const dynamic = "force-dynamic"/);
+    assert.match(route, /WORKSPACE_CASE_LIST_CACHE_HEADERS/);
     assert.match(route, /getSession\(\)/, "requires session");
     assert.match(route, /status:\s*401/, "401 when unauthenticated");
     assert.match(route, /loadWorkspaceOrgMetrics\(session\)/);

@@ -1,27 +1,29 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
-import { getAccessibleCaseCount } from "@/lib/workspace/org-metrics";
 import {
-  getWorkspaceHomeCaseRows,
-  serializeWorkspaceHomeCaseRow,
-} from "@/lib/workspace/workspace-home-cases";
+  WORKSPACE_CASE_LIST_CACHE_HEADERS,
+  buildWorkspaceCaseListPayload,
+} from "@/lib/workspace/workspace-case-list-response";
+import { getWorkspaceHomeCaseRows } from "@/lib/workspace/workspace-home-cases";
+
+export const dynamic = "force-dynamic";
 
 export async function GET() {
   const session = await getSession();
   if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json(
+      { error: "Unauthorized" },
+      { status: 401, headers: WORKSPACE_CASE_LIST_CACHE_HEADERS },
+    );
   }
 
   try {
-    const [totalCaseCount, rows] = await Promise.all([
-      getAccessibleCaseCount(session),
-      getWorkspaceHomeCaseRows(session),
-    ]);
-
-    return NextResponse.json({
-      cases: rows.map(serializeWorkspaceHomeCaseRow),
-      totalCaseCount,
-      truncated: totalCaseCount > rows.length,
+    const payload = await buildWorkspaceCaseListPayload(
+      session,
+      getWorkspaceHomeCaseRows,
+    );
+    return NextResponse.json(payload, {
+      headers: WORKSPACE_CASE_LIST_CACHE_HEADERS,
     });
   } catch (error) {
     console.error("Workspace home GET error:", error);
@@ -30,7 +32,7 @@ export async function GET() {
         error:
           "Could not load cases. Confirm the database schema is up to date (run `npx prisma db push`).",
       },
-      { status: 500 },
+      { status: 500, headers: WORKSPACE_CASE_LIST_CACHE_HEADERS },
     );
   }
 }
