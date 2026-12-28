@@ -12,18 +12,40 @@ export function AnalyticsDashboard({
   const [summary, setSummary] = useState<OrgAnalyticsSummary | null>(
     initialSummary ?? null,
   );
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     if (initialSummary) return;
+    let cancelled = false;
     void (async () => {
-      const headers = await getAuthFetchHeaders();
-      const res = await fetch("/api/analytics/summary", {
-        credentials: "same-origin",
-        headers,
-      });
-      if (res.ok) setSummary(await res.json());
+      try {
+        const headers = await getAuthFetchHeaders();
+        const res = await fetch("/api/analytics/summary", {
+          credentials: "same-origin",
+          headers,
+        });
+        if (cancelled) return;
+        if (!res.ok) {
+          setLoadError(true);
+          return;
+        }
+        setSummary(await res.json());
+      } catch {
+        if (!cancelled) setLoadError(true);
+      }
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [initialSummary]);
+
+  if (loadError) {
+    return (
+      <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-[14px] text-red-800">
+        Could not load analytics. Refresh the page or try again in a moment.
+      </p>
+    );
+  }
 
   if (!summary) {
     return (
