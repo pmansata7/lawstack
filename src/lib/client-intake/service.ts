@@ -7,7 +7,7 @@ import {
 } from "@/lib/ai/intake-prompts";
 import { catalogFallbackQuestions } from "@/lib/adaptive-intake/fallback-questions";
 import { normalizeNextQuestions } from "@/lib/adaptive-intake/normalize-next-questions";
-import { normalizeCaseIntake } from "@/lib/ai/intake-schemas";
+import { coerceFactCategory, normalizeCaseIntake } from "@/lib/ai/intake-schemas";
 import {
   buildAdaptiveAnswerMergePrompt,
   buildAdaptiveIntakeSystemPrompt,
@@ -206,10 +206,12 @@ async function runStandaloneClientIntakeTurn(
     }
 
     accumulated = mergeAccumulated(accumulated, {
-      facts: (merged.factsToAdd ?? []).map((f) => ({
-        statement: f.statement,
-        category: f.category,
-      })),
+      facts: (merged.factsToAdd ?? [])
+        .filter((f) => typeof f.statement === "string" && f.statement.trim())
+        .map((f) => ({
+          statement: f.statement.trim(),
+          category: coerceFactCategory(f.category),
+        })),
       timeline: (merged.timelineToAdd ?? []).map((t) => ({
         date: t.date ?? new Date().toISOString().slice(0, 10),
         title: t.title,
