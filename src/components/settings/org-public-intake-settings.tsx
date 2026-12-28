@@ -27,7 +27,7 @@ export function OrgPublicIntakeSettings({
   initialSlug,
   canEdit = true,
 }: {
-  initialSlug: string | null;
+  initialSlug?: string | null;
   canEdit?: boolean;
 }) {
   const [loading, setLoading] = useState(true);
