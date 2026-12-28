@@ -3,6 +3,8 @@ import type { WorkspaceOrgMetrics } from "@/lib/workspace/org-metrics";
 /** JSON body from `GET /api/workspace/org-metrics`. */
 export type WorkspaceOrgMetricsApiResponse = WorkspaceOrgMetrics & {
   orgMemberCount: number;
+  aiReady: boolean;
+  aiProviderLabel: string;
 };
 
 export function isWorkspaceOrgMetricsApiResponse(
@@ -17,6 +19,8 @@ export function isWorkspaceOrgMetricsApiResponse(
     finite(m.evidenceCount) &&
     finite(m.analysisCount) &&
     finite(m.draftCount) &&
-    finite(m.orgMemberCount)
+    finite(m.orgMemberCount) &&
+    typeof m.aiReady === "boolean" &&
+    typeof m.aiProviderLabel === "string"
   );
 }

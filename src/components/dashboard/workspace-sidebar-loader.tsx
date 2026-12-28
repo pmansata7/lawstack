@@ -32,9 +32,9 @@ export async function WorkspaceSidebarLoader({
       email={session.email}
       role={session.role}
       isSuperAdmin={session.isSuperAdmin}
+      orgId={session.orgId}
       caseCount={sidebarContext.caseCount}
       latestCase={sidebarContext.latestCase}
-      aiReady={sidebarContext.aiReady}
       inDrawer={inDrawer}
       className={className}
     />

@@ -20,6 +20,7 @@ import type { WorkspaceOrgMetrics } from "@/lib/workspace/org-metrics";
 import { WorkspaceOrgFactCount } from "@/components/dashboard/workspace-org-fact-count";
 import { WorkspaceMetricsStrip } from "@/components/dashboard/workspace-metrics-strip";
 import { WorkspaceInviteTeammatesBanner } from "@/components/dashboard/workspace-invite-teammates-banner";
+import { DashboardSuperAdminAiNudge } from "@/components/dashboard/dashboard-super-admin-ai-nudge";
 
 interface SignedInLandingProps {
   orgId: string;
@@ -27,8 +28,6 @@ interface SignedInLandingProps {
   orgType: string;
   role: string;
   isSuperAdmin?: boolean;
-  aiReady: boolean;
-  aiProviderLabel: string;
   cases: WorkspaceCaseSummary[];
   initialWorkspaceMetrics: WorkspaceOrgMetrics;
   totalCaseCount?: number;
@@ -44,8 +43,6 @@ export function SignedInLanding({
   orgType,
   role,
   isSuperAdmin = false,
-  aiReady,
-  aiProviderLabel,
   cases,
   initialWorkspaceMetrics,
   totalCaseCount,
@@ -142,18 +139,8 @@ export function SignedInLanding({
                 </Link>
               </Button>
 
-              {!aiReady && isSuperAdmin && (
-                <Link
-                  href={SUPER_ADMIN_PATH}
-                  prefetch
-                  className={cn(
-                    "inline-flex items-center justify-center gap-1.5 px-2 py-1.5 text-[13px] font-semibold hover:underline sm:justify-start",
-                    hasCases ? "text-brand-200" : "text-brand-600",
-                  )}
-                >
-                  Configure platform AI
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
+              {isSuperAdmin && (
+                <DashboardSuperAdminAiNudge orgId={orgId} hasCases={hasCases} />
               )}
             </div>
           </div>
@@ -171,8 +158,6 @@ export function SignedInLanding({
             orgType={orgType}
             role={role}
             isSuperAdmin={isSuperAdmin}
-            aiReady={aiReady}
-            aiProviderLabel={aiProviderLabel}
             initialMetrics={initialWorkspaceMetrics}
           />
         </div>

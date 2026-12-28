@@ -85,14 +85,6 @@ export default async function DashboardPage() {
       orgType={session.orgType}
       role={session.role}
       isSuperAdmin={session.isSuperAdmin}
-      aiReady={sidebarContext.aiReady}
-      aiProviderLabel={
-        session.isSuperAdmin
-          ? sidebarContext.aiProviderLabel
-          : sidebarContext.aiReady
-            ? "Ready"
-            : "Unavailable"
-      }
       cases={serializedCases}
       initialWorkspaceMetrics={rollupMetricsFromDashboardCases(
         serializedCases,

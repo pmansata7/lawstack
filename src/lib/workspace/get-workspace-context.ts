@@ -4,15 +4,7 @@ import {
   caseListWhere,
   type CaseAccessSession,
 } from "@/lib/cases/case-access";
-import {
-  getPlatformDefaultProvider,
-  hasPlatformAiCredentials,
-  resolvePlatformAiConfig,
-} from "@/lib/ai/provider";
-import { getEffectivePlatformEnv } from "@/lib/ai/platform-config";
-import { pickPrimaryCase } from "@/lib/workspace/product-guide";
 import { getAccessibleCaseCount } from "@/lib/workspace/org-metrics";
-
 export interface WorkspaceSidebarContext {
   caseCount: number;
   latestCase: {
@@ -20,86 +12,37 @@ export interface WorkspaceSidebarContext {
     title: string;
     status: string;
   } | null;
-  aiReady: boolean;
-  aiProviderLabel: string;
-}
-
-export function formatAiProviderLabel(provider: string): string {
-  switch (provider.toLowerCase()) {
-    case "openai":
-      return "OpenAI";
-    case "openrouter":
-      return "OpenRouter";
-    case "anthropic":
-      return "Anthropic Claude";
-    case "bedrock":
-      return "AWS Bedrock";
-    default:
-      return provider;
-  }
 }
 
 export const getWorkspaceSidebarContext = cache(
   async function getWorkspaceSidebarContext(
     session: CaseAccessSession,
   ): Promise<WorkspaceSidebarContext> {
-    const organizationId = session.orgId;
     const caseWhere = caseListWhere(session);
-    const envAiReady = hasPlatformAiCredentials();
-    const envProvider = formatAiProviderLabel(getPlatformDefaultProvider());
 
     try {
-      const [caseCount, recentCases, aiSetting, effectiveEnv] =
-        await Promise.all([
-          getAccessibleCaseCount(session),
-          prisma.case.findMany({
-            where: caseWhere,
-            orderBy: { updatedAt: "desc" },
-            take: 3,
-            select: {
-              id: true,
-              title: true,
-              status: true,
-            },
-          }),
-          prisma.aiSetting.findUnique({
-            where: { organizationId },
-            select: {
-              provider: true,
-              model: true,
-              analysisModel: true,
-              draftingModel: true,
-              temperature: true,
-            },
-          }),
-          getEffectivePlatformEnv(),
-        ]);
-
-      const latestCase = pickPrimaryCase(recentCases);
-      const resolved = resolvePlatformAiConfig({
-        orgRouting: aiSetting,
-        env: effectiveEnv,
-      });
-      const aiReady = Boolean(resolved);
-      const aiProviderLabel = resolved
-        ? `${formatAiProviderLabel(resolved.provider)} · ${resolved.model}`
-        : "Not configured";
+      const [caseCount, latestCase] = await Promise.all([
+        getAccessibleCaseCount(session),
+        prisma.case.findFirst({
+          where: caseWhere,
+          orderBy: { updatedAt: "desc" },
+          select: {
+            id: true,
+            title: true,
+            status: true,
+          },
+        }),
+      ]);
 
       return {
         caseCount,
         latestCase,
-        aiReady,
-        aiProviderLabel,
       };
     } catch (error) {
       console.error("Workspace sidebar context load error:", error);
       return {
         caseCount: 0,
         latestCase: null,
-        aiReady: envAiReady,
-        aiProviderLabel: envAiReady
-          ? `${envProvider} (platform env)`
-          : "Not configured",
       };
     }
   },
