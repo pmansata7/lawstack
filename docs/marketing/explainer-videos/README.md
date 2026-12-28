@@ -19,6 +19,8 @@ Scripts: [`scripts.md`](./scripts.md)
 docs/marketing/explainer-videos/build-videos.sh
 ```
 
+The script also writes `poster-overview.jpg`. To refresh the visuals, replace the four `lawstack-*.png` screenshots first: capture the live homepage at a 1440×810 viewport (16:9, 3840×2160 output) with the site header in frame and the embedded players hidden.
+
 Intermediate encodes are written under `.tmp-*` (gitignored).
 
 ## On the site
