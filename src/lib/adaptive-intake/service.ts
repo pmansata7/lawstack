@@ -8,8 +8,27 @@ import {
   getDefendantIntakeQuestions,
   getIntakeQuestionsForClaims,
 } from "@/lib/legal/intake-requirements";
+import { coerceFactCategory } from "@/lib/ai/fact-category";
+import { catalogFallbackQuestions } from "@/lib/adaptive-intake/fallback-questions";
 import { parseAiJson, resolveOrgAiProvider } from "@/lib/drafting/resolve-ai-provider";
 import type { IAiProvider } from "@/lib/ai/provider";
+
+type AdaptiveTurnParsed = {
+  complete?: boolean;
+  coverage?: { answeredQuestionIds?: string[]; missingCategories?: string[] };
+  nextQuestions?: Array<{ id: string; prompt: string; whyItMatters?: string }>;
+  suggestedFacts?: Array<{ statement: string; category: string }>;
+  evidenceRequests?: Array<{ title: string; reason: string }>;
+};
+
+function parseAdaptiveTurnJson(content: string): AdaptiveTurnParsed {
+  try {
+    return parseAiJson(content) as AdaptiveTurnParsed;
+  } catch (error) {
+    console.warn("Adaptive intake: could not parse model JSON", error);
+    return {};
+  }
+}
 
 type SessionMessage = { role: "user" | "assistant" | "system"; content: string };
 
@@ -71,18 +90,25 @@ export async function runAdaptiveIntakeTurn(
       { temperature: 0.2, maxTokens: 2048 },
     );
 
-    const merged = parseAiJson(mergeResult.content) as {
+    let merged: {
       factsToAdd?: Array<{ statement: string; category: string }>;
       timelineToAdd?: Array<{ date: string | null; title: string; description: string }>;
-    };
+    } = {};
+    try {
+      merged = parseAiJson(mergeResult.content) as typeof merged;
+    } catch (error) {
+      console.warn("Adaptive intake merge: could not parse model JSON", error);
+    }
 
     if (merged.factsToAdd?.length) {
       await prisma.fact.createMany({
-        data: merged.factsToAdd.map((f) => ({
-          caseId,
-          statement: f.statement,
-          category: f.category as "INCIDENT" | "BACKGROUND" | "DAMAGES" | "PROCEDURAL" | "OTHER",
-        })),
+        data: merged.factsToAdd
+          .filter((f) => typeof f.statement === "string" && f.statement.trim())
+          .map((f) => ({
+            caseId,
+            statement: f.statement.trim(),
+            category: coerceFactCategory(f.category),
+          })),
       });
     }
     if (merged.timelineToAdd?.length) {
@@ -132,13 +158,14 @@ export async function runAdaptiveIntakeTurn(
     { temperature: 0.3, maxTokens: 3072 },
   );
 
-  const parsed = parseAiJson(result.content) as {
-    complete?: boolean;
-    coverage?: { answeredQuestionIds?: string[]; missingCategories?: string[] };
-    nextQuestions?: Array<{ id: string; prompt: string; whyItMatters: string }>;
-    suggestedFacts?: Array<{ statement: string; category: string }>;
-    evidenceRequests?: Array<{ title: string; reason: string }>;
-  };
+  const parsed = parseAdaptiveTurnJson(result.content);
+  const fallbackQuestions = catalogFallbackQuestions(catalog, answeredIds);
+  const nextQuestions =
+    parsed.nextQuestions && parsed.nextQuestions.length > 0
+      ? parsed.nextQuestions
+      : parsed.complete
+        ? []
+        : fallbackQuestions;
 
   const nextCoverage = {
     answeredQuestionIds: [
@@ -149,11 +176,13 @@ export async function runAdaptiveIntakeTurn(
 
   if (parsed.suggestedFacts?.length) {
     await prisma.fact.createMany({
-      data: parsed.suggestedFacts.map((f) => ({
-        caseId,
-        statement: f.statement,
-        category: f.category as "INCIDENT" | "BACKGROUND" | "DAMAGES" | "PROCEDURAL" | "OTHER",
-      })),
+      data: parsed.suggestedFacts
+        .filter((f) => typeof f.statement === "string" && f.statement.trim())
+        .map((f) => ({
+          caseId,
+          statement: f.statement.trim(),
+          category: coerceFactCategory(f.category),
+        })),
     });
   }
 
@@ -162,7 +191,7 @@ export async function runAdaptiveIntakeTurn(
     where: { caseId },
     data: {
       messages,
-      pendingQuestions: parsed.nextQuestions ?? [],
+      pendingQuestions: nextQuestions,
       coverage: nextCoverage,
       phase,
     },
@@ -171,7 +200,7 @@ export async function runAdaptiveIntakeTurn(
   return {
     session: updated,
     complete: Boolean(parsed.complete),
-    nextQuestions: parsed.nextQuestions ?? [],
+    nextQuestions,
     evidenceRequests: parsed.evidenceRequests ?? [],
   };
 }

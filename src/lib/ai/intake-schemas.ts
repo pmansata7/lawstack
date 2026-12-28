@@ -1,9 +1,15 @@
 import {
+  coerceFactCategory,
+  type FactCategoryValue,
+} from "@/lib/ai/fact-category";
+import {
   CLAIM_TEMPLATES,
   DAMAGE_CATEGORIES,
   isValidJurisdictionValue,
   type CaseCourtType,
 } from "@/lib/legal/claim-templates";
+
+export { coerceFactCategory, type FactCategoryValue };
 
 const VALID_COURT_TYPES = new Set<CaseCourtType>([
   "FEDERAL",
