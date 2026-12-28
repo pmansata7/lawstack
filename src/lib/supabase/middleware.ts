@@ -1,6 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
+import type { User } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { redirectRootAuthCallback } from "@/lib/auth/redirect-auth-callback";
+import { forwardMiddlewareAuthHeaders } from "@/lib/auth/middleware-auth-headers";
 import {
   SUPER_ADMIN_PATH,
   isLegacyAiSettingsPath,
@@ -12,6 +14,26 @@ import { getSupabaseConfig } from "@/lib/supabase/config";
 const protectedPaths = ["/dashboard", "/cases", "/settings", SUPER_ADMIN_PATH];
 /** Logged-in users are sent to the app from these paths (not signup — org may still be missing). */
 const authPaths = ["/login", "/forgot-password"];
+
+function finalizeSessionResponse(
+  request: NextRequest,
+  supabaseResponse: NextResponse,
+  middlewareUser: User | null,
+  pathname: string,
+): NextResponse {
+  const requestHeaders = forwardMiddlewareAuthHeaders(
+    request.headers,
+    middlewareUser,
+  );
+  const response = NextResponse.next({
+    request: { headers: requestHeaders },
+  });
+  for (const cookie of supabaseResponse.cookies.getAll()) {
+    response.cookies.set(cookie);
+  }
+  response.headers.set("x-pathname", pathname);
+  return response;
+}
 
 export async function updateSession(request: NextRequest) {
   const authCallbackRedirect = redirectRootAuthCallback(request);
@@ -39,6 +61,7 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.next({ request });
   }
 
+  let middlewareUser: User | null = null;
   let supabaseResponse = NextResponse.next({ request });
 
   const supabase = createServerClient(
@@ -53,7 +76,13 @@ export async function updateSession(request: NextRequest) {
           cookiesToSet.forEach(({ name, value }) =>
             request.cookies.set(name, value),
           );
-          supabaseResponse = NextResponse.next({ request });
+          const requestHeaders = forwardMiddlewareAuthHeaders(
+            request.headers,
+            middlewareUser,
+          );
+          supabaseResponse = NextResponse.next({
+            request: { headers: requestHeaders },
+          });
           cookiesToSet.forEach(({ name, value, options }) =>
             supabaseResponse.cookies.set(name, value, options),
           );
@@ -67,6 +96,7 @@ export async function updateSession(request: NextRequest) {
       data: { user },
     } = await supabase.auth.getUser();
 
+    middlewareUser = user;
     const isProtected = protectedPaths.some((p) => pathname.startsWith(p));
 
     if (!user && isProtected) {
@@ -108,6 +138,10 @@ export async function updateSession(request: NextRequest) {
     }
   }
 
-  supabaseResponse.headers.set("x-pathname", request.nextUrl.pathname);
-  return supabaseResponse;
+  return finalizeSessionResponse(
+    request,
+    supabaseResponse,
+    middlewareUser,
+    pathname,
+  );
 }
