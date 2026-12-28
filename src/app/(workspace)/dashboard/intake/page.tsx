@@ -2,10 +2,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getSession } from "@/lib/auth/session";
-import { prisma } from "@/lib/prisma";
-import { firmIntakeAbsoluteUrl } from "@/lib/client-intake/firm-intake-url";
-import { headers } from "next/headers";
 import { ClientIntakeInbox } from "@/components/client-intake/client-intake-inbox";
+import { IntakeFirmUrlLine } from "@/components/client-intake/intake-firm-url-line";
 
 export const metadata: Metadata = {
   title: "Client intakes — Lawstack",
@@ -23,23 +21,6 @@ export default async function ClientIntakeInboxPage({ searchParams }: PageProps)
 
   const { caseId: filterCaseId } = await searchParams;
 
-  const [org, headerStore] = await Promise.all([
-    prisma.organization.findUnique({
-      where: { id: session.orgId },
-      select: { intakeSlug: true, publicIntakeEnabled: true },
-    }),
-    headers(),
-  ]);
-
-  const host = headerStore.get("x-forwarded-host") ?? headerStore.get("host");
-  const proto = headerStore.get("x-forwarded-proto") ?? "https";
-  const origin = host ? `${proto}://${host}` : undefined;
-
-  const firmUrl =
-    org?.intakeSlug && org.publicIntakeEnabled
-      ? firmIntakeAbsoluteUrl(org.intakeSlug, origin)
-      : null;
-
   return (
     <div className="mx-auto max-w-4xl p-4 sm:p-8">
       <div className="mb-6 sm:mb-8">
@@ -54,18 +35,12 @@ export default async function ClientIntakeInboxPage({ searchParams }: PageProps)
           </Link>{" "}
           in Organization settings.
         </p>
-        {firmUrl && (
-          <p className="mt-3 text-xs text-muted-foreground">
-            Public firm link:{" "}
-            <span className="break-all font-mono text-ink-700">{firmUrl}</span>
-          </p>
-        )}
+        <IntakeFirmUrlLine />
       </div>
 
       <ClientIntakeInbox
         key={filterCaseId ?? "all"}
         filterCaseId={filterCaseId ?? null}
-        firmUrl={firmUrl}
         initialLinks={undefined}
       />
     </div>

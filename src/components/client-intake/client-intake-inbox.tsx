@@ -11,6 +11,7 @@ import {
 } from "@/lib/client-intake/inbox-labels";
 import type { SerializedInboxLink } from "@/lib/client-intake/inbox-links";
 import { getAuthFetchHeaders } from "@/lib/auth/auth-fetch-headers";
+import { useFirmIntakePublicUrl } from "@/components/client-intake/use-firm-intake-public-url";
 import { Ban, Copy, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -20,13 +21,18 @@ type InboxTab = "invitations" | "submitted";
 
 export function ClientIntakeInbox({
   filterCaseId,
-  firmUrl,
+  firmUrl: firmUrlProp,
   initialLinks,
 }: {
   filterCaseId?: string | null;
+  /** When omitted, loads from `GET /api/settings/org-intake` on the client. */
   firmUrl?: string | null;
   initialLinks?: InboxLink[];
 }) {
+  const firmUrlFromApi = useFirmIntakePublicUrl();
+  const firmUrl =
+    firmUrlProp !== undefined ? firmUrlProp : (firmUrlFromApi ?? null);
+
   const [links, setLinks] = useState<InboxLink[]>(initialLinks ?? []);
   const [loading, setLoading] = useState(initialLinks === undefined);
   const [tab, setTab] = useState<InboxTab>("invitations");
