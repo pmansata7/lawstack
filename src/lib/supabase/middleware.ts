@@ -25,6 +25,7 @@ function finalizeSessionResponse(
     request.headers,
     middlewareUser,
   );
+  requestHeaders.set("x-pathname", pathname);
   const response = NextResponse.next({
     request: { headers: requestHeaders },
   });
