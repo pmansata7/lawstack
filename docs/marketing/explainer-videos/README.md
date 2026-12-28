@@ -8,7 +8,7 @@ Produced from live [lawstack.fyi](https://lawstack.fyi) screenshots and Runway n
 |------|--------|-----|
 | `/marketing/explainer-videos/lawstack-explainer-overview.mp4` | ~54s | Homepage / YouTube product overview |
 | `/marketing/explainer-videos/lawstack-explainer-workflow.mp4` | ~42s | “Five stops” workflow section |
-| `/marketing/explainer-videos/lawstack-explainer-hook-20s.mp4` | ~17s | LinkedIn, Meta, vertical crops |
+| `/marketing/explainer-videos/lawstack-explainer-hook.mp4` | ~17s | LinkedIn, Meta, vertical crops |
 
 Scripts: [`scripts.md`](./scripts.md)
 

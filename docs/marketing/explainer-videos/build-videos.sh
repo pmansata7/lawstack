@@ -92,7 +92,7 @@ build_hook() {
   local tmp="$ROOT/.tmp-hook"
   mkdir -p "$tmp"
   slide_video "$ROOT/lawstack-hero.png" "$total" "$tmp/slides.mp4"
-  mux_audio "$tmp/slides.mp4" "$audio" "$OUT/lawstack-explainer-hook-20s.mp4"
+  mux_audio "$tmp/slides.mp4" "$audio" "$OUT/lawstack-explainer-hook.mp4"
 }
 
 build_overview

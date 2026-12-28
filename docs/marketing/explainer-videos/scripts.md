@@ -32,7 +32,7 @@ Five: review and export—comments, revisions, PDF or DOCX, then file with confi
 
 One source of truth per case, from facts through export.
 
-## 3. Social hook — `lawstack-explainer-hook-20s.mp4` (~20s)
+## 3. Social hook — `lawstack-explainer-hook.mp4` (~17s)
 
 Your complaint should read like the record—not a template.
 
