@@ -14,7 +14,7 @@ export function ProductExplainer() {
     >
       <div className="container-x">
         <div className="mx-auto max-w-3xl text-center">
-          <p className="section-kicker">Two-minute overview</p>
+          <p className="section-kicker">One-minute overview</p>
           <h2
             id="product-video-heading"
             className="heading-display mt-3 text-balance text-[26px] leading-[1.12] sm:text-[34px]"
