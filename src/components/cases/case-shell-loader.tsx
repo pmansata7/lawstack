@@ -3,6 +3,22 @@ import type { CaseAccessSession } from "@/lib/cases/case-access";
 import { getCaseShellForSession } from "@/lib/cases/get-case-for-org";
 import { CaseNavWithWorkflow } from "@/components/cases/case-nav-workflow";
 
+async function loadCaseShellOrRedirect(
+  session: CaseAccessSession,
+  caseId: string,
+) {
+  try {
+    const caseData = await getCaseShellForSession(session, caseId);
+    if (!caseData) {
+      redirect("/dashboard");
+    }
+    return caseData;
+  } catch (error) {
+    console.error("Case shell load error:", error);
+    throw error;
+  }
+}
+
 type CaseNavShellLoaderProps = {
   caseId: string;
   session: CaseAccessSession;
@@ -12,17 +28,7 @@ export async function CaseNavShellLoader({
   caseId,
   session,
 }: CaseNavShellLoaderProps) {
-  let caseData;
-  try {
-    caseData = await getCaseShellForSession(session, caseId);
-  } catch (error) {
-    console.error("Case nav shell load error:", error);
-    throw error;
-  }
-
-  if (!caseData) {
-    redirect("/dashboard");
-  }
+  const caseData = await loadCaseShellOrRedirect(session, caseId);
 
   return (
     <CaseNavWithWorkflow
@@ -47,10 +53,7 @@ export async function CaseMobileHeaderTitle({
   caseId,
   session,
 }: CaseMobileHeaderTitleProps) {
-  const caseData = await getCaseShellForSession(session, caseId);
-  if (!caseData) {
-    redirect("/dashboard");
-  }
+  const caseData = await loadCaseShellOrRedirect(session, caseId);
 
   return (
     <p className="min-w-0 flex-1 truncate text-center font-heading text-[13.5px] font-semibold text-navy-950">
