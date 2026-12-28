@@ -11,6 +11,7 @@ import {
 } from "@/lib/ai/provider";
 import { getEffectivePlatformEnv } from "@/lib/ai/platform-config";
 import { pickPrimaryCase } from "@/lib/workspace/product-guide";
+import { getAccessibleCaseCount } from "@/lib/workspace/org-metrics";
 
 export interface WorkspaceSidebarContext {
   caseCount: number;
@@ -50,9 +51,7 @@ export const getWorkspaceSidebarContext = cache(
     try {
       const [caseCount, recentCases, aiSetting, effectiveEnv] =
         await Promise.all([
-          prisma.case.count({
-            where: caseWhere,
-          }),
+          getAccessibleCaseCount(session),
           prisma.case.findMany({
             where: caseWhere,
             orderBy: { updatedAt: "desc" },
@@ -71,8 +70,6 @@ export const getWorkspaceSidebarContext = cache(
               analysisModel: true,
               draftingModel: true,
               temperature: true,
-              createdAt: true,
-              updatedAt: true,
             },
           }),
           getEffectivePlatformEnv(),

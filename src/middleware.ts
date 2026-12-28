@@ -4,12 +4,11 @@ export async function middleware(request: import("next/server").NextRequest) {
   return await updateSession(request);
 }
 
-/** Paths that refresh Supabase cookies and enforce login redirects. Public routes
- *  (/intake/*, /start/*, /invite/*) and /api/* are intentionally omitted —
- *  those handlers call getSession / getSessionFromRequest in Node. */
+/** Paths that refresh Supabase cookies and enforce login redirects. Marketing `/`,
+ *  public intake (/intake/*, /start/*, /invite/*), and /api/* are omitted —
+ *  those handlers call getSession in Node when needed. */
 export const config = {
   matcher: [
-    "/",
     "/login",
     "/signup",
     "/forgot-password",

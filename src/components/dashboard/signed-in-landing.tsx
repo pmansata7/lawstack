@@ -16,7 +16,6 @@ import { cn } from "@/lib/utils";
 import {
   PRODUCT_CAPABILITIES,
   WORKFLOW_STAGES,
-  aggregateWorkspaceMetrics,
   formatCaseStatusLabel,
   formatCourtTypeLabel,
   formatOrgTypeLabel,
@@ -27,6 +26,7 @@ import {
   type WorkspaceCaseSummary,
 } from "@/lib/workspace/product-guide";
 import { SUPER_ADMIN_PATH } from "@/lib/auth/super-admin";
+import type { WorkspaceOrgMetrics } from "@/lib/workspace/org-metrics";
 
 interface SignedInLandingProps {
   orgName: string;
@@ -36,6 +36,7 @@ interface SignedInLandingProps {
   aiReady: boolean;
   aiProviderLabel: string;
   cases: WorkspaceCaseSummary[];
+  workspaceMetrics?: WorkspaceOrgMetrics;
   totalCaseCount?: number;
   casesTruncated?: boolean;
   loadError: string | null;
@@ -52,6 +53,7 @@ export function SignedInLanding({
   aiReady,
   aiProviderLabel,
   cases,
+  workspaceMetrics,
   totalCaseCount,
   casesTruncated = false,
   loadError,
@@ -60,7 +62,13 @@ export function SignedInLanding({
   initialOnboarding,
 }: SignedInLandingProps) {
   const orientation = getOrgOrientationCopy(orgType);
-  const metrics = aggregateWorkspaceMetrics(cases);
+  const metrics = workspaceMetrics ?? {
+    caseCount: cases.length,
+    factCount: cases.reduce((n, c) => n + c.counts.facts, 0),
+    evidenceCount: cases.reduce((n, c) => n + c.counts.evidence, 0),
+    analysisCount: cases.reduce((n, c) => n + c.counts.analyses, 0),
+    draftCount: cases.reduce((n, c) => n + c.counts.drafts, 0),
+  };
   const latestCase = pickPrimaryCase(cases);
   const recentCases = cases.slice(0, 6);
   const hasCases = cases.length > 0;
