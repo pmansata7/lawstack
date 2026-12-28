@@ -38,9 +38,15 @@ export async function GET(req: NextRequest) {
     ]);
 
     const serializedRuns = runs.map(serializeEvalRunListItem);
+    const requestedRunId = new URL(req.url).searchParams.get("run")?.trim();
+    const selectedRunId =
+      requestedRunId &&
+      serializedRuns.some((run) => run.id === requestedRunId)
+        ? requestedRunId
+        : (serializedRuns[0]?.id ?? null);
     const latestRun =
-      runs.length > 0
-        ? await getEvalRunDetailForOrg(session.orgId, runs[0].id)
+      selectedRunId !== null
+        ? await getEvalRunDetailForOrg(session.orgId, selectedRunId)
         : null;
 
     const completedRuns = serializedRuns.filter(
