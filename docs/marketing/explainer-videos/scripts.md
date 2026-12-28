@@ -2,7 +2,7 @@
 
 Aligned with [lawstack.fyi](https://lawstack.fyi). Voice: calm professional narrator (Runway Leslie / gemini flash lite).
 
-## 1. Overview — `lawstack-explainer-overview.mp4` (~48s)
+## 1. Overview — `lawstack-explainer-overview.mp4` (~54s)
 
 Most litigation tools start with a blank Word document. Lawstack starts with what happened, what you can prove, and what the rule requires.
 
