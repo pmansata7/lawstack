@@ -1,13 +1,5 @@
 import Link from "next/link";
-import {
-  ArrowRight,
-  CheckCircle2,
-  Cpu,
-  FileText,
-  FolderOpen,
-  Plus,
-  UserPlus,
-} from "lucide-react";
+import { ArrowRight, Plus, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DashboardCaseCard } from "@/components/dashboard/case-card";
 import { DashboardHomeIntro } from "@/components/dashboard/dashboard-home";
@@ -18,8 +10,6 @@ import {
   WORKFLOW_STAGES,
   formatCaseStatusLabel,
   formatCourtTypeLabel,
-  formatOrgTypeLabel,
-  formatRoleLabel,
   getCaseResumeHref,
   getOrgOrientationCopy,
   pickPrimaryCase,
@@ -27,8 +17,11 @@ import {
 } from "@/lib/workspace/product-guide";
 import { SUPER_ADMIN_PATH } from "@/lib/auth/super-admin";
 import type { WorkspaceOrgMetrics } from "@/lib/workspace/org-metrics";
+import { WorkspaceOrgFactCount } from "@/components/dashboard/workspace-org-fact-count";
+import { WorkspaceMetricsStrip } from "@/components/dashboard/workspace-metrics-strip";
 
 interface SignedInLandingProps {
+  orgId: string;
   orgName: string;
   orgType: string;
   role: string;
@@ -36,7 +29,7 @@ interface SignedInLandingProps {
   aiReady: boolean;
   aiProviderLabel: string;
   cases: WorkspaceCaseSummary[];
-  workspaceMetrics?: WorkspaceOrgMetrics;
+  initialWorkspaceMetrics: WorkspaceOrgMetrics;
   totalCaseCount?: number;
   casesTruncated?: boolean;
   loadError: string | null;
@@ -46,6 +39,7 @@ interface SignedInLandingProps {
 }
 
 export function SignedInLanding({
+  orgId,
   orgName,
   orgType,
   role,
@@ -53,7 +47,7 @@ export function SignedInLanding({
   aiReady,
   aiProviderLabel,
   cases,
-  workspaceMetrics,
+  initialWorkspaceMetrics,
   totalCaseCount,
   casesTruncated = false,
   loadError,
@@ -62,13 +56,6 @@ export function SignedInLanding({
   initialOnboarding,
 }: SignedInLandingProps) {
   const orientation = getOrgOrientationCopy(orgType);
-  const metrics = workspaceMetrics ?? {
-    caseCount: cases.length,
-    factCount: cases.reduce((n, c) => n + c.counts.facts, 0),
-    evidenceCount: cases.reduce((n, c) => n + c.counts.evidence, 0),
-    analysisCount: cases.reduce((n, c) => n + c.counts.analyses, 0),
-    draftCount: cases.reduce((n, c) => n + c.counts.drafts, 0),
-  };
   const latestCase = pickPrimaryCase(cases);
   const recentCases = cases.slice(0, 6);
   const hasCases = cases.length > 0;
@@ -105,7 +92,11 @@ export function SignedInLanding({
                   <p className="mt-2 text-[14px] text-white/65">
                     {formatCaseStatusLabel(latestCase.status)} ·{" "}
                     {formatCourtTypeLabel(latestCase.courtType)} ·{" "}
-                    {metrics.factCount} facts on record
+                    <WorkspaceOrgFactCount
+                      key={orgId}
+                      orgId={orgId}
+                      initialMetrics={initialWorkspaceMetrics}
+                    />
                   </p>
                 </>
               ) : (
@@ -192,79 +183,17 @@ export function SignedInLanding({
             </div>
           )}
 
-          {/* Workspace metrics — single docket strip */}
-          <dl
-            className={cn(
-              "mt-6 grid grid-cols-2 overflow-hidden rounded-2xl border sm:grid-cols-4 [&>div]:border-b [&>div]:border-r [&>div]:px-4 [&>div]:py-3.5 max-sm:[&>div:nth-child(odd)]:border-r-0 sm:[&>div]:border-b-0 sm:[&>div:nth-child(4)]:border-r-0 max-sm:[&>div:nth-child(3)]:border-b max-sm:[&>div:nth-child(4)]:border-r-0",
-              hasCases
-                ? "border-white/12 bg-white/6 [&>div]:border-white/10 [&_dt]:text-white/55 [&_dd]:text-white [&_dt_svg]:text-white/45"
-                : "border-navy-950/[0.07] bg-white [&>div]:border-navy-950/[0.06] [&_dt]:text-ink-500 [&_dd]:text-navy-950 [&_dt_svg]:text-ink-400",
-            )}
-          >
-            <div className="min-w-0">
-              <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.04em]">
-                <FolderOpen className="h-3.5 w-3.5" aria-hidden />
-                Active matters
-              </dt>
-              <dd className="mt-1 font-heading text-[22px] font-semibold tabular-nums tracking-tight">
-                {metrics.caseCount}
-              </dd>
-            </div>
-
-            <div className="min-w-0">
-              <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.04em]">
-                <FileText className="h-3.5 w-3.5" aria-hidden />
-                Record logged
-              </dt>
-              <dd className="mt-1 truncate text-[13.5px] font-semibold tabular-nums">
-                {metrics.factCount} facts · {metrics.evidenceCount} exhibits
-              </dd>
-            </div>
-
-            <div className="min-w-0">
-              <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.04em]">
-                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
-                Work product
-              </dt>
-              <dd className="mt-1 truncate text-[13.5px] font-semibold tabular-nums">
-                {metrics.analysisCount} analyses · {metrics.draftCount} drafts
-              </dd>
-            </div>
-
-            <div className="min-w-0">
-              <dt className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.04em]">
-                <Cpu className="h-3.5 w-3.5" aria-hidden />
-                AI engine
-              </dt>
-              <dd className="mt-1 truncate text-[13.5px] font-semibold">
-                {isSuperAdmin ? (
-                  <Link
-                    href={SUPER_ADMIN_PATH}
-                    className={cn(
-                      "hover:underline",
-                      aiReady ? "text-success-500" : "text-gold-400",
-                    )}
-                  >
-                    {aiProviderLabel}
-                  </Link>
-                ) : (
-                  <span
-                    className={aiReady ? "text-success-500" : "text-ink-500"}
-                  >
-                    {aiReady ? "Ready" : "Unavailable"}
-                  </span>
-                )}
-              </dd>
-              <p
-                className={cn(
-                  "mt-0.5 truncate text-[11px]",
-                  hasCases ? "text-white/50" : "text-ink-500",
-                )}
-              >
-                {formatOrgTypeLabel(orgType)} · {formatRoleLabel(role)}
-              </p>
-            </div>
-          </dl>
+          <WorkspaceMetricsStrip
+            key={orgId}
+            orgId={orgId}
+            hasCases={hasCases}
+            orgType={orgType}
+            role={role}
+            isSuperAdmin={isSuperAdmin}
+            aiReady={aiReady}
+            aiProviderLabel={aiProviderLabel}
+            initialMetrics={initialWorkspaceMetrics}
+          />
         </div>
       </section>
 
