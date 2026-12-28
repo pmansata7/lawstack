@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FactsTab } from "@/components/cases/facts-tab";
 import Link from "next/link";
@@ -77,6 +77,14 @@ interface FactsTabsProps {
     witnesses: number;
     damages: number;
   };
+  primaryTotals?: {
+    facts: number;
+    evidence: number;
+  };
+  primaryTruncated?: {
+    facts: boolean;
+    evidence: boolean;
+  };
   initialData: {
     id: string;
     claims: Array<{
@@ -144,9 +152,15 @@ export function FactsTabs({
   caseId,
   initialData,
   tabCounts,
+  primaryTotals,
+  primaryTruncated,
 }: FactsTabsProps) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState("facts");
+  const [factsRows, setFactsRows] = useState(initialData.facts);
+  const [evidenceRows, setEvidenceRows] = useState(initialData.evidence);
+  const [primaryLoading, setPrimaryLoading] = useState(false);
+  const [primaryExpanded, setPrimaryExpanded] = useState(false);
   const [secondary, setSecondary] = useState<FactsSecondaryPayload | null>(
     null,
   );
@@ -158,8 +172,55 @@ export function FactsTabs({
   const [pendingDocuments, setPendingDocuments] =
     useState<IntakeDocumentsMeta | null>(null);
 
-  const factCount = initialData.facts.length;
-  const docCount = initialData.evidence.length;
+  const factCount = primaryTotals?.facts ?? factsRows.length;
+  const docCount = primaryTotals?.evidence ?? evidenceRows.length;
+  const factsTruncated =
+    !primaryExpanded &&
+    (primaryTruncated?.facts ??
+      factsRows.length < (primaryTotals?.facts ?? factsRows.length));
+  const evidenceTruncated =
+    !primaryExpanded &&
+    (primaryTruncated?.evidence ??
+      evidenceRows.length < (primaryTotals?.evidence ?? evidenceRows.length));
+
+  const loadPrimaryLists = useCallback(async () => {
+    setPrimaryLoading(true);
+    try {
+      const headers = await getAuthFetchHeaders();
+      const res = await fetch(`/api/cases/${caseId}/facts-primary`, {
+        credentials: "same-origin",
+        headers,
+      });
+      if (!res.ok) {
+        throw new Error("Could not load full facts list");
+      }
+      const data = (await res.json()) as {
+        facts: FactsTabsProps["initialData"]["facts"];
+        evidence: FactsTabsProps["initialData"]["evidence"];
+        truncated?: { facts: boolean; evidence: boolean };
+      };
+      setFactsRows(
+        data.facts.map((fact) => ({
+          ...fact,
+          date: fact.date ? new Date(fact.date) : null,
+        })),
+      );
+      setEvidenceRows(data.evidence);
+      setPrimaryExpanded(true);
+      if (data.truncated?.facts || data.truncated?.evidence) {
+        toast.message("Large matter", {
+          description:
+            "Some facts or documents may still be omitted at the safety cap.",
+        });
+      }
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not load full lists",
+      );
+    } finally {
+      setPrimaryLoading(false);
+    }
+  }, [caseId]);
   const transcriptCount = initialData.transcripts.length;
   const witnessCount =
     tabCounts?.witnesses ?? initialData.witnesses.length;
@@ -188,7 +249,22 @@ export function FactsTabs({
         }>;
         witnesses: FactsTabsProps["initialData"]["witnesses"];
         damages: FactsTabsProps["initialData"]["damages"];
+        truncated?: {
+          timeline?: boolean;
+          witnesses?: boolean;
+          damages?: boolean;
+        };
       };
+      if (
+        data.truncated?.timeline ||
+        data.truncated?.witnesses ||
+        data.truncated?.damages
+      ) {
+        toast.message("Large matter", {
+          description:
+            "Some timeline, witness, or damages rows may be omitted at the safety cap.",
+        });
+      }
       const loaded: FactsSecondaryPayload = {
         timeline: data.timeline.map((entry) => ({
           ...entry,
@@ -210,13 +286,6 @@ export function FactsTabs({
       setSecondaryLoading(false);
     }
   }, [caseId, secondary]);
-
-  useEffect(() => {
-    const handle = window.setTimeout(() => {
-      void ensureSecondary();
-    }, 400);
-    return () => window.clearTimeout(handle);
-  }, [ensureSecondary]);
 
   const timelineRows = secondary?.timeline ?? initialData.timeline;
   const witnessRows = secondary?.witnesses ?? initialData.witnesses;
@@ -391,7 +460,24 @@ export function FactsTabs({
         </TabsList>
 
         <TabsContent value="facts">
-          <FactsTab caseId={caseId} initialFacts={initialData.facts} />
+          {factsTruncated ? (
+            <p className="mb-3 text-sm text-ink-600">
+              Showing {factsRows.length} of {factCount} facts.{" "}
+              <button
+                type="button"
+                className="font-medium text-brand-700 underline-offset-2 hover:underline disabled:opacity-50"
+                disabled={primaryLoading}
+                onClick={() => void loadPrimaryLists()}
+              >
+                {primaryLoading ? "Loading…" : "Load all"}
+              </button>
+            </p>
+          ) : null}
+          <FactsTab
+            key={factsRows.map((f) => f.id).join(",")}
+            caseId={caseId}
+            initialFacts={factsRows}
+          />
         </TabsContent>
         <TabsContent value="timeline">
           {secondaryLoading && timelineRows.length === 0 ? (
@@ -419,10 +505,23 @@ export function FactsTabs({
           />
         </TabsContent>
         <TabsContent value="documents">
+          {evidenceTruncated ? (
+            <p className="mb-3 text-sm text-ink-600">
+              Showing {evidenceRows.length} of {docCount} documents.{" "}
+              <button
+                type="button"
+                className="font-medium text-brand-700 underline-offset-2 hover:underline disabled:opacity-50"
+                disabled={primaryLoading}
+                onClick={() => void loadPrimaryLists()}
+              >
+                {primaryLoading ? "Loading…" : "Load all"}
+              </button>
+            </p>
+          ) : null}
           <DocumentsTab
-            key={initialData.evidence.map((item) => item.id).join(",")}
+            key={evidenceRows.map((item) => item.id).join(",")}
             caseId={caseId}
-            initialEvidence={initialData.evidence}
+            initialEvidence={evidenceRows}
           />
         </TabsContent>
         <TabsContent value="witnesses">

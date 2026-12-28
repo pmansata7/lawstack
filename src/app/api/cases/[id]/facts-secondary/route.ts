@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { caseByIdWhere } from "@/lib/cases/case-access";
+import { FACTS_SECONDARY_LIST_LIMIT } from "@/lib/cases/facts-list-limits";
 
 export async function GET(
   _req: Request,
@@ -23,20 +24,34 @@ export async function GET(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  const [timeline, witnesses, damages] = await Promise.all([
+  const [timelineRaw, witnesses, damages] = await Promise.all([
     prisma.timelineEntry.findMany({
       where: { case: caseWhere },
-      orderBy: { date: "asc" },
+      orderBy: { date: "desc" },
+      take: FACTS_SECONDARY_LIST_LIMIT,
     }),
     prisma.witness.findMany({
       where: { case: caseWhere },
       orderBy: { createdAt: "desc" },
+      take: FACTS_SECONDARY_LIST_LIMIT,
     }),
     prisma.damages.findMany({
       where: { case: caseWhere },
       orderBy: { createdAt: "desc" },
+      take: FACTS_SECONDARY_LIST_LIMIT,
     }),
   ]);
 
-  return NextResponse.json({ timeline, witnesses, damages });
+  const timeline = [...timelineRaw].reverse();
+
+  return NextResponse.json({
+    timeline,
+    witnesses,
+    damages,
+    truncated: {
+      timeline: timelineRaw.length === FACTS_SECONDARY_LIST_LIMIT,
+      witnesses: witnesses.length === FACTS_SECONDARY_LIST_LIMIT,
+      damages: damages.length === FACTS_SECONDARY_LIST_LIMIT,
+    },
+  });
 }

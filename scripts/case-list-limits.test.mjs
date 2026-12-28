@@ -3,8 +3,10 @@ import { describe, it } from "node:test";
 
 import {
   DASHBOARD_HOME_CASES_LIMIT,
+  MATTERS_DIRECTORY_CASES_LIMIT,
   MAX_ORG_CASES_LIST,
 } from "../src/lib/cases/case-list-limits.ts";
+import { FACTS_SECONDARY_LIST_LIMIT } from "../src/lib/cases/facts-list-limits.ts";
 
 describe("MAX_ORG_CASES_LIST", () => {
   it("is a positive safety cap for matter list queries", () => {
@@ -19,5 +21,34 @@ describe("DASHBOARD_HOME_CASES_LIMIT", () => {
     assert.equal(typeof DASHBOARD_HOME_CASES_LIMIT, "number");
     assert.ok(DASHBOARD_HOME_CASES_LIMIT >= 6);
     assert.ok(DASHBOARD_HOME_CASES_LIMIT <= MAX_ORG_CASES_LIST);
+  });
+});
+
+describe("MATTERS_DIRECTORY_CASES_LIMIT", () => {
+  it("bounds SSR for the matters directory below the API cap", () => {
+    assert.equal(typeof MATTERS_DIRECTORY_CASES_LIMIT, "number");
+    assert.ok(MATTERS_DIRECTORY_CASES_LIMIT >= 25);
+    assert.ok(MATTERS_DIRECTORY_CASES_LIMIT <= MAX_ORG_CASES_LIST);
+  });
+});
+
+describe("FACTS_SECONDARY_LIST_LIMIT", () => {
+  it("caps deferred facts-secondary list payloads", () => {
+    assert.equal(typeof FACTS_SECONDARY_LIST_LIMIT, "number");
+    assert.ok(FACTS_SECONDARY_LIST_LIMIT >= 50);
+    assert.ok(FACTS_SECONDARY_LIST_LIMIT <= 5_000);
+  });
+});
+
+describe("FACTS_PAGE limits", () => {
+  it("bounds SSR and client fetch windows", async () => {
+    const {
+      FACTS_PAGE_EVIDENCE_LIMIT,
+      FACTS_PAGE_FACTS_LIMIT,
+      FACTS_PRIMARY_FETCH_LIMIT,
+    } = await import("../src/lib/cases/facts-list-limits.ts");
+    assert.ok(FACTS_PAGE_FACTS_LIMIT >= 50);
+    assert.ok(FACTS_PAGE_EVIDENCE_LIMIT >= 50);
+    assert.ok(FACTS_PRIMARY_FETCH_LIMIT >= FACTS_PAGE_FACTS_LIMIT);
   });
 });
