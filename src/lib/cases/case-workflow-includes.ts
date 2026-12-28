@@ -1,23 +1,12 @@
 import type { Prisma } from "@prisma/client";
 
+/** SSR for /cases/[id]/analysis — UI only hydrates latest analysis; POST /analyze loads full context. */
 export const caseAnalysisInclude = {
-  claims: true,
-  facts: true,
-  evidence: true,
-  timeline: { orderBy: { date: "asc" } },
-  witnesses: true,
-  damages: true,
   analyses: { orderBy: { createdAt: "desc" }, take: 1 },
 } satisfies Prisma.CaseInclude;
 
+/** SSR for /cases/[id]/draft — UI only hydrates latest draft; POST /draft loads full context. */
 export const caseDraftInclude = {
-  claims: true,
-  facts: true,
-  evidence: true,
-  timeline: { orderBy: { date: "asc" } },
-  witnesses: true,
-  damages: true,
-  analyses: { orderBy: { createdAt: "desc" }, take: 1 },
   drafts: {
     orderBy: { createdAt: "desc" },
     take: 1,

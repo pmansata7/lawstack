@@ -4,7 +4,7 @@ import {
   loadCaseTasksForSession,
   loadCaseTeamForSession,
 } from "@/lib/cases/case-panels-data";
-import type { Prisma } from "@prisma/client";
+import { factsPagePrimaryInclude } from "@/lib/cases/facts-page-primary-include";
 import { notFound } from "next/navigation";
 import { FactsTabs } from "@/components/cases/facts-tabs";
 import {
@@ -15,8 +15,6 @@ import {
 } from "@/components/cases/facts-page-panels-lazy";
 import { SmallClaimsGuide } from "@/components/cases/small-claims-guide";
 import { WorkflowTooltip } from "@/components/cases/workflow-tooltips";
-import { factsTranscriptSelect } from "@/lib/cases/facts-transcript-select";
-
 export default async function FactsPage({
   params,
 }: {
@@ -26,26 +24,19 @@ export default async function FactsPage({
   if (!session) return null;
   const { id } = await params;
 
-  const factsInclude = {
-    claims: true,
-    facts: { orderBy: { createdAt: "desc" } },
-    evidence: { orderBy: { createdAt: "desc" } },
-    transcripts: {
-      orderBy: [{ recordedAt: "desc" }, { createdAt: "desc" }],
-      select: factsTranscriptSelect,
-    },
-    timeline: { orderBy: { date: "asc" } },
-    witnesses: { orderBy: { createdAt: "desc" } },
-    damages: { orderBy: { createdAt: "desc" } },
-  } satisfies Prisma.CaseInclude;
-
   const [caseData, initialTasks, initialTeam] = await Promise.all([
-    getCaseForSession(session, id, factsInclude),
+    getCaseForSession(session, id, factsPagePrimaryInclude),
     loadCaseTasksForSession(session, id),
     loadCaseTeamForSession(session, id),
   ]);
 
   if (!caseData) notFound();
+
+  const tabCounts = {
+    timeline: caseData._count.timeline,
+    witnesses: caseData._count.witnesses,
+    damages: caseData._count.damages,
+  };
 
   return (
     <div className="mx-auto max-w-5xl p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8">
@@ -70,20 +61,29 @@ export default async function FactsPage({
       <AdaptiveIntakePanelLazy caseId={id} />
       <div className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="min-w-0 lg:col-span-2">
-          <FactsTabs caseId={id} initialData={caseData} />
+          <FactsTabs
+            caseId={id}
+            initialData={{
+              id: caseData.id,
+              claims: caseData.claims,
+              facts: caseData.facts,
+              evidence: caseData.evidence,
+              transcripts: caseData.transcripts,
+              timeline: [],
+              witnesses: [],
+              damages: [],
+            }}
+            tabCounts={tabCounts}
+          />
         </div>
         <div className="min-w-0 space-y-4">
           <CaseTeamPanelLazy
-            key={(initialTeam?.collaborators ?? [])
-              .map((row) => row.id)
-              .join(",")}
             caseId={id}
             initialTeam={
               initialTeam ?? { collaborators: [], members: [] }
             }
           />
           <CaseTasksPanelLazy
-            key={initialTasks.map((row) => row.id).join(",")}
             caseId={id}
             currentUserEmail={session.email}
             initialTasks={initialTasks}

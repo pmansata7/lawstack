@@ -2,10 +2,12 @@ import dynamic from "next/dynamic";
 import { Navbar } from "@/components/landing/navbar";
 import { Hero } from "@/components/landing/hero";
 
-const ProductExplainer = dynamic(() =>
-  import("@/components/landing/product-explainer").then((m) => ({
-    default: m.ProductExplainer,
-  })),
+const ProductExplainer = dynamic(
+  () =>
+    import("@/components/landing/product-explainer").then((m) => ({
+      default: m.ProductExplainer,
+    })),
+  { loading: () => null },
 );
 const FilingIntro = dynamic(() =>
   import("@/components/landing/filing-intro").then((m) => ({

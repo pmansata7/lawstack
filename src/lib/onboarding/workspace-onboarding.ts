@@ -29,36 +29,38 @@ export const getWorkspaceOnboarding = cache(async function getWorkspaceOnboardin
   const progress = parseOnboardingProgress(member?.onboarding);
   const caseWhere = caseListWhere(session);
 
-  const [caseAgg, orgCases, effectiveEnv] = await Promise.all([
-    prisma.case.aggregate({
+  const [
+    caseCount,
+    latestCase,
+    hasFact,
+    hasEvidence,
+    hasAnalysisRow,
+    effectiveEnv,
+  ] = await Promise.all([
+    prisma.case.count({ where: caseWhere }),
+    prisma.case.findFirst({
       where: caseWhere,
-      _count: { id: true },
-    }),
-    prisma.case.findMany({
-      where: caseWhere,
-      select: {
-        id: true,
-        title: true,
-        _count: {
-          select: {
-            facts: true,
-            evidence: true,
-            analyses: true,
-          },
-        },
-      },
-      take: 50,
       orderBy: { updatedAt: "desc" },
+      select: { id: true, title: true, status: true },
+    }),
+    prisma.fact.findFirst({
+      where: { case: caseWhere },
+      select: { id: true },
+    }),
+    prisma.evidence.findFirst({
+      where: { case: caseWhere },
+      select: { id: true },
+    }),
+    prisma.legalAnalysis.findFirst({
+      where: { case: caseWhere },
+      select: { id: true },
     }),
     getEffectivePlatformEnv(),
   ]);
 
   const aiReady = hasPlatformAiCredentials(effectiveEnv);
-  const caseCount = caseAgg._count.id;
-  const hasFactsOrEvidence = orgCases.some(
-    (c) => c._count.facts > 0 || c._count.evidence > 0,
-  );
-  const hasAnalysis = orgCases.some((c) => c._count.analyses > 0);
+  const hasFactsOrEvidence = Boolean(hasFact ?? hasEvidence);
+  const hasAnalysis = Boolean(hasAnalysisRow);
 
   const steps = buildOnboardingSteps({
     aiReady,
@@ -71,7 +73,7 @@ export const getWorkspaceOnboarding = cache(async function getWorkspaceOnboardin
     isSuperAdmin: context?.isSuperAdmin,
   });
 
-  const primaryCaseId = pickPrimaryCase(orgCases)?.id;
+  const primaryCaseId = latestCase ? pickPrimaryCase([latestCase])?.id : undefined;
   if (primaryCaseId) {
     const factsHref = `/cases/${primaryCaseId}/facts`;
     const analysisHref = `/cases/${primaryCaseId}/analysis`;

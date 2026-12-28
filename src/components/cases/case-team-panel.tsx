@@ -35,6 +35,7 @@ export function CaseTeamPanel({
   initialTeam: {
     collaborators: Collaborator[];
     members: Member[];
+    memberCount?: number;
   };
 }) {
   const [collaborators, setCollaborators] = useState<Collaborator[]>(
@@ -43,6 +44,9 @@ export function CaseTeamPanel({
   const [members, setMembers] = useState<Member[]>(initialTeam.members);
   const [addUserId, setAddUserId] = useState("");
   const [busy, setBusy] = useState(false);
+  const [membersLoading, setMembersLoading] = useState(false);
+
+  const orgMemberCount = initialTeam.memberCount ?? members.length;
 
   const load = async () => {
     const res = await fetch(`/api/cases/${caseId}/collaborators`);
@@ -52,8 +56,21 @@ export function CaseTeamPanel({
     setMembers(data.members ?? []);
   };
 
+  const ensureMembersForPicker = async () => {
+    if (members.length > 0 || membersLoading) return;
+    setMembersLoading(true);
+    try {
+      await load();
+    } finally {
+      setMembersLoading(false);
+    }
+  };
+
   const onTeam = new Set(collaborators.map((c) => c.userId));
   const available = members.filter((m) => !onTeam.has(m.userId));
+  const canAddTeammate =
+    orgMemberCount > 1 &&
+    (members.length === 0 || available.length > 0);
 
   const addTeammate = async () => {
     if (!addUserId) return;
@@ -109,7 +126,7 @@ export function CaseTeamPanel({
         collaborate on drafts.
       </p>
 
-      {members.length <= 1 && (
+      {orgMemberCount <= 1 && (
         <p className="mt-3 rounded-lg bg-surface/80 px-3 py-2 text-xs text-ink-600">
           You&apos;re the only person in {members[0]?.email ? "the org" : "this workspace"} so far.{" "}
           <a href="/settings/team" className="font-medium text-brand-700 underline-offset-2 hover:underline">
@@ -157,22 +174,29 @@ export function CaseTeamPanel({
         )}
       </ul>
 
-      {available.length > 0 && (
+      {canAddTeammate && (
         <div className="mt-3.5 flex flex-col gap-2 sm:flex-row">
           <Select
             value={addUserId}
             onValueChange={(v: string | null) => setAddUserId(v ?? "")}
+            onOpenChange={(open) => {
+              if (open) void ensureMembersForPicker();
+            }}
             disabled={busy}
           >
             <SelectTrigger className="h-9 flex-1 text-xs">
               <SelectValue placeholder="Add org teammate…" />
             </SelectTrigger>
             <SelectContent>
-              {available.map((m) => (
-                <SelectItem key={m.userId} value={m.userId}>
-                  {m.email} · {formatOrgRoleDisplay(m.role)}
-                </SelectItem>
-              ))}
+              {membersLoading ? (
+                <p className="px-2 py-1.5 text-xs text-ink-500">Loading teammates…</p>
+              ) : (
+                available.map((m) => (
+                  <SelectItem key={m.userId} value={m.userId}>
+                    {m.email} · {formatOrgRoleDisplay(m.role)}
+                  </SelectItem>
+                ))
+              )}
             </SelectContent>
           </Select>
           <Button
