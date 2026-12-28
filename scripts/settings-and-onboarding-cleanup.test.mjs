@@ -77,10 +77,11 @@ describe("settings and admin scope clarity invariants", () => {
 
   it("keeps /settings strictly Organization-scoped and moves personal Account to /settings/account", () => {
     const orgPage = read("src/app/(workspace)/settings/page.tsx");
+    const orgView = read("src/components/settings/settings-organization-view.tsx");
     const accountView = read("src/components/settings/account-settings-view.tsx");
     const accountPage = read("src/app/(workspace)/settings/account/page.tsx");
 
-    assert.match(orgPage, /<ScopeBadge scope="organization"/);
+    assert.match(orgView, /<ScopeBadge scope="organization"/);
     assert.doesNotMatch(orgPage, /<CardTitle>Account<\/CardTitle>/);
     assert.match(accountView, /<ScopeBadge scope="user"/);
     assert.doesNotMatch(accountPage, /getWorkspaceOnboarding/);
