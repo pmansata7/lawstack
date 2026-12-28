@@ -15,11 +15,21 @@ const dashboardPage = readFileSync(
   "utf8",
 );
 
+const middleware = readFileSync(
+  new URL("../src/lib/supabase/middleware.ts", import.meta.url),
+  "utf8",
+);
+
 describe("workspace home cases cache", () => {
   it("exports React cache-backed getWorkspaceHomeCaseRows", () => {
     assert.match(homeCases, /export const getWorkspaceHomeCaseRows = cache\(/);
     assert.match(homeCases, /DASHBOARD_HOME_CASES_LIMIT/);
     assert.match(homeCases, /workspaceHomeCaseInclude/);
+  });
+
+  it("middleware forwards x-pathname on the request for RSC headers()", () => {
+    assert.match(middleware, /requestHeaders\.set\("x-pathname", pathname\)/);
+    assert.match(middleware, /response\.headers\.set\("x-pathname", pathname\)/);
   });
 
   it("exports slim sidebar loader and dashboard-home path gate", () => {
