@@ -66,15 +66,17 @@ export function CaseTeamPanel({
     if (!fetchOnMount) return;
     let cancelled = false;
     void (async () => {
-      const res = await fetch(`/api/cases/${caseId}/collaborators`);
-      if (cancelled || !res.ok) {
+      try {
+        const res = await fetch(`/api/cases/${caseId}/collaborators`);
+        if (cancelled) return;
+        if (!res.ok) return;
+        const data = await res.json();
+        if (cancelled) return;
+        setCollaborators(data.collaborators ?? []);
+        setMembers(data.members ?? []);
+      } finally {
         if (!cancelled) setPanelLoading(false);
-        return;
       }
-      const data = await res.json();
-      setCollaborators(data.collaborators ?? []);
-      setMembers(data.members ?? []);
-      setPanelLoading(false);
     })();
     return () => {
       cancelled = true;
