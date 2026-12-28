@@ -3,7 +3,7 @@ import { getSessionFromRequest } from "@/lib/auth/session-from-request";
 import { prisma } from "@/lib/prisma";
 import type { CaseCourtType } from "@/lib/legal/claim-templates";
 import { caseListWhere } from "@/lib/cases/case-access";
-import { MAX_ORG_CASES_LIST } from "@/lib/cases/case-list-limits";
+import { parseCasesListTake } from "@/lib/cases/case-list-limits";
 import {
   createCaseWithClaims,
   getCreateCaseErrorMessage,
@@ -121,11 +121,15 @@ export async function GET(req: NextRequest) {
     }
 
     const where = caseListWhere(session);
+    const take = parseCasesListTake(
+      new URL(req.url).searchParams.get("limit"),
+    );
+
     const [cases, totalCount] = await Promise.all([
       prisma.case.findMany({
         where,
         orderBy: { updatedAt: "desc" },
-        take: MAX_ORG_CASES_LIST,
+        take,
         include: {
           _count: {
             select: { facts: true, evidence: true, drafts: true },
