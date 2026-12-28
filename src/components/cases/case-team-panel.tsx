@@ -66,8 +66,15 @@ export function CaseTeamPanel({
     if (!fetchOnMount) return;
     let cancelled = false;
     void (async () => {
-      await load();
-      if (!cancelled) setPanelLoading(false);
+      const res = await fetch(`/api/cases/${caseId}/collaborators`);
+      if (cancelled || !res.ok) {
+        if (!cancelled) setPanelLoading(false);
+        return;
+      }
+      const data = await res.json();
+      setCollaborators(data.collaborators ?? []);
+      setMembers(data.members ?? []);
+      setPanelLoading(false);
     })();
     return () => {
       cancelled = true;
@@ -154,6 +161,16 @@ export function CaseTeamPanel({
         </p>
       )}
 
+      {panelLoading ? (
+        <div
+          className="mt-3.5 flex items-center gap-2 text-xs text-ink-500"
+          aria-busy
+        >
+          <Loader2 className="size-4 animate-spin" aria-hidden />
+          Loading team…
+        </div>
+      ) : (
+        <>
       <ul className="mt-3.5 space-y-2">
         {collaborators.length === 0 ? (
           <li className="text-xs text-ink-500">
@@ -238,6 +255,8 @@ export function CaseTeamPanel({
         <Badge variant="outline" className="mt-3 text-[10px]">
           {collaborators.length} on matter team
         </Badge>
+      )}
+        </>
       )}
     </div>
   );
