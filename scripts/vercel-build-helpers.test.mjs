@@ -22,6 +22,15 @@ The database schema is not empty.`;
 });
 
 describe("getFailedMigrationToResolveAsApplied", () => {
+  it("detects P3009 on the Supabase-applied client_email migration", () => {
+    const sample = `Error: P3009
+The \`20261228120000_client_intake_client_email\` migration started at 2026-12-28 03:40:09.627436 UTC failed`;
+    assert.equal(
+      getFailedMigrationToResolveAsApplied(sample),
+      "20261228120000_client_intake_client_email",
+    );
+  });
+
   it("detects P3009 on the Supabase-applied client_intake_links migration", () => {
     const sample = `Error: P3009
 migrate found failed migrations in the target database, new migrations will not be applied.
