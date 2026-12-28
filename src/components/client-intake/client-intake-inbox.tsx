@@ -9,38 +9,26 @@ import {
   inviteDisplayStatus,
   inviteStatusLabel,
 } from "@/lib/client-intake/inbox-labels";
-import type { ClientIntakeLinkSource, ClientIntakeLinkStatus } from "@prisma/client";
+import type { SerializedInboxLink } from "@/lib/client-intake/inbox-links";
 import { getAuthFetchHeaders } from "@/lib/auth/auth-fetch-headers";
 import { Ban, Copy, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
-type InboxLink = {
-  id: string;
-  url: string;
-  label: string | null;
-  clientEmail: string | null;
-  status: ClientIntakeLinkStatus;
-  source: ClientIntakeLinkSource;
-  revokedAt: string | null;
-  expiresAt: string | null;
-  completedAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-  caseId: string | null;
-  caseTitle: string | null;
-};
+type InboxLink = SerializedInboxLink;
 
 type InboxTab = "invitations" | "submitted";
 
 export function ClientIntakeInbox({
   filterCaseId,
   firmUrl,
+  initialLinks,
 }: {
   filterCaseId?: string | null;
   firmUrl?: string | null;
+  initialLinks?: InboxLink[];
 }) {
-  const [links, setLinks] = useState<InboxLink[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [links, setLinks] = useState<InboxLink[]>(initialLinks ?? []);
+  const [loading, setLoading] = useState(initialLinks === undefined);
   const [tab, setTab] = useState<InboxTab>("invitations");
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -58,12 +46,17 @@ export function ClientIntakeInbox({
   }, [filterCaseId]);
 
   useEffect(() => {
+    if (initialLinks !== undefined) {
+      setLinks(initialLinks);
+      setLoading(false);
+      return;
+    }
     void (async () => {
       setLoading(true);
       await load();
       setLoading(false);
     })();
-  }, [load]);
+  }, [initialLinks, load]);
 
   const { invitations, submitted } = useMemo(() => {
     const invitations: InboxLink[] = [];

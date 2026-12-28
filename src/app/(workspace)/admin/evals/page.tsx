@@ -47,13 +47,45 @@ export default async function AdminEvalsPage({
   let dbWarning: string | null = null;
 
   try {
-    const [rawRuns, count] = await Promise.all([
+    const detailPromise =
+      requestedRunId &&
+      typeof requestedRunId === "string" &&
+      requestedRunId.length > 0
+        ? getEvalRunDetailForOrg(session.orgId, requestedRunId)
+        : Promise.resolve(null);
+
+    const [rawRuns, count, requestedDetail] = await Promise.all([
       prisma.evalRun.findMany({
         where: { organizationId: session.orgId },
         orderBy: { createdAt: "desc" },
         take: 30,
+        select: {
+          id: true,
+          source: true,
+          mode: true,
+          status: true,
+          suiteFilter: true,
+          provider: true,
+          model: true,
+          triggeredByEmail: true,
+          totalCases: true,
+          passedCases: true,
+          failedCases: true,
+          skippedCases: true,
+          passRate: true,
+          avgScore: true,
+          durationMs: true,
+          promptTokens: true,
+          completionTokens: true,
+          summary: true,
+          errorMessage: true,
+          startedAt: true,
+          completedAt: true,
+          createdAt: true,
+        },
       }),
       prisma.evalRun.count({ where: { organizationId: session.orgId } }),
+      detailPromise,
     ]);
 
     runs = rawRuns.map(serializeEvalRunListItem);
@@ -64,7 +96,9 @@ export default async function AdminEvalsPage({
         ? requestedRunId
         : (runs[0]?.id ?? null);
 
-    if (targetRunId) {
+    if (requestedDetail) {
+      selectedRun = requestedDetail;
+    } else if (targetRunId) {
       selectedRun = await getEvalRunDetailForOrg(session.orgId, targetRunId);
     }
   } catch (error) {

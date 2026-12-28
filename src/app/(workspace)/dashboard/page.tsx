@@ -8,6 +8,7 @@ import { caseListWhere } from "@/lib/cases/case-access";
 import { getWorkspaceSidebarContext } from "@/lib/workspace/get-workspace-context";
 import { getWorkspaceOnboarding } from "@/lib/onboarding/workspace-onboarding";
 import { SignedInLanding } from "@/components/dashboard/signed-in-landing";
+import { MAX_ORG_CASES_LIST } from "@/lib/cases/case-list-limits";
 import type { WorkspaceCaseSummary } from "@/lib/workspace/product-guide";
 
 export const metadata: Metadata = {
@@ -38,13 +39,14 @@ export default async function DashboardPage() {
   let cases: DashboardCase[] = [];
   let loadError: string | null = null;
 
-  const [sidebarContext, casesResult, orgMemberCount, onboarding] =
+  const [sidebarContext, casesResult, totalCaseCount, orgMemberCount, onboarding] =
     await Promise.all([
     getWorkspaceSidebarContext(session),
     prisma.case
       .findMany({
         where: caseListWhere(session),
         orderBy: { updatedAt: "desc" },
+        take: MAX_ORG_CASES_LIST,
         include: dashboardCaseInclude,
       })
       .then((rows) => ({ rows, error: null as string | null }))
@@ -56,8 +58,9 @@ export default async function DashboardPage() {
             "Could not load cases. Confirm the database schema is up to date (run `npx prisma db push`).",
         };
       }),
+    prisma.case.count({ where: caseListWhere(session) }).catch(() => 0),
     prisma.orgMember.count({ where: { organizationId: session.orgId } }),
-    getWorkspaceOnboarding(session.id, session.orgId, {
+    getWorkspaceOnboarding(session, {
       orgType: session.orgType,
       role: session.role,
       isSuperAdmin: session.isSuperAdmin,
@@ -97,6 +100,8 @@ export default async function DashboardPage() {
             : "Unavailable"
       }
       cases={serializedCases}
+      totalCaseCount={totalCaseCount}
+      casesTruncated={totalCaseCount > serializedCases.length}
       loadError={loadError}
       orgMemberCount={orgMemberCount}
       canInviteTeammates={canInviteOrgMembers(session)}

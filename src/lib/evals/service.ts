@@ -153,7 +153,11 @@ export async function getEvalRunDetailForOrg(
       status: { in: ["PASSED", "FAILED"] },
     },
     orderBy: { createdAt: "desc" },
-    include: {
+    select: {
+      id: true,
+      createdAt: true,
+      passRate: true,
+      avgScore: true,
       results: {
         select: {
           suiteId: true,

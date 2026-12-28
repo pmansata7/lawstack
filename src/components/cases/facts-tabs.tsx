@@ -4,11 +4,6 @@ import dynamic from "next/dynamic";
 import { useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FactsTab } from "@/components/cases/facts-tab";
-import { TimelineTab } from "@/components/cases/timeline-tab";
-import { DocumentsTab } from "@/components/cases/documents-tab";
-import { WitnessesTab } from "@/components/cases/witnesses-tab";
-import { DamagesTab } from "@/components/cases/damages-tab";
-import { LegalElementsTab } from "@/components/cases/legal-elements-tab";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { ArrowRight } from "lucide-react";
@@ -23,6 +18,41 @@ const TranscriptsPanel = dynamic(
   () =>
     import("@/components/cases/transcripts-panel").then((mod) => ({
       default: mod.TranscriptsPanel,
+    })),
+  { loading: () => null },
+);
+const TimelineTab = dynamic(
+  () =>
+    import("@/components/cases/timeline-tab").then((mod) => ({
+      default: mod.TimelineTab,
+    })),
+  { loading: () => null },
+);
+const DocumentsTab = dynamic(
+  () =>
+    import("@/components/cases/documents-tab").then((mod) => ({
+      default: mod.DocumentsTab,
+    })),
+  { loading: () => null },
+);
+const WitnessesTab = dynamic(
+  () =>
+    import("@/components/cases/witnesses-tab").then((mod) => ({
+      default: mod.WitnessesTab,
+    })),
+  { loading: () => null },
+);
+const DamagesTab = dynamic(
+  () =>
+    import("@/components/cases/damages-tab").then((mod) => ({
+      default: mod.DamagesTab,
+    })),
+  { loading: () => null },
+);
+const LegalElementsTab = dynamic(
+  () =>
+    import("@/components/cases/legal-elements-tab").then((mod) => ({
+      default: mod.LegalElementsTab,
     })),
   { loading: () => null },
 );
@@ -72,7 +102,6 @@ interface FactsTabsProps {
       recordedAt: Date | null;
       externalId: string | null;
       createdAt: Date;
-      content: string;
     }>;
     timeline: Array<{
       id: string;
@@ -116,9 +145,7 @@ export function FactsTabs({ caseId, initialData }: FactsTabsProps) {
   const transcriptCount = initialData.transcripts.length;
   const witnessCount = initialData.witnesses.length;
   const readyTranscriptIds = initialData.transcripts
-    .filter(
-      (t) => t.status === "READY" && t.content.trim().length >= 20,
-    )
+    .filter((t) => t.status === "READY")
     .map((t) => t.id);
 
   const requestIntake = async (
@@ -291,7 +318,7 @@ export function FactsTabs({ caseId, initialData }: FactsTabsProps) {
               recordedAt: t.recordedAt?.toISOString() ?? null,
               externalId: t.externalId,
               createdAt: t.createdAt.toISOString(),
-              preview: t.content.slice(0, 280),
+              preview: t.summary?.slice(0, 280),
             }))}
           />
         </TabsContent>

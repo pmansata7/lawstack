@@ -42,7 +42,14 @@ export const getSession = cache(async function getSession(): Promise<SessionUser
 
     const member = await prisma.orgMember.findFirst({
       where: { userId: user.id },
-      include: { organization: true },
+      select: {
+        organizationId: true,
+        email: true,
+        role: true,
+        organization: {
+          select: { name: true, type: true },
+        },
+      },
     });
 
     if (!member) return null;

@@ -3,6 +3,7 @@ import { getSessionFromRequest } from "@/lib/auth/session-from-request";
 import { prisma } from "@/lib/prisma";
 import type { CaseCourtType } from "@/lib/legal/claim-templates";
 import { caseListWhere } from "@/lib/cases/case-access";
+import { MAX_ORG_CASES_LIST } from "@/lib/cases/case-list-limits";
 import {
   createCaseWithClaims,
   getCreateCaseErrorMessage,
@@ -119,17 +120,26 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const cases = await prisma.case.findMany({
-      where: caseListWhere(session),
-      orderBy: { updatedAt: "desc" },
-      include: {
-        _count: {
-          select: { facts: true, evidence: true, drafts: true },
+    const where = caseListWhere(session);
+    const [cases, totalCount] = await Promise.all([
+      prisma.case.findMany({
+        where,
+        orderBy: { updatedAt: "desc" },
+        take: MAX_ORG_CASES_LIST,
+        include: {
+          _count: {
+            select: { facts: true, evidence: true, drafts: true },
+          },
         },
-      },
-    });
+      }),
+      prisma.case.count({ where }),
+    ]);
 
-    return NextResponse.json({ cases });
+    return NextResponse.json({
+      cases,
+      totalCount,
+      truncated: totalCount > cases.length,
+    });
   } catch (error) {
     console.error("Get cases error:", error);
     return NextResponse.json(

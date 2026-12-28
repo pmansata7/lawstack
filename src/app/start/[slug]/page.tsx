@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { FirmIntakeSessionLoader } from "@/components/client-intake/firm-intake-session-loader";
-import { PublicIntakeFlow } from "@/components/client-intake/public-intake-flow";
+import { PublicIntakeFlowLazy } from "@/components/client-intake/public-intake-flow-lazy";
 import {
   findUsableFirmIntakeTokenForOrg,
   getOrganizationForPublicFirmIntake,
@@ -27,7 +27,7 @@ export default async function FirmPublicIntakePage({
   const usableToken = await findUsableFirmIntakeTokenForOrg(org.id, existingToken);
 
   if (usableToken) {
-    return <PublicIntakeFlow token={usableToken} />;
+    return <PublicIntakeFlowLazy token={usableToken} />;
   }
 
   return <FirmIntakeSessionLoader slug={org.intakeSlug ?? slug} firmName={org.name} />;

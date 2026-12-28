@@ -27,12 +27,14 @@ type Template = {
 
 export function FirmTemplatesForm({
   canEdit: initialCanEdit = true,
+  initialTemplates,
 }: {
   canEdit?: boolean;
+  initialTemplates?: Template[];
 }) {
-  const [templates, setTemplates] = useState<Template[]>([]);
+  const [templates, setTemplates] = useState<Template[]>(initialTemplates ?? []);
   const [canEdit, setCanEdit] = useState(initialCanEdit);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(initialTemplates === undefined);
   const [saving, setSaving] = useState(false);
   const [name, setName] = useState("");
   const [draftType, setDraftType] = useState("COMPLAINT");
@@ -53,20 +55,13 @@ export function FirmTemplatesForm({
   };
 
   useEffect(() => {
+    if (initialTemplates !== undefined) {
+      return;
+    }
     let active = true;
     void (async () => {
       try {
-        const headers = await getAuthFetchHeaders();
-        const res = await fetch("/api/firm-templates", {
-          credentials: "same-origin",
-          headers,
-        });
-        const data = await res.json();
-        if (!active) return;
-        setTemplates(data.templates ?? []);
-        if (typeof data.canEdit === "boolean") {
-          setCanEdit(data.canEdit);
-        }
+        await load();
       } finally {
         if (active) setLoading(false);
       }
@@ -74,7 +69,7 @@ export function FirmTemplatesForm({
     return () => {
       active = false;
     };
-  }, []);
+  }, [initialTemplates]);
 
   const create = async () => {
     if (!canEdit || !name.trim()) return;

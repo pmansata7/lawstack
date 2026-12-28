@@ -21,7 +21,6 @@ export default async function ReviewPage({
         },
       },
       analyses: { orderBy: { createdAt: "desc" }, take: 1 },
-      organization: { include: { members: true } },
   });
 
   if (!caseData) notFound();

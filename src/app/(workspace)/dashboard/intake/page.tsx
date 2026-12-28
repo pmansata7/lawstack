@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { firmIntakeAbsoluteUrl } from "@/lib/client-intake/firm-intake-url";
 import { headers } from "next/headers";
 import { ClientIntakeInbox } from "@/components/client-intake/client-intake-inbox";
+import { listClientIntakeInboxLinks } from "@/lib/client-intake/inbox-links";
 
 export const metadata: Metadata = {
   title: "Client intakes — Lawstack",
@@ -40,6 +41,12 @@ export default async function ClientIntakeInboxPage({ searchParams }: PageProps)
       ? firmIntakeAbsoluteUrl(org.intakeSlug, origin)
       : null;
 
+  const initialLinks = origin
+    ? await listClientIntakeInboxLinks(session.orgId, origin, {
+        caseId: filterCaseId,
+      })
+    : [];
+
   return (
     <div className="mx-auto max-w-4xl p-4 sm:p-8">
       <div className="mb-6 sm:mb-8">
@@ -62,7 +69,12 @@ export default async function ClientIntakeInboxPage({ searchParams }: PageProps)
         )}
       </div>
 
-      <ClientIntakeInbox filterCaseId={filterCaseId ?? null} firmUrl={firmUrl} />
+      <ClientIntakeInbox
+        key={filterCaseId ?? "all"}
+        filterCaseId={filterCaseId ?? null}
+        firmUrl={firmUrl}
+        initialLinks={initialLinks}
+      />
     </div>
   );
 }

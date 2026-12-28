@@ -7,7 +7,7 @@ export const caseAnalysisInclude = {
   timeline: { orderBy: { date: "asc" } },
   witnesses: true,
   damages: true,
-  analyses: { orderBy: { createdAt: "desc" } },
+  analyses: { orderBy: { createdAt: "desc" }, take: 1 },
 } satisfies Prisma.CaseInclude;
 
 export const caseDraftInclude = {
@@ -20,6 +20,7 @@ export const caseDraftInclude = {
   analyses: { orderBy: { createdAt: "desc" }, take: 1 },
   drafts: {
     orderBy: { createdAt: "desc" },
-    include: { comments: true },
+    take: 1,
+    include: { comments: { orderBy: { createdAt: "asc" } } },
   },
 } satisfies Prisma.CaseInclude;

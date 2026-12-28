@@ -10,7 +10,7 @@ import {
   getPlatformEnvStatus,
   listOrganizationAiSettingsForSuperAdmin,
 } from "@/lib/admin/ai-settings-admin";
-import { AdminApiKeysPanel } from "@/components/admin/admin-api-keys-panel";
+import { AdminApiKeysPanelLazy } from "@/components/admin/admin-api-keys-panel-lazy";
 
 export const metadata: Metadata = {
   title: "Super Admin — Platform AI & Routing · Lawstack",
@@ -34,7 +34,7 @@ export default async function AdminPage() {
 
   return (
     <div className="mx-auto max-w-4xl p-4 sm:p-8">
-      <AdminApiKeysPanel
+      <AdminApiKeysPanelLazy
         superAdminEmail={SUPER_ADMIN_EMAIL}
         currentOrgId={session.orgId}
         platformEnv={platformEnv}

@@ -36,6 +36,8 @@ interface SignedInLandingProps {
   aiReady: boolean;
   aiProviderLabel: string;
   cases: WorkspaceCaseSummary[];
+  totalCaseCount?: number;
+  casesTruncated?: boolean;
   loadError: string | null;
   orgMemberCount?: number;
   canInviteTeammates?: boolean;
@@ -50,6 +52,8 @@ export function SignedInLanding({
   aiReady,
   aiProviderLabel,
   cases,
+  totalCaseCount,
+  casesTruncated = false,
   loadError,
   orgMemberCount = 1,
   canInviteTeammates = false,
@@ -284,11 +288,24 @@ export function SignedInLanding({
                 href="/dashboard/cases"
                 className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-navy-950 transition-colors hover:text-brand-600"
               >
-                View all {cases.length}{" "}
-                {cases.length === 1 ? "matter" : "matters"}
+                View all{" "}
+                {casesTruncated && totalCaseCount != null
+                  ? totalCaseCount
+                  : cases.length}{" "}
+                {(casesTruncated && totalCaseCount != null
+                  ? totalCaseCount
+                  : cases.length) === 1
+                  ? "matter"
+                  : "matters"}
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
+            {casesTruncated && totalCaseCount != null && (
+              <p className="mb-4 text-[13px] text-ink-600">
+                Listing capped at the {cases.length} most recently updated matters (
+                {totalCaseCount} total). Search in the full directory.
+              </p>
+            )}
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {recentCases.map((item) => (
