@@ -221,7 +221,7 @@ export function OrgPublicIntakeSettings({
         <p className="text-xs text-muted-foreground">
           Review submissions in{" "}
           <Link href="/dashboard/intake" className="font-medium underline">
-            Client intake inbox
+            Client intakes
           </Link>
           .
         </p>

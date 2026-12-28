@@ -12,6 +12,7 @@ export type CreateClientIntakeLinkInput = {
   access?: CaseAccessSession;
   caseId?: string | null;
   label?: string | null;
+  clientEmail?: string | null;
   partyRole?: PartyRole;
   expiresAt?: Date | null;
   source?: ClientIntakeLinkSource;
@@ -38,6 +39,9 @@ export async function createClientIntakeLink(input: CreateClientIntakeLinkInput)
       token,
       voicePin,
       label: input.label?.trim() || null,
+      clientEmail: input.clientEmail?.trim()
+        ? input.clientEmail.trim().toLowerCase()
+        : null,
       partyRole: input.partyRole ?? "PLAINTIFF",
       expiresAt: input.expiresAt ?? null,
       createdByUserId: input.createdByUserId,
