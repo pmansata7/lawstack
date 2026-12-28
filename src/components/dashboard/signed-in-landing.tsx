@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Plus, UserPlus } from "lucide-react";
+import { ArrowRight, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DashboardCaseCard } from "@/components/dashboard/case-card";
 import { DashboardHomeIntro } from "@/components/dashboard/dashboard-home";
@@ -19,6 +19,7 @@ import { SUPER_ADMIN_PATH } from "@/lib/auth/super-admin";
 import type { WorkspaceOrgMetrics } from "@/lib/workspace/org-metrics";
 import { WorkspaceOrgFactCount } from "@/components/dashboard/workspace-org-fact-count";
 import { WorkspaceMetricsStrip } from "@/components/dashboard/workspace-metrics-strip";
+import { WorkspaceInviteTeammatesBanner } from "@/components/dashboard/workspace-invite-teammates-banner";
 
 interface SignedInLandingProps {
   orgId: string;
@@ -33,7 +34,6 @@ interface SignedInLandingProps {
   totalCaseCount?: number;
   casesTruncated?: boolean;
   loadError: string | null;
-  orgMemberCount?: number;
   canInviteTeammates?: boolean;
   initialOnboarding?: OnboardingPayload | null;
 }
@@ -51,7 +51,6 @@ export function SignedInLanding({
   totalCaseCount,
   casesTruncated = false,
   loadError,
-  orgMemberCount = 1,
   canInviteTeammates = false,
   initialOnboarding,
 }: SignedInLandingProps) {
@@ -159,29 +158,11 @@ export function SignedInLanding({
             </div>
           </div>
 
-          {canInviteTeammates && orgMemberCount <= 1 && (
-            <div className="mt-6 flex flex-col gap-3 rounded-2xl border border-brand-200/80 bg-brand-50/50 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-navy-950">
-                  Bring your team into Lawstack
-                </p>
-                <p className="mt-0.5 text-[13px] text-ink-600">
-                  Invite co-counsel or paralegals to share matters, assign
-                  tasks, and tag each other in draft review comments.
-                </p>
-              </div>
-              <Button
-                asChild
-                size="sm"
-                className="shrink-0 rounded-full bg-navy-950 hover:bg-navy-900"
-              >
-                <Link href="/settings/team">
-                  <UserPlus className="mr-1.5 h-3.5 w-3.5" />
-                  Invite teammate
-                </Link>
-              </Button>
-            </div>
-          )}
+          <WorkspaceInviteTeammatesBanner
+            key={orgId}
+            orgId={orgId}
+            canInviteTeammates={canInviteTeammates}
+          />
 
           <WorkspaceMetricsStrip
             key={orgId}
