@@ -111,4 +111,4 @@ build_workflow
 build_hook
 build_poster
 echo "Wrote:"
-ls -la "$OUT"/*.mp4
+ls -la "$OUT"/*.mp4 "$OUT/poster-overview.jpg"
