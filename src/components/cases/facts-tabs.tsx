@@ -199,6 +199,13 @@ export function FactsTabs({
       };
       setSecondary(loaded);
       return loaded;
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Could not load timeline, witnesses, or damages",
+      );
+      return null;
     } finally {
       setSecondaryLoading(false);
     }
