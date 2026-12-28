@@ -27,7 +27,7 @@ export const loadWorkspaceOrgMetrics = cache(
   async function loadWorkspaceOrgMetrics(
     session: CaseAccessSession,
   ): Promise<WorkspaceOrgMetrics> {
-    const caseWhere = caseScopedWhere(session);
+    const caseWhere = caseListWhere(session);
     const scoped = { case: caseWhere } satisfies {
       case: Prisma.CaseWhereInput;
     };
