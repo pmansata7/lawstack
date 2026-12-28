@@ -32,3 +32,29 @@ export async function PATCH(
   });
   return NextResponse.json({ link: updated });
 }
+
+export async function DELETE(
+  _req: NextRequest,
+  { params }: { params: Promise<{ linkId: string }> },
+) {
+  const session = await getSessionFromRequest(_req);
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const { linkId } = await params;
+
+  const link = await prisma.clientIntakeLink.findFirst({
+    where: { id: linkId, organizationId: session.orgId },
+  });
+  if (!link) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  if (link.status === "COMPLETED") {
+    return NextResponse.json(
+      { error: "Submitted intakes cannot be deleted. Open the matter instead." },
+      { status: 400 },
+    );
+  }
+
+  await prisma.clientIntakeLink.delete({ where: { id: linkId } });
+  return NextResponse.json({ ok: true });
+}

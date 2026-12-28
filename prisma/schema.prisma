@@ -450,6 +450,7 @@ model ClientIntakeLink {
   caseId                 String?                  @map("case_id")
   token                  String                   @unique
   label                  String?
+  clientEmail            String?                  @map("client_email")
   partyRole              PartyRole                @default(PLAINTIFF) @map("party_role")
   expiresAt              DateTime?                @map("expires_at")
   revokedAt              DateTime?                @map("revoked_at")
@@ -476,6 +477,7 @@ model ClientIntakeLink {
 
   @@index([organizationId])
   @@index([caseId])
+  @@index([organizationId, clientEmail, caseId])
   @@map("client_intake_links")
 }
 

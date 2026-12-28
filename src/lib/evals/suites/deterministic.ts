@@ -109,6 +109,7 @@ function makeMockIntakeLink(
     caseId: null,
     token: "eval_token_123",
     label: "Eval link",
+    clientEmail: null,
     partyRole: "PLAINTIFF",
     expiresAt: null,
     revokedAt: null,

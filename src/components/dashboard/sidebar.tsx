@@ -53,7 +53,7 @@ export interface DashboardSidebarProps {
 const PRIMARY_NAV = [
   { href: "/dashboard", label: "Home", icon: Home, exact: true },
   { href: "/dashboard/cases", label: "Matters", icon: FolderOpen, exact: false },
-  { href: "/dashboard/intake", label: "Client intake", icon: Inbox, exact: false },
+  { href: "/dashboard/intake", label: "Client intakes", icon: Inbox, exact: false },
 ] as const;
 
 const ORGANIZATION_NAV = [
