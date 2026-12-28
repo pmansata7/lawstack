@@ -8,6 +8,8 @@ const nextConfig: NextConfig = {
       "date-fns",
       "sonner",
       "@hookform/resolvers",
+      "@base-ui/react",
+      "react-hook-form",
     ],
   },
 };
