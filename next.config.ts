@@ -10,6 +10,7 @@ const nextConfig: NextConfig = {
       "@hookform/resolvers",
       "@base-ui/react",
       "react-hook-form",
+      "zod",
     ],
   },
 };

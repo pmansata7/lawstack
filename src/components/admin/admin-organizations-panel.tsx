@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, ShieldCheck, Users } from "lucide-react";
+import { Building2, Loader2, ShieldCheck, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { ScopeBadge } from "@/components/settings/scope-badge";
@@ -67,15 +67,43 @@ function tierBadgeClass(tier: AccessTier): string {
 
 export function AdminOrganizationsPanel({
   superAdminEmail,
-  initialOrganizations,
 }: {
   superAdminEmail: string;
-  initialOrganizations: AdminOrganizationRow[];
 }) {
   const router = useRouter();
-  const [organizations, setOrganizations] =
-    useState<AdminOrganizationRow[]>(initialOrganizations);
+  const [organizations, setOrganizations] = useState<
+    AdminOrganizationRow[] | null
+  >(null);
+  const [loadError, setLoadError] = useState(false);
   const [busyMemberId, setBusyMemberId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const headers = await getAuthFetchHeaders();
+        const res = await fetch("/api/admin/organizations", {
+          credentials: "same-origin",
+          headers,
+        });
+        if (!res.ok) {
+          if (!cancelled) setLoadError(true);
+          return;
+        }
+        const data = (await res.json()) as {
+          organizations?: AdminOrganizationRow[];
+        };
+        if (!cancelled) {
+          setOrganizations(data.organizations ?? []);
+        }
+      } catch {
+        if (!cancelled) setLoadError(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleRoleUpdate = async (
     orgId: string,
@@ -98,8 +126,9 @@ export function AdminOrganizationsPanel({
       }
 
       const updated = data.member as AdminOrgMemberRow;
-      setOrganizations((prev) =>
-        prev.map((org) => {
+      setOrganizations((prev) => {
+        if (!prev) return prev;
+        return prev.map((org) => {
           if (org.id !== orgId) return org;
           const nextMembers = org.members.map((m) =>
             m.id === updated.id ? updated : m,
@@ -110,8 +139,8 @@ export function AdminOrganizationsPanel({
             orgAdminCount: nextMembers.filter((m) => isOrgAdminRole(m.role))
               .length,
           };
-        }),
-      );
+        });
+      });
       toast.success(
         `Updated ${updated.email} to ${formatOrgRoleDisplay(updated.role, {
           includeOwnerSuffix: true,
@@ -148,7 +177,20 @@ export function AdminOrganizationsPanel({
         </p>
       </div>
 
-      {organizations.length === 0 ? (
+      {organizations === null ? (
+        <Card>
+          <CardContent className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Loading organizations…
+          </CardContent>
+        </Card>
+      ) : loadError ? (
+        <Card>
+          <CardContent className="py-10 text-center text-sm text-muted-foreground">
+            Could not load organizations. Refresh to try again.
+          </CardContent>
+        </Card>
+      ) : organizations.length === 0 ? (
         <Card>
           <CardContent className="py-10 text-center text-sm text-muted-foreground">
             No organizations found yet.
