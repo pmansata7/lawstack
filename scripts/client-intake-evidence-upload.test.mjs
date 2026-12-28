@@ -93,6 +93,22 @@ describe("client intake document upload", () => {
       }),
       false,
     );
+    assert.equal(
+      isAllowedPublicEvidenceUploadFile({
+        name: "malware.pdf",
+        type: "application/x-msdownload",
+        size: 100,
+      }),
+      false,
+    );
+    assert.equal(
+      isAllowedPublicEvidenceUploadFile({
+        name: "scan",
+        type: "application/pdf",
+        size: 100,
+      }),
+      false,
+    );
   });
 
   it("validates optional public upload form fields with Zod", () => {
