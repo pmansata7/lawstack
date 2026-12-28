@@ -42,11 +42,16 @@ export function CaseTasksPanel({
     if (!fetchOnMount) return;
     let cancelled = false;
     void (async () => {
-      const res = await fetch(`/api/cases/${caseId}/tasks`);
-      if (cancelled || !res.ok) return;
-      const data = await res.json();
-      setTasks(data.tasks ?? []);
-      setLoading(false);
+      try {
+        const res = await fetch(`/api/cases/${caseId}/tasks`);
+        if (cancelled) return;
+        if (!res.ok) return;
+        const data = await res.json();
+        if (cancelled) return;
+        setTasks(data.tasks ?? []);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     })();
     return () => {
       cancelled = true;
