@@ -10,12 +10,13 @@ export function isWorkspaceOrgMetricsApiResponse(
 ): value is WorkspaceOrgMetricsApiResponse {
   if (!value || typeof value !== "object") return false;
   const m = value as WorkspaceOrgMetricsApiResponse;
+  const finite = (n: unknown) => typeof n === "number" && Number.isFinite(n);
   return (
-    typeof m.caseCount === "number" &&
-    typeof m.factCount === "number" &&
-    typeof m.evidenceCount === "number" &&
-    typeof m.analysisCount === "number" &&
-    typeof m.draftCount === "number" &&
-    typeof m.orgMemberCount === "number"
+    finite(m.caseCount) &&
+    finite(m.factCount) &&
+    finite(m.evidenceCount) &&
+    finite(m.analysisCount) &&
+    finite(m.draftCount) &&
+    finite(m.orgMemberCount)
   );
 }
