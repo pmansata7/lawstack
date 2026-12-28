@@ -1,11 +1,8 @@
 import { cache } from "react";
-import { prisma } from "@/lib/prisma";
-import {
-  caseListWhere,
-  type CaseAccessSession,
-} from "@/lib/cases/case-access";
+import { type CaseAccessSession } from "@/lib/cases/case-access";
 import { getAccessibleCaseCount } from "@/lib/workspace/org-metrics";
 import { pickPrimaryCase } from "@/lib/workspace/product-guide";
+import { getWorkspaceHomeCaseRows } from "@/lib/workspace/workspace-home-cases";
 export interface WorkspaceSidebarContext {
   caseCount: number;
   latestCase: {
@@ -19,26 +16,23 @@ export const getWorkspaceSidebarContext = cache(
   async function getWorkspaceSidebarContext(
     session: CaseAccessSession,
   ): Promise<WorkspaceSidebarContext> {
-    const caseWhere = caseListWhere(session);
-
     try {
       const [caseCount, recentCases] = await Promise.all([
         getAccessibleCaseCount(session),
-        prisma.case.findMany({
-          where: caseWhere,
-          orderBy: { updatedAt: "desc" },
-          take: 3,
-          select: {
-            id: true,
-            title: true,
-            status: true,
-          },
-        }),
+        getWorkspaceHomeCaseRows(session),
       ]);
+
+      const primary = pickPrimaryCase(recentCases);
 
       return {
         caseCount,
-        latestCase: pickPrimaryCase(recentCases),
+        latestCase: primary
+          ? {
+              id: primary.id,
+              title: primary.title,
+              status: primary.status,
+            }
+          : null,
       };
     } catch (error) {
       console.error("Workspace sidebar context load error:", error);
