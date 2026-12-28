@@ -12,6 +12,7 @@ import {
 import {
   formatAccessTierLabel,
   formatOrgRoleDisplay,
+  type AccessTier,
 } from "@/lib/auth/roles";
 import { SUPER_ADMIN_PATH } from "@/lib/auth/super-admin";
 import {
@@ -29,7 +30,7 @@ type SessionSnapshot = {
   email: string;
   orgName: string;
   orgType: string;
-  accessTier: string;
+  accessTier: AccessTier;
   role: string;
   isSuperAdmin: boolean;
 };

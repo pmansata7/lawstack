@@ -122,8 +122,8 @@ export function TeamSettingsView({ session }: { session: SessionSnapshot }) {
           isSuperAdmin={session.isSuperAdmin}
           canManage={canManage}
           canInvite={canInvite}
-          initialMembers={members}
-          initialInvitations={invitations}
+          initialMembers={members!}
+          initialInvitations={invitations!}
         />
       )}
     </div>
