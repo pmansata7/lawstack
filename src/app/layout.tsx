@@ -1,13 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Geist_Mono } from "next/font/google";
-import dynamic from "next/dynamic";
 import "./globals.css";
+import { LazyToaster } from "@/components/ui/lazy-toaster";
 import { BRAND_COLORS } from "@/lib/brand/mark";
-
-const Toaster = dynamic(
-  () => import("@/components/ui/sonner").then((m) => m.Toaster),
-  { ssr: false },
-);
 
 const inter = Inter({
   variable: "--font-sans",
@@ -48,7 +43,7 @@ export default function RootLayout({
     >
       <body className="min-h-full flex flex-col overflow-x-clip bg-background text-foreground selection:bg-navy-950/12 selection:text-navy-950">
         {children}
-        <Toaster richColors position="top-right" />
+        <LazyToaster richColors position="top-right" />
       </body>
     </html>
   );
