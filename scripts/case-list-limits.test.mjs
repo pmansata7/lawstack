@@ -25,6 +25,21 @@ describe("DASHBOARD_HOME_CASES_LIMIT", () => {
   });
 });
 
+describe("matters directory SSR", () => {
+  it("reuses cached getAccessibleCaseCount for totals", async () => {
+    const { readFileSync } = await import("node:fs");
+    const page = readFileSync(
+      new URL(
+        "../src/app/(workspace)/dashboard/cases/page.tsx",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    assert.match(page, /getAccessibleCaseCount\(session\)/);
+    assert.doesNotMatch(page, /prisma\.case\.count/);
+  });
+});
+
 describe("MATTERS_DIRECTORY_CASES_LIMIT", () => {
   it("bounds SSR for the matters directory below the API cap", () => {
     assert.equal(typeof MATTERS_DIRECTORY_CASES_LIMIT, "number");
