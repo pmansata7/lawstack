@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
+import { prisma } from "@/lib/prisma";
 import { loadWorkspaceOrgMetrics } from "@/lib/workspace/org-metrics";
 
 export async function GET() {
@@ -9,8 +10,11 @@ export async function GET() {
   }
 
   try {
-    const metrics = await loadWorkspaceOrgMetrics(session);
-    return NextResponse.json(metrics);
+    const [metrics, orgMemberCount] = await Promise.all([
+      loadWorkspaceOrgMetrics(session),
+      prisma.orgMember.count({ where: { organizationId: session.orgId } }),
+    ]);
+    return NextResponse.json({ ...metrics, orgMemberCount });
   } catch (error) {
     console.error("Workspace org-metrics GET error:", error);
     return NextResponse.json(

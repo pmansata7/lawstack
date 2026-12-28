@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { caseListWhere } from "@/lib/cases/case-access";
 import { CasesDirectoryLazy } from "@/components/dashboard/cases-directory-lazy";
 import { MATTERS_DIRECTORY_CASES_LIMIT } from "@/lib/cases/case-list-limits";
+import { getAccessibleCaseCount } from "@/lib/workspace/org-metrics";
 import type { WorkspaceCaseSummary } from "@/lib/workspace/product-guide";
 
 export const metadata: Metadata = {
@@ -46,7 +47,7 @@ export default async function DashboardCasesPage() {
         take: MATTERS_DIRECTORY_CASES_LIMIT,
         include: casesInclude,
       }),
-      prisma.case.count({ where: caseListWhere(session) }),
+      getAccessibleCaseCount(session),
     ]);
     cases = rows;
     totalCaseCount = count;
