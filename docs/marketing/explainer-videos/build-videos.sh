@@ -12,7 +12,12 @@ mkdir -p "$OUT"
 FPS=30
 W=1920
 H=1080
+# Browsers decode HD video as BT.709, so encode and tag it that way or the brand
+# colors shift.
+BT709=(-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv)
 
+# Zooms from the top edge so the site header and logo stay in frame, and works at
+# twice the output size because zoompan rounds to whole pixels and visibly jitters.
 slide_video() {
   local img="$1"
   local seconds="$2"
@@ -21,9 +26,9 @@ slide_video() {
   frames=$(python3 -c "import math; print(max(1, math.ceil(float('${seconds}') * ${FPS})))")
   ffmpeg -y -hide_banner -loglevel error \
     -loop 1 -i "$img" \
-    -vf "scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},zoompan=z='min(zoom+0.00035,1.06)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${frames}:s=${W}x${H}:fps=${FPS},format=yuv420p" \
+    -vf "scale=$((W * 2)):$((H * 2)):force_original_aspect_ratio=increase,crop=$((W * 2)):$((H * 2)),zoompan=z='min(zoom+0.00035,1.06)':x='iw/2-(iw/zoom/2)':y=0:d=${frames}:s=${W}x${H}:fps=${FPS},scale=out_color_matrix=bt709:out_range=tv,format=yuv420p" \
     -t "$seconds" \
-    -c:v libx264 -pix_fmt yuv420p "$out"
+    -c:v libx264 -pix_fmt yuv420p "${BT709[@]}" "$out"
 }
 
 concat_slides() {
@@ -31,7 +36,7 @@ concat_slides() {
   local out="$2"
   ffmpeg -y -hide_banner -loglevel error \
     -f concat -safe 0 -i "$list" \
-    -c:v libx264 -pix_fmt yuv420p "$out"
+    -c:v libx264 -pix_fmt yuv420p "${BT709[@]}" "$out"
 }
 
 mux_audio() {
@@ -95,8 +100,15 @@ build_hook() {
   mux_audio "$tmp/slides.mp4" "$audio" "$OUT/lawstack-explainer-hook.mp4"
 }
 
+build_poster() {
+  ffmpeg -y -hide_banner -loglevel error \
+    -i "$ROOT/lawstack-hero.png" -vf "scale=${W}:${H}" -frames:v 1 -q:v 3 \
+    "$OUT/poster-overview.jpg"
+}
+
 build_overview
 build_workflow
 build_hook
+build_poster
 echo "Wrote:"
-ls -la "$OUT"/*.mp4
+ls -la "$OUT"/*.mp4 "$OUT/poster-overview.jpg"
