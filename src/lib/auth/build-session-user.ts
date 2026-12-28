@@ -26,7 +26,7 @@ export async function buildSessionUserFromIds(
   if (!member) return null;
 
   const resolvedEmail = email || member.email;
-  const isSuperAdmin = isSuperAdminEmail(email);
+  const isSuperAdmin = isSuperAdminEmail(resolvedEmail);
   const accessTier = resolveAccessTier({
     email: resolvedEmail,
     role: member.role,
