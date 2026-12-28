@@ -2,18 +2,18 @@
  * Lawstack branded email design system.
  *
  * Uses table-based layouts and inline styles calibrated to Lawstack's exact
- * design tokens (warm paper #faf9f6, deep navy #132a56, legal blue #0058e8,
+ * design tokens (warm paper #faf9f6, deep navy #132b56, legal blue #1d5fcc,
  * warm brass #b8862b, and hairline #e4e1d8) so emails render cleanly across
  * Gmail, Apple Mail, Outlook, Superhuman, and mobile clients.
  */
 
 export const BRAND_TOKENS = {
   paper: "#faf9f6",
-  surface: "#f4f2ec",
+  surface: "#f1efe9",
   card: "#ffffff",
-  navy950: "#132a56",
+  navy950: "#132b56",
   navy900: "#0b1d45",
-  brand600: "#0058e8",
+  brand600: "#1d5fcc",
   brand200: "#cfe0fb",
   brand100: "#e6effd",
   brand50: "#f3f7fe",
@@ -29,7 +29,7 @@ export const BRAND_TOKENS = {
 } as const;
 
 const FONT_STACK =
-  "'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+  "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 const MONO_STACK =
   "'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace";
 
@@ -160,7 +160,7 @@ export function renderEmailLayout(options: EmailLayoutOptions): string {
         <!--[if mso]>
         <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="580" align="center"><tr><td>
         <![endif]-->
-        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="ls-card" style="max-width:580px;margin:0 auto;border-collapse:separate;background-color:${BRAND_TOKENS.card};border:1px solid ${BRAND_TOKENS.line};border-radius:20px;overflow:hidden;box-shadow:0 2px 4px rgba(19,42,86,0.03),0 18px 40px -14px rgba(19,42,86,0.09);">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="ls-card" style="max-width:580px;margin:0 auto;border-collapse:separate;background-color:${BRAND_TOKENS.card};border:1px solid ${BRAND_TOKENS.line};border-radius:20px;overflow:hidden;box-shadow:0 2px 4px rgba(19,43,86,0.03),0 18px 40px -14px rgba(19,43,86,0.09);">
           <!-- Top Brand Accent Rule -->
           <tr>
             <td style="height:3px;line-height:3px;font-size:0;background-color:${BRAND_TOKENS.brand600};">&nbsp;</td>
@@ -176,11 +176,11 @@ export function renderEmailLayout(options: EmailLayoutOptions): string {
                       <tr>
                         <td valign="middle" style="padding-right:11px;">
                           <a href="${sanitizeHref(cleanSiteUrl)}" style="text-decoration:none;display:inline-block;">
-                            <img src="${sanitizeHref(logoSrc)}" alt="Lawstack" width="32" height="32" class="ls-logo-img" style="display:block;width:32px;height:32px;border-radius:9px;border:0;" />
+                            <img src="${sanitizeHref(logoSrc)}" alt="Lawstack" width="32" height="32" class="ls-logo-img" style="display:block;width:32px;height:32px;border-radius:6px;border:0;" />
                           </a>
                         </td>
                         <td valign="middle">
-                          <a href="${sanitizeHref(cleanSiteUrl)}" class="ls-wordmark" style="text-decoration:none;font-family:${FONT_STACK};font-size:17px;font-weight:700;letter-spacing:-0.03em;color:${BRAND_TOKENS.navy950};line-height:1;">Lawstack${partnerMarkup}</a>
+                          <a href="${sanitizeHref(cleanSiteUrl)}" class="ls-wordmark" style="text-decoration:none;font-family:${FONT_STACK};font-size:17px;font-weight:600;letter-spacing:-0.027em;color:${BRAND_TOKENS.navy950};line-height:1;">Lawstack${partnerMarkup}</a>
                         </td>
                       </tr>
                     </table>
@@ -199,7 +199,7 @@ export function renderEmailLayout(options: EmailLayoutOptions): string {
               <p class="ls-kicker" style="margin:0 0 10px 0;font-family:${FONT_STACK};font-size:11px;font-weight:700;letter-spacing:0.09em;text-transform:uppercase;color:${BRAND_TOKENS.brand600};">
                 ${escapeHtml(options.kicker)}
               </p>
-              <h1 class="ls-headline" style="margin:0;font-family:${FONT_STACK};font-size:24px;font-weight:700;line-height:1.24;letter-spacing:-0.025em;color:${BRAND_TOKENS.navy950};">
+              <h1 class="ls-headline" style="margin:0;font-family:${FONT_STACK};font-size:24px;font-weight:600;line-height:1.24;letter-spacing:-0.025em;color:${BRAND_TOKENS.navy950};">
                 ${escapeHtml(options.headline)}
               </h1>
               ${subheadlineMarkup}
@@ -254,7 +254,7 @@ export function renderPrimaryButton(
 ): string {
   // Always use a mid-luminance brand blue so Gmail iOS/Android dark mode
   // inverts both button background and foreground cleanly with high contrast
-  // (very dark navy #132a56 risks dark-on-dark inversion in Gmail mobile).
+  // (very dark navy #132b56 risks dark-on-dark inversion in Gmail mobile).
   void tone;
   const bg = BRAND_TOKENS.brand600;
   const safeUrl = sanitizeHref(href);
@@ -270,7 +270,7 @@ export function renderPrimaryButton(
         </v:roundrect>
         <![endif]-->
         <!--[if !mso]><!-->
-        <a href="${safeUrl}" class="ls-btn" style="display:inline-block;padding:13px 26px;border-radius:12px;background-color:${bg};color:#ffffff;font-family:${FONT_STACK};font-size:14.5px;font-weight:600;line-height:1.2;text-decoration:none;letter-spacing:-0.01em;box-shadow:0 2px 6px rgba(19,42,86,0.14);">${safeLabel}&nbsp;&nbsp;&rarr;</a>
+        <a href="${safeUrl}" class="ls-btn" style="display:inline-block;padding:13px 26px;border-radius:12px;background-color:${bg};color:#ffffff;font-family:${FONT_STACK};font-size:14.5px;font-weight:600;line-height:1.2;text-decoration:none;letter-spacing:-0.01em;box-shadow:0 2px 6px rgba(19,43,86,0.14);">${safeLabel}&nbsp;&nbsp;&rarr;</a>
         <!--<![endif]-->
       </td>
     </tr>
