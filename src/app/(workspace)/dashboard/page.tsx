@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import type { Prisma } from "@prisma/client";
 import { getSession } from "@/lib/auth/session";
 import { canInviteOrgMembers } from "@/lib/auth/roles";
-import { prisma } from "@/lib/prisma";
-import { caseListWhere } from "@/lib/cases/case-access";
 import { getAccessibleCaseCount } from "@/lib/workspace/org-metrics";
 import { SignedInLandingLazy } from "@/components/dashboard/signed-in-landing-lazy";
-import { DASHBOARD_HOME_CASES_LIMIT } from "@/lib/cases/case-list-limits";
 import { rollupMetricsFromDashboardCases } from "@/lib/workspace/rollup-case-metrics";
 import type { WorkspaceCaseSummary } from "@/lib/workspace/product-guide";
+import {
+  getWorkspaceHomeCaseRows,
+  type WorkspaceHomeCaseRow,
+} from "@/lib/workspace/workspace-home-cases";
 
 export const metadata: Metadata = {
   title: "Workspace — Lawstack",
@@ -17,42 +17,21 @@ export const metadata: Metadata = {
     "Your Lawstack litigation workspace: organize facts, map claim elements, analyze dismissal risk, and draft court-ready pleadings.",
 };
 
-const dashboardCaseInclude = {
-  _count: {
-    select: {
-      facts: true,
-      evidence: true,
-      drafts: true,
-      analyses: true,
-    },
-  },
-} satisfies Prisma.CaseInclude;
-
-type DashboardCase = Prisma.CaseGetPayload<{
-  include: typeof dashboardCaseInclude;
-}>;
-
 export default async function DashboardPage() {
   const session = await getSession();
   if (!session) redirect("/login");
 
-  let cases: DashboardCase[] = [];
+  let cases: WorkspaceHomeCaseRow[] = [];
   let loadError: string | null = null;
 
   const [totalCaseCount, casesResult] = await Promise.all([
     getAccessibleCaseCount(session),
-    prisma.case
-      .findMany({
-        where: caseListWhere(session),
-        orderBy: { updatedAt: "desc" },
-        take: DASHBOARD_HOME_CASES_LIMIT,
-        include: dashboardCaseInclude,
-      })
+    getWorkspaceHomeCaseRows(session)
       .then((rows) => ({ rows, error: null as string | null }))
       .catch((error) => {
         console.error("Dashboard cases load error:", error);
         return {
-          rows: [] as DashboardCase[],
+          rows: [] as WorkspaceHomeCaseRow[],
           error:
             "Could not load cases. Confirm the database schema is up to date (run `npx prisma db push`).",
         };
