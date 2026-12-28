@@ -163,10 +163,17 @@ export async function POST(req: NextRequest) {
     if (link) {
       deduplicated = true;
       const trimmedLabel = label.trim();
+      const patch: { label?: string; expiresAt?: Date | null } = {};
       if (trimmedLabel && trimmedLabel !== (link.label ?? "")) {
+        patch.label = trimmedLabel;
+      }
+      if (body.expiresInDays !== undefined) {
+        patch.expiresAt = expiresAt;
+      }
+      if (Object.keys(patch).length > 0) {
         link = await prisma.clientIntakeLink.update({
           where: { id: link.id },
-          data: { label: trimmedLabel },
+          data: patch,
         });
       }
     } else {

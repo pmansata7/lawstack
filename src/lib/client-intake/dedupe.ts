@@ -13,7 +13,8 @@ export async function findActiveLawyerIntakeInvite(params: {
   const email = normalizeClientIntakeEmail(params.clientEmail);
   if (!email) return null;
 
-  const candidates = await prisma.clientIntakeLink.findMany({
+  const now = new Date();
+  const active = await prisma.clientIntakeLink.findFirst({
     where: {
       organizationId: params.organizationId,
       source: "LAWYER",
@@ -21,11 +22,10 @@ export async function findActiveLawyerIntakeInvite(params: {
       caseId: params.caseId,
       revokedAt: null,
       status: { not: "COMPLETED" },
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
     },
     orderBy: { createdAt: "desc" },
-    take: 5,
   });
 
-  const active = candidates.find((link) => isClientIntakeInviteActive(link));
-  return active ?? null;
+  return active && isClientIntakeInviteActive(active, now.getTime()) ? active : null;
 }
