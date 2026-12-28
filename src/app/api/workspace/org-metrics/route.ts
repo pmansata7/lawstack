@@ -16,7 +16,14 @@ export async function GET() {
       prisma.orgMember.count({ where: { organizationId: session.orgId } }),
       loadWorkspaceAiSummary(session),
     ]);
-    return NextResponse.json({ ...metrics, orgMemberCount, ...aiSummary });
+    const aiForClient = session.isSuperAdmin
+      ? aiSummary
+      : {
+          aiReady: aiSummary.aiReady,
+          aiProviderLabel: aiSummary.aiReady ? "Ready" : "Unavailable",
+        };
+
+    return NextResponse.json({ ...metrics, orgMemberCount, ...aiForClient });
   } catch (error) {
     console.error("Workspace org-metrics GET error:", error);
     return NextResponse.json(

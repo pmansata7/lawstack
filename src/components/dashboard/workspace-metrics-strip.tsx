@@ -37,12 +37,15 @@ export function WorkspaceMetricsStrip({
   initialMetrics,
 }: WorkspaceMetricsStripProps) {
   const metrics = useWorkspaceOrgMetrics(orgId, initialMetrics);
-  const { aiReady, aiProviderLabel } = useWorkspaceAiSummary(orgId);
-  const aiLabel = isSuperAdmin
-    ? aiProviderLabel || "…"
-    : aiReady
-      ? "Ready"
-      : "Unavailable";
+  const { aiReady, aiProviderLabel, loaded: aiLoaded } =
+    useWorkspaceAiSummary(orgId);
+  const aiLabel = !aiLoaded
+    ? "…"
+    : isSuperAdmin
+      ? aiProviderLabel || "Not configured"
+      : aiReady
+        ? "Ready"
+        : "Unavailable";
 
   return (
     <dl

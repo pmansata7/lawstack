@@ -109,7 +109,7 @@ export function DashboardSidebar({
 }: DashboardSidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { aiReady } = useWorkspaceAiSummary(orgId);
+  const { aiReady, loaded: aiLoaded } = useWorkspaceAiSummary(orgId);
 
   const handleLogout = async () => {
     const supabase = createSupabaseBrowserClient();
@@ -355,7 +355,7 @@ export function DashboardSidebar({
                           : "bg-gold-400/15 text-gold-400",
                     )}
                   >
-                    {aiReady ? "Ready" : "Setup"}
+                    {!aiLoaded ? "…" : aiReady ? "Ready" : "Setup"}
                   </span>
                 </Link>
               );

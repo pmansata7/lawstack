@@ -88,12 +88,14 @@ export function useOrgMemberCount(orgId: string): number | null {
 export function useWorkspaceAiSummary(orgId: string): {
   aiReady: boolean;
   aiProviderLabel: string;
+  loaded: boolean;
 } {
   const [ai, setAi] = useState(() => {
     const cached = resolvedByOrgId.get(orgId);
     return {
       aiReady: cached?.aiReady ?? false,
       aiProviderLabel: cached?.aiProviderLabel ?? "",
+      loaded: Boolean(cached),
     };
   });
 
@@ -104,6 +106,7 @@ export function useWorkspaceAiSummary(orgId: string): {
         setAi({
           aiReady: data.aiReady,
           aiProviderLabel: data.aiProviderLabel,
+          loaded: true,
         });
       }
     });

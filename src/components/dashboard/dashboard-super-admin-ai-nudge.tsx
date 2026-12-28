@@ -13,8 +13,8 @@ export function DashboardSuperAdminAiNudge({
   orgId: string;
   hasCases: boolean;
 }) {
-  const { aiReady } = useWorkspaceAiSummary(orgId);
-  if (aiReady) return null;
+  const { aiReady, loaded } = useWorkspaceAiSummary(orgId);
+  if (!loaded || aiReady) return null;
 
   return (
     <Link

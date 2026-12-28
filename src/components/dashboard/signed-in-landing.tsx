@@ -15,7 +15,6 @@ import {
   pickPrimaryCase,
   type WorkspaceCaseSummary,
 } from "@/lib/workspace/product-guide";
-import { SUPER_ADMIN_PATH } from "@/lib/auth/super-admin";
 import type { WorkspaceOrgMetrics } from "@/lib/workspace/org-metrics";
 import { WorkspaceOrgFactCount } from "@/components/dashboard/workspace-org-fact-count";
 import { WorkspaceMetricsStrip } from "@/components/dashboard/workspace-metrics-strip";
