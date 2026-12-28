@@ -29,41 +29,6 @@ import { useRouter } from "next/navigation";
 interface AnalysisViewProps {
   caseId: string;
   caseData: {
-    id: string;
-    title: string;
-    courtType: string;
-    jurisdiction: string;
-    plaintiff: string | null;
-    defendant: string | null;
-    claims: Array<{
-      id: string;
-      claimType: string;
-      elements: unknown;
-    }>;
-    facts: Array<{
-      id: string;
-      statement: string;
-      date: Date | null;
-      category: string;
-    }>;
-    evidence: Array<{ id: string; title: string; type: string }>;
-    timeline: Array<{
-      id: string;
-      date: Date;
-      title: string;
-      description: string | null;
-    }>;
-    witnesses: Array<{
-      id: string;
-      name: string;
-      statement: string | null;
-    }>;
-    damages: Array<{
-      id: string;
-      category: string;
-      amount: number;
-      description: string | null;
-    }>;
     analyses: Array<{
       id: string;
       elementMapping: unknown;

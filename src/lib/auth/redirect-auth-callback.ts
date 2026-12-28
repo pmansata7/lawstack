@@ -1,12 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-
-const AUTH_CALLBACK_QUERY_KEYS = [
-  "code",
-  "token_hash",
-  "type",
-  "error",
-  "error_description",
-] as const;
+import { rootAuthCallbackRedirectPath } from "@/lib/auth/root-auth-callback-path";
 
 /**
  * Supabase sometimes redirects to Site URL (/) with ?code= instead of
@@ -15,18 +8,19 @@ const AUTH_CALLBACK_QUERY_KEYS = [
 export function redirectRootAuthCallback(
   request: NextRequest,
 ): NextResponse | null {
-  if (request.nextUrl.pathname !== "/") {
-    return null;
-  }
-
-  const hasAuthQuery = AUTH_CALLBACK_QUERY_KEYS.some((key) =>
-    request.nextUrl.searchParams.has(key),
+  const target = rootAuthCallbackRedirectPath(
+    request.nextUrl.pathname,
+    request.nextUrl.searchParams,
   );
-  if (!hasAuthQuery) {
+  if (!target) {
     return null;
   }
 
   const url = request.nextUrl.clone();
-  url.pathname = "/auth/callback";
+  const parsed = new URL(target, url.origin);
+  url.pathname = parsed.pathname;
+  url.search = parsed.search;
   return NextResponse.redirect(url);
 }
+
+export { rootAuthCallbackRedirectPath } from "@/lib/auth/root-auth-callback-path";

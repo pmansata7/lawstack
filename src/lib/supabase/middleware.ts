@@ -19,6 +19,12 @@ export async function updateSession(request: NextRequest) {
     return authCallbackRedirect;
   }
 
+  const pathname = request.nextUrl.pathname;
+  /** Public marketing home — no cookie refresh or getUser() on every anonymous hit. */
+  if (pathname === "/") {
+    return NextResponse.next({ request });
+  }
+
   const supabaseConfig = getSupabaseConfig();
   if (!supabaseConfig) {
     const isProtected = protectedPaths.some((p) =>
@@ -61,7 +67,6 @@ export async function updateSession(request: NextRequest) {
       data: { user },
     } = await supabase.auth.getUser();
 
-    const pathname = request.nextUrl.pathname;
     const isProtected = protectedPaths.some((p) => pathname.startsWith(p));
 
     if (!user && isProtected) {

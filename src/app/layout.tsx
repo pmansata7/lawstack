@@ -1,8 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Geist_Mono } from "next/font/google";
+import dynamic from "next/dynamic";
 import "./globals.css";
-import { Toaster } from "@/components/ui/sonner";
 import { BRAND_COLORS } from "@/lib/brand/mark";
+
+const Toaster = dynamic(
+  () => import("@/components/ui/sonner").then((m) => m.Toaster),
+  { ssr: false },
+);
 
 const inter = Inter({
   variable: "--font-sans",

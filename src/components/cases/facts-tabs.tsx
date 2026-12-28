@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FactsTab } from "@/components/cases/facts-tab";
 import Link from "next/link";
@@ -72,6 +72,11 @@ import { getAuthFetchHeaders } from "@/lib/auth/auth-fetch-headers";
 
 interface FactsTabsProps {
   caseId: string;
+  tabCounts?: {
+    timeline: number;
+    witnesses: number;
+    damages: number;
+  };
   initialData: {
     id: string;
     claims: Array<{
@@ -125,14 +130,27 @@ interface FactsTabsProps {
   };
 }
 
+type FactsSecondaryPayload = Pick<
+  FactsTabsProps["initialData"],
+  "timeline" | "witnesses" | "damages"
+>;
+
 type IntakeDocumentsMeta = {
   total: number;
   withExtractedText: number;
 };
 
-export function FactsTabs({ caseId, initialData }: FactsTabsProps) {
+export function FactsTabs({
+  caseId,
+  initialData,
+  tabCounts,
+}: FactsTabsProps) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState("facts");
+  const [secondary, setSecondary] = useState<FactsSecondaryPayload | null>(
+    null,
+  );
+  const [secondaryLoading, setSecondaryLoading] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [applying, setApplying] = useState(false);
   const [pendingSuggestion, setPendingSuggestion] =
@@ -143,7 +161,66 @@ export function FactsTabs({ caseId, initialData }: FactsTabsProps) {
   const factCount = initialData.facts.length;
   const docCount = initialData.evidence.length;
   const transcriptCount = initialData.transcripts.length;
-  const witnessCount = initialData.witnesses.length;
+  const witnessCount =
+    tabCounts?.witnesses ?? initialData.witnesses.length;
+  const timelineCount =
+    tabCounts?.timeline ?? initialData.timeline.length;
+  const damagesCount = tabCounts?.damages ?? initialData.damages.length;
+
+  const ensureSecondary = useCallback(async () => {
+    if (secondary) return secondary;
+    setSecondaryLoading(true);
+    try {
+      const headers = await getAuthFetchHeaders();
+      const res = await fetch(`/api/cases/${caseId}/facts-secondary`, {
+        credentials: "same-origin",
+        headers,
+      });
+      if (!res.ok) {
+        throw new Error("Could not load timeline, witnesses, or damages");
+      }
+      const data = (await res.json()) as {
+        timeline: Array<{
+          id: string;
+          date: string;
+          title: string;
+          description: string | null;
+        }>;
+        witnesses: FactsTabsProps["initialData"]["witnesses"];
+        damages: FactsTabsProps["initialData"]["damages"];
+      };
+      const loaded: FactsSecondaryPayload = {
+        timeline: data.timeline.map((entry) => ({
+          ...entry,
+          date: new Date(entry.date),
+        })),
+        witnesses: data.witnesses,
+        damages: data.damages,
+      };
+      setSecondary(loaded);
+      return loaded;
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Could not load timeline, witnesses, or damages",
+      );
+      return null;
+    } finally {
+      setSecondaryLoading(false);
+    }
+  }, [caseId, secondary]);
+
+  useEffect(() => {
+    const handle = window.setTimeout(() => {
+      void ensureSecondary();
+    }, 400);
+    return () => window.clearTimeout(handle);
+  }, [ensureSecondary]);
+
+  const timelineRows = secondary?.timeline ?? initialData.timeline;
+  const witnessRows = secondary?.witnesses ?? initialData.witnesses;
+  const damagesRows = secondary?.damages ?? initialData.damages;
   const readyTranscriptIds = initialData.transcripts
     .filter((t) => t.status === "READY")
     .map((t) => t.id);
@@ -275,13 +352,26 @@ export function FactsTabs({ caseId, initialData }: FactsTabsProps) {
         onConfirm={handleApplyFromReview}
       />
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="min-w-0">
+      <Tabs
+        value={activeTab}
+        onValueChange={(tab) => {
+          setActiveTab(tab);
+          if (
+            tab === "timeline" ||
+            tab === "witnesses" ||
+            tab === "damages"
+          ) {
+            void ensureSecondary();
+          }
+        }}
+        className="min-w-0"
+      >
         <TabsList className="w-full justify-start overflow-x-auto no-scrollbar">
           <TabsTrigger value="facts">
             Facts ({factCount})
           </TabsTrigger>
           <TabsTrigger value="timeline">
-            Timeline ({initialData.timeline.length})
+            Timeline ({timelineCount})
           </TabsTrigger>
           <TabsTrigger value="transcripts">
             Transcripts ({transcriptCount})
@@ -293,7 +383,7 @@ export function FactsTabs({ caseId, initialData }: FactsTabsProps) {
             Witnesses ({witnessCount})
           </TabsTrigger>
           <TabsTrigger value="damages">
-            Damages ({initialData.damages.length})
+            Damages ({damagesCount})
           </TabsTrigger>
           <TabsTrigger value="elements">
             Legal Elements
@@ -304,7 +394,13 @@ export function FactsTabs({ caseId, initialData }: FactsTabsProps) {
           <FactsTab caseId={caseId} initialFacts={initialData.facts} />
         </TabsContent>
         <TabsContent value="timeline">
-          <TimelineTab caseId={caseId} initialTimeline={initialData.timeline} />
+          {secondaryLoading && timelineRows.length === 0 ? (
+            <p className="py-8 text-center text-sm text-ink-500">
+              Loading timeline…
+            </p>
+          ) : (
+            <TimelineTab caseId={caseId} initialTimeline={timelineRows} />
+          )}
         </TabsContent>
         <TabsContent value="transcripts">
           <TranscriptsPanel
@@ -330,16 +426,22 @@ export function FactsTabs({ caseId, initialData }: FactsTabsProps) {
           />
         </TabsContent>
         <TabsContent value="witnesses">
-          <WitnessesTab
-            caseId={caseId}
-            initialWitnesses={initialData.witnesses}
-          />
+          {secondaryLoading && witnessRows.length === 0 ? (
+            <p className="py-8 text-center text-sm text-ink-500">
+              Loading witnesses…
+            </p>
+          ) : (
+            <WitnessesTab caseId={caseId} initialWitnesses={witnessRows} />
+          )}
         </TabsContent>
         <TabsContent value="damages">
-          <DamagesTab
-            caseId={caseId}
-            initialDamages={initialData.damages}
-          />
+          {secondaryLoading && damagesRows.length === 0 ? (
+            <p className="py-8 text-center text-sm text-ink-500">
+              Loading damages…
+            </p>
+          ) : (
+            <DamagesTab caseId={caseId} initialDamages={damagesRows} />
+          )}
         </TabsContent>
         <TabsContent value="elements">
           <LegalElementsTab caseId={caseId} claims={initialData.claims} />
