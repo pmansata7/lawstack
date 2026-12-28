@@ -8,11 +8,14 @@ import {
 import { logAnalyticsEvent } from "@/lib/analytics/log-event";
 import type { ClientIntakeLinkSource, PartyRole, Prisma } from "@prisma/client";
 import {
-  getTwilioPhoneNumber,
   isTwilioVoiceConfigured,
   twilioIntakeWebhookUrl,
 } from "@/lib/client-intake/voice-config";
 import { ensureClientIntakeVoicePin } from "@/lib/client-intake/ensure-voice-pin";
+import {
+  clientIntakeInboxVoicePayload,
+  listClientIntakeInboxLinks,
+} from "@/lib/client-intake/inbox-links";
 import {
   findActiveLawyerIntakeInvite,
   normalizeClientIntakeEmail,
@@ -64,30 +67,15 @@ export async function GET(req: NextRequest) {
       : {}),
   };
 
-  const voicePayload = {
-    voice: {
-      enabled: isTwilioVoiceConfigured(),
-      phoneNumber: getTwilioPhoneNumber(),
-    },
-  };
+  const voicePayload = clientIntakeInboxVoicePayload();
 
   if (inboxMode) {
-    const rows = await prisma.clientIntakeLink.findMany({
-      where,
-      orderBy: [
-        { completedAt: { sort: "desc", nulls: "last" } },
-        { updatedAt: "desc" },
-      ],
-      take: 100,
-      include: { case: { select: { id: true, title: true } } },
+    const links = await listClientIntakeInboxLinks(session.orgId, origin, {
+      caseId: caseIdParam ?? undefined,
     });
-    const caseTitles = rows.map((row) => row.case?.title ?? null);
-    const withPins = await Promise.all(rows.map((row) => ensureClientIntakeVoicePin(row)));
     return NextResponse.json({
       ...voicePayload,
-      links: withPins.map((link, index) =>
-        serializeLink(link, origin, caseTitles[index] ?? null),
-      ),
+      links,
     });
   }
 
@@ -96,7 +84,9 @@ export async function GET(req: NextRequest) {
     orderBy: { createdAt: "desc" },
     take: 50,
   });
-  const withPins = await Promise.all(rows.map((row) => ensureClientIntakeVoicePin(row)));
+  const withPins = isTwilioVoiceConfigured()
+    ? await Promise.all(rows.map((row) => ensureClientIntakeVoicePin(row)))
+    : rows;
   return NextResponse.json({
     ...voicePayload,
     links: withPins.map((link) => serializeLink(link, origin)),

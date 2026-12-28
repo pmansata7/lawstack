@@ -1,11 +1,28 @@
 import { getSession } from "@/lib/auth/session";
 import { canManageOrganization } from "@/lib/auth/roles";
 import { FirmTemplatesForm } from "@/components/settings/firm-templates-form";
+import { prisma } from "@/lib/prisma";
 import { ScopeBadge } from "@/components/settings/scope-badge";
 
 export default async function TemplatesSettingsPage() {
   const session = await getSession();
+  if (!session) {
+    return null;
+  }
   const canEdit = canManageOrganization(session);
+
+  const templates = await prisma.firmTemplate.findMany({
+    where: { organizationId: session.orgId },
+    orderBy: [{ isDefault: "desc" }, { updatedAt: "desc" }],
+    select: {
+      id: true,
+      name: true,
+      draftType: true,
+      jurisdiction: true,
+      boilerplate: true,
+      isDefault: true,
+    },
+  });
 
   return (
     <div className="mx-auto max-w-4xl p-4 sm:p-8">
@@ -21,7 +38,10 @@ export default async function TemplatesSettingsPage() {
         matters and drafts in {session?.orgName ?? "your organization"}.
       </p>
       <div className="mt-6 max-w-2xl sm:mt-8">
-        <FirmTemplatesForm canEdit={canEdit} />
+        <FirmTemplatesForm
+          canEdit={canEdit}
+          initialTemplates={templates}
+        />
       </div>
     </div>
   );

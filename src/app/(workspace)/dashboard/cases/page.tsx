@@ -5,6 +5,7 @@ import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { caseListWhere } from "@/lib/cases/case-access";
 import { CasesDirectoryLazy } from "@/components/dashboard/cases-directory-lazy";
+import { MAX_ORG_CASES_LIST } from "@/lib/cases/case-list-limits";
 import type { WorkspaceCaseSummary } from "@/lib/workspace/product-guide";
 
 export const metadata: Metadata = {
@@ -39,6 +40,7 @@ export default async function DashboardCasesPage() {
     cases = await prisma.case.findMany({
       where: caseListWhere(session),
       orderBy: { updatedAt: "desc" },
+      take: MAX_ORG_CASES_LIST,
       include: casesInclude,
     });
   } catch (error) {

@@ -6,6 +6,14 @@ export async function middleware(request: import("next/server").NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/",
+    "/login",
+    "/signup",
+    "/forgot-password",
+    "/auth/:path*",
+    "/dashboard/:path*",
+    "/cases/:path*",
+    "/settings/:path*",
+    "/admin/:path*",
   ],
 };

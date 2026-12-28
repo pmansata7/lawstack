@@ -35,7 +35,7 @@ export default async function AccountSettingsPage() {
   if (!session) redirect("/login");
 
   const [onboarding, granolaStatus] = await Promise.all([
-    getWorkspaceOnboarding(session.id, session.orgId, {
+    getWorkspaceOnboarding(session, {
       orgType: session.orgType,
       role: session.role,
       isSuperAdmin: session.isSuperAdmin,

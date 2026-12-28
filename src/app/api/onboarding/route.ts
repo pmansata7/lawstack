@@ -13,7 +13,7 @@ export async function GET() {
   }
 
   try {
-    const data = await getWorkspaceOnboarding(session.id, session.orgId, {
+    const data = await getWorkspaceOnboarding(session, {
       orgType: session.orgType,
       role: session.role,
       isSuperAdmin: session.isSuperAdmin,
@@ -44,7 +44,7 @@ export async function PATCH(request: Request) {
       dismiss,
       markStep,
     });
-    const snapshot = await getWorkspaceOnboarding(session.id, session.orgId, {
+    const snapshot = await getWorkspaceOnboarding(session, {
       orgType: session.orgType,
       role: session.role,
       isSuperAdmin: session.isSuperAdmin,

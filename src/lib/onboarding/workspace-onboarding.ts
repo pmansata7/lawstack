@@ -10,11 +10,11 @@ import {
   type OnboardingStepView,
 } from "@/lib/onboarding/state";
 
+import { caseListWhere, type CaseAccessSession } from "@/lib/cases/case-access";
 import { pickPrimaryCase } from "@/lib/workspace/product-guide";
 
 export const getWorkspaceOnboarding = cache(async function getWorkspaceOnboarding(
-  userId: string,
-  organizationId: string,
+  session: CaseAccessSession,
   context?: { orgType?: string; role?: string; isSuperAdmin?: boolean },
 ): Promise<{
   progress: OnboardingProgress;
@@ -22,19 +22,20 @@ export const getWorkspaceOnboarding = cache(async function getWorkspaceOnboardin
   showPanel: boolean;
 }> {
   const member = await prisma.orgMember.findFirst({
-    where: { userId, organizationId },
+    where: { userId: session.id, organizationId: session.orgId },
     select: { onboarding: true },
   });
 
   const progress = parseOnboardingProgress(member?.onboarding);
+  const caseWhere = caseListWhere(session);
 
   const [caseAgg, orgCases, effectiveEnv] = await Promise.all([
     prisma.case.aggregate({
-      where: { organizationId },
+      where: caseWhere,
       _count: { id: true },
     }),
     prisma.case.findMany({
-      where: { organizationId },
+      where: caseWhere,
       select: {
         id: true,
         title: true,

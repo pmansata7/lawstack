@@ -7,12 +7,15 @@ import {
 import type { Prisma } from "@prisma/client";
 import { notFound } from "next/navigation";
 import { FactsTabs } from "@/components/cases/facts-tabs";
-import { AdaptiveIntakePanel } from "@/components/cases/adaptive-intake-panel";
-import { ClientIntakeSharePanel } from "@/components/client-intake/client-intake-share-panel";
+import {
+  AdaptiveIntakePanelLazy,
+  CaseTasksPanelLazy,
+  CaseTeamPanelLazy,
+  ClientIntakeSharePanelLazy,
+} from "@/components/cases/facts-page-panels-lazy";
 import { SmallClaimsGuide } from "@/components/cases/small-claims-guide";
 import { WorkflowTooltip } from "@/components/cases/workflow-tooltips";
-import { CaseTasksPanel } from "@/components/cases/case-tasks-panel";
-import { CaseTeamPanel } from "@/components/cases/case-team-panel";
+import { factsTranscriptSelect } from "@/lib/cases/facts-transcript-select";
 
 export default async function FactsPage({
   params,
@@ -27,7 +30,10 @@ export default async function FactsPage({
     claims: true,
     facts: { orderBy: { createdAt: "desc" } },
     evidence: { orderBy: { createdAt: "desc" } },
-    transcripts: { orderBy: [{ recordedAt: "desc" }, { createdAt: "desc" }] },
+    transcripts: {
+      orderBy: [{ recordedAt: "desc" }, { createdAt: "desc" }],
+      select: factsTranscriptSelect,
+    },
     timeline: { orderBy: { date: "asc" } },
     witnesses: { orderBy: { createdAt: "desc" } },
     damages: { orderBy: { createdAt: "desc" } },
@@ -60,14 +66,14 @@ export default async function FactsPage({
         jurisdiction={caseData.jurisdiction}
         guided={caseData.guidedSmallClaims}
       />
-      <ClientIntakeSharePanel caseId={id} />
-      <AdaptiveIntakePanel caseId={id} />
+      <ClientIntakeSharePanelLazy caseId={id} />
+      <AdaptiveIntakePanelLazy caseId={id} />
       <div className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="min-w-0 lg:col-span-2">
           <FactsTabs caseId={id} initialData={caseData} />
         </div>
         <div className="min-w-0 space-y-4">
-          <CaseTeamPanel
+          <CaseTeamPanelLazy
             key={(initialTeam?.collaborators ?? [])
               .map((row) => row.id)
               .join(",")}
@@ -76,7 +82,7 @@ export default async function FactsPage({
               initialTeam ?? { collaborators: [], members: [] }
             }
           />
-          <CaseTasksPanel
+          <CaseTasksPanelLazy
             key={initialTasks.map((row) => row.id).join(",")}
             caseId={id}
             currentUserEmail={session.email}
