@@ -44,7 +44,7 @@ export function FilingIntro() {
                 className="surface-card flex min-w-0 flex-col p-5 sm:p-7"
               >
                 <span
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-brand-50 font-heading text-[12px] font-bold tabular-nums text-brand-600"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-brand-50 font-heading text-[12px] font-semibold tabular-nums text-brand-600"
                   aria-hidden
                 >
                   {item.number}

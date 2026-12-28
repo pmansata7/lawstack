@@ -525,7 +525,7 @@ export function AdminEvalsDashboard({
           </CardHeader>
           <CardContent>
             <div className="flex items-baseline gap-2">
-              <p className="font-heading text-3xl font-bold tracking-[-0.03em] text-navy-950 tabular-nums">
+              <p className="font-heading text-3xl font-semibold tracking-[-0.03em] text-navy-950 tabular-nums">
                 {selectedRun ? `${selectedRun.passRate}%` : "—"}
               </p>
               {selectedRun?.comparison && (
@@ -551,7 +551,7 @@ export function AdminEvalsDashboard({
           </CardHeader>
           <CardContent>
             <div className="flex items-baseline gap-2">
-              <p className="font-heading text-3xl font-bold tracking-[-0.03em] text-navy-950 tabular-nums">
+              <p className="font-heading text-3xl font-semibold tracking-[-0.03em] text-navy-950 tabular-nums">
                 {selectedRun ? `${selectedRun.avgScore}%` : "—"}
               </p>
               {selectedRun?.comparison && (
@@ -576,7 +576,7 @@ export function AdminEvalsDashboard({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <p className="font-heading text-3xl font-bold tracking-[-0.03em] text-navy-950 tabular-nums">
+            <p className="font-heading text-3xl font-semibold tracking-[-0.03em] text-navy-950 tabular-nums">
               {totalRuns}
             </p>
             <p className="mt-1 text-xs text-ink-500 tabular-nums">
@@ -594,7 +594,7 @@ export function AdminEvalsDashboard({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <p className="font-heading text-3xl font-bold tracking-[-0.03em] text-navy-950 tabular-nums">
+            <p className="font-heading text-3xl font-semibold tracking-[-0.03em] text-navy-950 tabular-nums">
               {selectedRun ? formatEvalDuration(selectedRun.durationMs) : "—"}
             </p>
             <p className="mt-1 text-xs text-ink-500 tabular-nums">
