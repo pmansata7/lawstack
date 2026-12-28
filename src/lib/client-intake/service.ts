@@ -37,6 +37,8 @@ import {
   getPublicVoiceIntakeConfig,
   twilioIntakeWebhookUrl,
 } from "@/lib/client-intake/voice-config";
+import { clientIntakeLinkAllowsDocumentUpload } from "@/lib/client-intake/document-upload-policy";
+import { isSupabaseAdminConfigured } from "@/lib/supabase/admin";
 
 function mergeAccumulated(
   base: AccumulatedClientIntake,
@@ -343,9 +345,13 @@ export async function getPublicIntakeMeta(link: ClientIntakeLink) {
       )?.title
     : null;
 
+  const documentUploadEnabled =
+    clientIntakeLinkAllowsDocumentUpload(withPin) && isSupabaseAdminConfigured();
+
   return {
     firmName: org?.name ?? "Your law firm",
     caseTitle,
+    documentUploadEnabled,
     label: withPin.label,
     status: withPin.status,
     phase: withPin.intakePhase,

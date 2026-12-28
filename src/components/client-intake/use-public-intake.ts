@@ -20,6 +20,7 @@ export type IntakeVoiceMeta = {
 export type IntakeMeta = {
   firmName: string;
   caseTitle: string | null;
+  documentUploadEnabled?: boolean;
   label: string | null;
   complete: boolean;
   progress: number;

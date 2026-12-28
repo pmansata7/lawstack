@@ -1,0 +1,189 @@
+"use client";
+
+import { useCallback, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { collectFilesFromDataTransfer } from "@/lib/evidence/collect-drop-files";
+import { uploadPublicIntakeEvidence } from "@/lib/evidence/upload-public-intake-evidence";
+import { formatEvidenceUploadLimit } from "@/lib/evidence/evidence-upload-limits";
+import { Loader2, Upload } from "lucide-react";
+import { toast } from "sonner";
+
+type PublicIntakeEvidenceUploadProps = {
+  token: string;
+  className?: string;
+  variant?: "default" | "complete";
+};
+
+export function PublicIntakeEvidenceUpload({
+  token,
+  className,
+  variant = "default",
+}: PublicIntakeEvidenceUploadProps) {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [dragActive, setDragActive] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(
+    null,
+  );
+  const [uploadedTitles, setUploadedTitles] = useState<string[]>([]);
+
+  const uploadFiles = useCallback(
+    async (files: File[]) => {
+      const toUpload = files.filter((f) => f.size > 0 || f.name);
+      if (toUpload.length === 0) {
+        toast.error("No files to upload");
+        return;
+      }
+
+      setUploading(true);
+      setProgress({ done: 0, total: toUpload.length });
+
+      let succeeded = 0;
+      const failures: string[] = [];
+      const newTitles: string[] = [];
+
+      for (let i = 0; i < toUpload.length; i++) {
+        const file = toUpload[i];
+        try {
+          const evidence = await uploadPublicIntakeEvidence(token, file);
+          succeeded++;
+          newTitles.push(evidence.title);
+        } catch (err) {
+          const label =
+            ("webkitRelativePath" in file &&
+              file.webkitRelativePath &&
+              String(file.webkitRelativePath)) ||
+            file.name;
+          failures.push(
+            `${label}: ${err instanceof Error ? err.message : "Upload failed"}`,
+          );
+        }
+        setProgress({ done: i + 1, total: toUpload.length });
+      }
+
+      setUploading(false);
+      setProgress(null);
+
+      if (newTitles.length > 0) {
+        setUploadedTitles((prev) => [...newTitles, ...prev].slice(0, 8));
+      }
+
+      if (succeeded > 0) {
+        toast.success(
+          succeeded === 1
+            ? "Document sent to your legal team"
+            : `${succeeded} documents sent to your legal team`,
+        );
+      }
+      if (failures.length > 0) {
+        toast.error(
+          failures.length === 1
+            ? failures[0]
+            : `${failures.length} files could not be uploaded`,
+        );
+      }
+    },
+    [token],
+  );
+
+  const onDrop = async (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragActive(false);
+    if (uploading) return;
+    const files = await collectFilesFromDataTransfer(e.dataTransfer);
+    await uploadFiles(files);
+  };
+
+  const borderClass =
+    variant === "complete"
+      ? "border-emerald-900/20 bg-white/70"
+      : "border-navy-950/15 bg-white";
+
+  return (
+    <div className={cn("space-y-3", className)}>
+      <div>
+        <p className="text-sm font-semibold text-navy-950">Upload documents</p>
+        <p className="mt-1 text-sm text-ink-600">
+          PDFs, photos, contracts, and other files go straight to your matter.
+          Each file can be up to {formatEvidenceUploadLimit()}.
+        </p>
+      </div>
+
+      <div
+        className={cn(
+          "relative rounded-xl border-2 border-dashed p-4 transition-colors sm:p-5",
+          dragActive ? "border-navy-800 bg-navy-950/5" : borderClass,
+          uploading && "pointer-events-none opacity-70",
+        )}
+        onDragEnter={(e) => {
+          e.preventDefault();
+          setDragActive(true);
+        }}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragActive(true);
+        }}
+        onDragLeave={(e) => {
+          e.preventDefault();
+          if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+          setDragActive(false);
+        }}
+        onDrop={onDrop}
+      >
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          className="sr-only"
+          onChange={(e) => {
+            const list = e.target.files;
+            if (list?.length) void uploadFiles(Array.from(list));
+            e.target.value = "";
+          }}
+        />
+
+        <div className="flex flex-col items-center gap-3 text-center sm:flex-row sm:text-left">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-navy-950/8">
+            {uploading ? (
+              <Loader2 className="h-5 w-5 animate-spin text-navy-900" />
+            ) : (
+              <Upload className="h-5 w-5 text-navy-900" />
+            )}
+          </div>
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="text-sm font-medium text-navy-950">
+              Drop files here or choose from your device
+            </p>
+            {progress && (
+              <p className="text-xs text-ink-600">
+                Uploading {progress.done} of {progress.total}…
+              </p>
+            )}
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="w-full shrink-0 sm:w-auto"
+            disabled={uploading}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            Choose files
+          </Button>
+        </div>
+      </div>
+
+      {uploadedTitles.length > 0 && (
+        <ul className="space-y-1 text-xs text-ink-600">
+          {uploadedTitles.map((title) => (
+            <li key={title} className="truncate">
+              Sent: <span className="font-medium text-ink-800">{title}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

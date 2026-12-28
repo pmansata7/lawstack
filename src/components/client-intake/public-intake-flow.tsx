@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Logo } from "@/components/brand/logo";
 import { usePublicIntake } from "@/components/client-intake/use-public-intake";
 import { PublicIntakeVoicePanel } from "@/components/client-intake/public-intake-voice-panel";
+import { PublicIntakeEvidenceUpload } from "@/components/client-intake/public-intake-evidence-upload";
 
 type IntakeMode = "type" | "talk";
 
@@ -118,7 +119,11 @@ export function PublicIntakeFlow({ token }: { token: string }) {
         )}
 
         {complete ? (
-          <CompleteCard evidenceNeeds={evidenceNeeds} />
+          <CompleteCard
+            evidenceNeeds={evidenceNeeds}
+            documentUploadEnabled={Boolean(meta.documentUploadEnabled)}
+            token={token}
+          />
         ) : mode === "talk" ? (
           <div id="intake-talk-panel" className="mt-7 sm:mt-8" role="tabpanel" aria-label="Talk intake">
             <PublicIntakeVoicePanel
@@ -208,6 +213,12 @@ export function PublicIntakeFlow({ token }: { token: string }) {
             </Button>
           </div>
         )}
+
+        {meta.documentUploadEnabled && !complete && (
+          <div className="mt-10 border-t border-navy-950/10 pt-10">
+            <PublicIntakeEvidenceUpload token={token} />
+          </div>
+        )}
       </main>
     </div>
   );
@@ -247,8 +258,12 @@ function ModeTab({
 
 function CompleteCard({
   evidenceNeeds,
+  documentUploadEnabled,
+  token,
 }: {
   evidenceNeeds: Array<{ title: string; reason: string }>;
+  documentUploadEnabled: boolean;
+  token: string;
 }) {
   return (
     <div className="mt-10 rounded-2xl border border-emerald-900/15 bg-emerald-50/80 p-6 sm:p-8">
@@ -280,6 +295,13 @@ function CompleteCard({
                 ))}
               </ul>
             </div>
+          )}
+          {documentUploadEnabled && (
+            <PublicIntakeEvidenceUpload
+              token={token}
+              variant="complete"
+              className="mt-6"
+            />
           )}
         </div>
       </div>
