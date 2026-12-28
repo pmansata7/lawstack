@@ -1,8 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createRequire } from "node:module";
-
-const require = createRequire(import.meta.url);
 
 test("rollupMetricsFromDashboardCases sums visible case counts", async () => {
   const { rollupMetricsFromDashboardCases } = await import(
