@@ -88,6 +88,7 @@ export default async function DashboardPage() {
 
   return (
     <SignedInLandingLazy
+      orgId={session.orgId}
       orgName={session.orgName}
       orgType={session.orgType}
       role={session.role}

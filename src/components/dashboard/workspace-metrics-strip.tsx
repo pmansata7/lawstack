@@ -17,6 +17,7 @@ import {
 import { useWorkspaceOrgMetrics } from "@/components/dashboard/use-workspace-org-metrics";
 
 type WorkspaceMetricsStripProps = {
+  orgId: string;
   hasCases: boolean;
   orgType: string;
   role: string;
@@ -27,6 +28,7 @@ type WorkspaceMetricsStripProps = {
 };
 
 export function WorkspaceMetricsStrip({
+  orgId,
   hasCases,
   orgType,
   role,
@@ -35,7 +37,7 @@ export function WorkspaceMetricsStrip({
   aiProviderLabel,
   initialMetrics,
 }: WorkspaceMetricsStripProps) {
-  const metrics = useWorkspaceOrgMetrics(initialMetrics);
+  const metrics = useWorkspaceOrgMetrics(orgId, initialMetrics);
 
   return (
     <dl

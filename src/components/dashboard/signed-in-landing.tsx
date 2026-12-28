@@ -21,6 +21,7 @@ import { WorkspaceOrgFactCount } from "@/components/dashboard/workspace-org-fact
 import { WorkspaceMetricsStrip } from "@/components/dashboard/workspace-metrics-strip";
 
 interface SignedInLandingProps {
+  orgId: string;
   orgName: string;
   orgType: string;
   role: string;
@@ -38,6 +39,7 @@ interface SignedInLandingProps {
 }
 
 export function SignedInLanding({
+  orgId,
   orgName,
   orgType,
   role,
@@ -91,6 +93,8 @@ export function SignedInLanding({
                     {formatCaseStatusLabel(latestCase.status)} ·{" "}
                     {formatCourtTypeLabel(latestCase.courtType)} ·{" "}
                     <WorkspaceOrgFactCount
+                      key={orgId}
+                      orgId={orgId}
                       initialMetrics={initialWorkspaceMetrics}
                     />
                   </p>
@@ -180,6 +184,8 @@ export function SignedInLanding({
           )}
 
           <WorkspaceMetricsStrip
+            key={orgId}
+            orgId={orgId}
             hasCases={hasCases}
             orgType={orgType}
             role={role}

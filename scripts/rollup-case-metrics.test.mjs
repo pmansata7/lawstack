@@ -34,3 +34,15 @@ test("rollupMetricsFromDashboardCases sums visible case counts", async () => {
   assert.equal(metrics.analysisCount, 2);
   assert.equal(metrics.draftCount, 1);
 });
+
+test("rollupMetricsFromDashboardCases handles empty case window", async () => {
+  const { rollupMetricsFromDashboardCases } = await import(
+    "../src/lib/workspace/rollup-case-metrics.ts"
+  );
+  const metrics = rollupMetricsFromDashboardCases([], 0);
+  assert.equal(metrics.caseCount, 0);
+  assert.equal(metrics.factCount, 0);
+  assert.equal(metrics.evidenceCount, 0);
+  assert.equal(metrics.analysisCount, 0);
+  assert.equal(metrics.draftCount, 0);
+});
