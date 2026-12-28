@@ -11,6 +11,7 @@ import {
 import { catalogFallbackQuestions } from "@/lib/adaptive-intake/fallback-questions";
 import { normalizeNextQuestions } from "@/lib/adaptive-intake/normalize-next-questions";
 import { persistSuggestedFacts } from "@/lib/adaptive-intake/persist-suggested-facts";
+import { persistSuggestedTimelineEntries } from "@/lib/adaptive-intake/persist-suggested-timeline";
 import { parseAiJson, resolveOrgAiProvider } from "@/lib/drafting/resolve-ai-provider";
 import type { IAiProvider } from "@/lib/ai/provider";
 
@@ -105,14 +106,7 @@ export async function runAdaptiveIntakeTurn(
       await persistSuggestedFacts(caseId, merged.factsToAdd);
     }
     if (merged.timelineToAdd?.length) {
-      await prisma.timelineEntry.createMany({
-        data: merged.timelineToAdd.map((t) => ({
-          caseId,
-          date: t.date ? new Date(t.date) : new Date(),
-          title: t.title,
-          description: t.description,
-        })),
-      });
+      await persistSuggestedTimelineEntries(caseId, merged.timelineToAdd);
     }
 
     if (!answeredIds.includes(input.answer.questionId)) {

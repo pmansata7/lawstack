@@ -1,19 +1,22 @@
+import { isCompletionJsonParseError } from "../ai/parse-completion-json.ts";
+
 export type PublicIntakeTurnErrorResponse = {
   status: number;
   error: string;
 };
 
-function isCompletionJsonParseError(error: unknown): boolean {
-  if (error instanceof SyntaxError) return true;
-  return (
-    error instanceof Error && error.message === "Model returned an empty response."
-  );
-}
+const RETRYABLE_PRISMA_CODES = new Set([
+  "P1000",
+  "P1001",
+  "P1002",
+  "P1008",
+  "P1017",
+  "P2024",
+]);
 
 export function isRetryableIntakePersistenceError(error: unknown): boolean {
   if (!error || typeof error !== "object" || !("code" in error)) return false;
-  const code = String((error as { code: unknown }).code);
-  return code.startsWith("P");
+  return RETRYABLE_PRISMA_CODES.has(String((error as { code: unknown }).code));
 }
 
 export function classifyPublicIntakeTurnError(

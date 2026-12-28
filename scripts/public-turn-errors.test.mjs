@@ -24,9 +24,10 @@ describe("classifyPublicIntakeTurnError", () => {
     assert.equal(out?.status, 429);
   });
 
-  it("maps Prisma client errors to 502", () => {
-    assert.equal(isRetryableIntakePersistenceError({ code: "P2002" }), true);
-    const out = classifyPublicIntakeTurnError({ code: "P2002" });
+  it("maps retryable Prisma connection errors to 502", () => {
+    assert.equal(isRetryableIntakePersistenceError({ code: "P1001" }), true);
+    assert.equal(isRetryableIntakePersistenceError({ code: "P2002" }), false);
+    const out = classifyPublicIntakeTurnError({ code: "P1001" });
     assert.equal(out?.status, 502);
     assert.match(out?.error ?? "", /save/i);
   });
