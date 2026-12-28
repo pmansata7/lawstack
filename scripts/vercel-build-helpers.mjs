@@ -8,6 +8,7 @@ export const BASELINE_MIGRATION = "20261012172737_baseline";
  */
 export const SUPABASE_APPLIED_PRISMA_MIGRATIONS = [
   "20261224120000_add_client_intake_links",
+  "20261228120000_client_intake_client_email",
 ];
 
 /** True when `prisma migrate deploy` failed because the DB has schema but no migration history. */
