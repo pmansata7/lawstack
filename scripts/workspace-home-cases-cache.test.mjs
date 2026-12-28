@@ -41,13 +41,11 @@ describe("workspace home cases cache", () => {
     assert.match(homeCases, /isWorkspaceDashboardHomePath/);
     assert.match(homeCases, /getWorkspaceMattersDirectoryRows/);
     assert.match(homeCases, /isWorkspaceMattersDirectoryPath/);
-    assert.match(sidebarCtx, /getWorkspaceHomeCaseRows/);
     assert.match(sidebarCtx, /getWorkspaceMattersDirectoryRows/);
     assert.match(sidebarCtx, /getWorkspaceSidebarRecentCases/);
-    assert.match(sidebarCtx, /isWorkspaceDashboardHomePath/);
     assert.doesNotMatch(sidebarCtx, /prisma\.case\.findMany/);
-    assert.match(dashboardPage, /getWorkspaceHomeCaseRows/);
-    assert.doesNotMatch(dashboardPage, /prisma\.case/);
+    assert.doesNotMatch(dashboardPage, /getWorkspaceHomeCaseRows/);
+    assert.match(dashboardPage, /DashboardHomeView/);
     assert.match(mattersPage, /getWorkspaceMattersDirectoryRows/);
     assert.doesNotMatch(mattersPage, /prisma\.case/);
   });

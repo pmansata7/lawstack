@@ -9,6 +9,7 @@ import {
   DASHBOARD_HOME_CASES_LIMIT,
   MATTERS_DIRECTORY_CASES_LIMIT,
 } from "@/lib/cases/case-list-limits";
+import type { WorkspaceCaseSummary } from "@/lib/workspace/product-guide";
 
 /** Shared include for workspace home + sidebar (deduped per request via `cache`). */
 export const workspaceHomeCaseInclude = {
@@ -25,6 +26,25 @@ export const workspaceHomeCaseInclude = {
 export type WorkspaceHomeCaseRow = Prisma.CaseGetPayload<{
   include: typeof workspaceHomeCaseInclude;
 }>;
+
+export function serializeWorkspaceHomeCaseRow(
+  item: WorkspaceHomeCaseRow,
+): WorkspaceCaseSummary {
+  return {
+    id: item.id,
+    title: item.title,
+    status: item.status,
+    courtType: item.courtType,
+    jurisdiction: item.jurisdiction,
+    updatedAt: item.updatedAt.toISOString(),
+    counts: {
+      facts: item._count.facts,
+      evidence: item._count.evidence,
+      analyses: item._count.analyses,
+      drafts: item._count.drafts,
+    },
+  };
+}
 
 /** Recent matters for `/dashboard` and sidebar "resume" (max `DASHBOARD_HOME_CASES_LIMIT`). */
 export const getWorkspaceHomeCaseRows = cache(
