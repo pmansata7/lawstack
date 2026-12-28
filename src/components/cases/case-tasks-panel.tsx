@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OrgMemberEmailInput } from "@/components/settings/org-member-email-picker";
@@ -23,12 +23,13 @@ export function CaseTasksPanel({
 }: {
   caseId: string;
   currentUserEmail?: string;
-  initialTasks: Task[];
+  initialTasks?: Task[];
 }) {
-  const [tasks, setTasks] = useState<Task[]>(initialTasks);
+  const fetchOnMount = initialTasks === undefined;
+  const [tasks, setTasks] = useState<Task[]>(initialTasks ?? []);
   const [title, setTitle] = useState("");
   const [assigneeEmail, setAssigneeEmail] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(fetchOnMount);
 
   const load = async () => {
     const res = await fetch(`/api/cases/${caseId}/tasks`);
@@ -36,6 +37,18 @@ export function CaseTasksPanel({
     const data = await res.json();
     setTasks(data.tasks ?? []);
   };
+
+  useEffect(() => {
+    if (!fetchOnMount) return;
+    let cancelled = false;
+    void (async () => {
+      await load();
+      if (!cancelled) setLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [caseId, fetchOnMount]);
 
   const addTask = async () => {
     if (!title.trim()) return;

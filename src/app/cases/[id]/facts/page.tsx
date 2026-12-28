@@ -1,9 +1,5 @@
 import { getSession } from "@/lib/auth/session";
 import { getCaseForSession } from "@/lib/cases/get-case-for-org";
-import {
-  loadCaseTasksForSession,
-  loadCaseTeamForSession,
-} from "@/lib/cases/case-panels-data";
 import { factsPagePrimaryInclude } from "@/lib/cases/facts-page-primary-include";
 import { notFound } from "next/navigation";
 import { FactsTabsLazy } from "@/components/cases/facts-tabs-lazy";
@@ -24,11 +20,7 @@ export default async function FactsPage({
   if (!session) return null;
   const { id } = await params;
 
-  const [caseData, initialTasks, initialTeam] = await Promise.all([
-    getCaseForSession(session, id, factsPagePrimaryInclude),
-    loadCaseTasksForSession(session, id),
-    loadCaseTeamForSession(session, id),
-  ]);
+  const caseData = await getCaseForSession(session, id, factsPagePrimaryInclude);
 
   if (!caseData) notFound();
 
@@ -87,16 +79,10 @@ export default async function FactsPage({
           />
         </div>
         <div className="min-w-0 space-y-4">
-          <CaseTeamPanelLazy
-            caseId={id}
-            initialTeam={
-              initialTeam ?? { collaborators: [], members: [] }
-            }
-          />
+          <CaseTeamPanelLazy caseId={id} />
           <CaseTasksPanelLazy
             caseId={id}
             currentUserEmail={session.email}
-            initialTasks={initialTasks}
           />
         </div>
       </div>
