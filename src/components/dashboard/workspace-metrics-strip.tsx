@@ -14,7 +14,10 @@ import {
   formatOrgTypeLabel,
   formatRoleLabel,
 } from "@/lib/workspace/product-guide";
-import { useWorkspaceOrgMetrics } from "@/components/dashboard/use-workspace-org-metrics";
+import {
+  useWorkspaceAiSummary,
+  useWorkspaceOrgMetrics,
+} from "@/components/dashboard/use-workspace-org-metrics";
 
 type WorkspaceMetricsStripProps = {
   orgId: string;
@@ -22,8 +25,6 @@ type WorkspaceMetricsStripProps = {
   orgType: string;
   role: string;
   isSuperAdmin: boolean;
-  aiReady: boolean;
-  aiProviderLabel: string;
   initialMetrics: WorkspaceOrgMetrics;
 };
 
@@ -33,11 +34,18 @@ export function WorkspaceMetricsStrip({
   orgType,
   role,
   isSuperAdmin,
-  aiReady,
-  aiProviderLabel,
   initialMetrics,
 }: WorkspaceMetricsStripProps) {
   const metrics = useWorkspaceOrgMetrics(orgId, initialMetrics);
+  const { aiReady, aiProviderLabel, loaded: aiLoaded } =
+    useWorkspaceAiSummary(orgId);
+  const aiLabel = !aiLoaded
+    ? "…"
+    : isSuperAdmin
+      ? aiProviderLabel || "Not configured"
+      : aiReady
+        ? "Ready"
+        : "Unavailable";
 
   return (
     <dl
@@ -92,11 +100,11 @@ export function WorkspaceMetricsStrip({
                 aiReady ? "text-success-500" : "text-gold-400",
               )}
             >
-              {aiProviderLabel}
+              {aiLabel}
             </Link>
           ) : (
             <span className={aiReady ? "text-success-500" : "text-ink-500"}>
-              {aiReady ? "Ready" : "Unavailable"}
+              {aiLabel}
             </span>
           )}
         </dd>

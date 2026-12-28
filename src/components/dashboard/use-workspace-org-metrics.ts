@@ -83,3 +83,37 @@ export function useOrgMemberCount(orgId: string): number | null {
 
   return count;
 }
+
+/** Platform AI readiness from the same deduped `/api/workspace/org-metrics` fetch. */
+export function useWorkspaceAiSummary(orgId: string): {
+  aiReady: boolean;
+  aiProviderLabel: string;
+  loaded: boolean;
+} {
+  const [ai, setAi] = useState(() => {
+    const cached = resolvedByOrgId.get(orgId);
+    return {
+      aiReady: cached?.aiReady ?? false,
+      aiProviderLabel: cached?.aiProviderLabel ?? "",
+      loaded: Boolean(cached),
+    };
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchWorkspaceOrgMetricsApi(orgId).then((data) => {
+      if (!cancelled && data) {
+        setAi({
+          aiReady: data.aiReady,
+          aiProviderLabel: data.aiProviderLabel,
+          loaded: true,
+        });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [orgId]);
+
+  return ai;
+}

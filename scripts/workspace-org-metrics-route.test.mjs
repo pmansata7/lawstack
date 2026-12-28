@@ -27,6 +27,8 @@ describe("GET /api/workspace/org-metrics", () => {
     assert.match(route, /loadWorkspaceOrgMetrics\(session\)/);
     assert.match(route, /orgMember\.count/, "includes org member count");
     assert.match(route, /orgMemberCount/, "JSON includes orgMemberCount field");
+    assert.match(route, /loadWorkspaceAiSummary\(session\)/, "AI summary deferred");
+    assert.match(route, /\.\.\.aiForClient/, "JSON spreads role-gated AI summary");
   });
 
   it("dashboard SSR does not block on org member count", () => {
@@ -38,6 +40,26 @@ describe("GET /api/workspace/org-metrics", () => {
     );
     assert.doesNotMatch(page, /loadWorkspaceOrgMetrics/, "metrics deferred");
     assert.doesNotMatch(page, /getWorkspaceOnboarding/, "onboarding deferred");
+    assert.doesNotMatch(page, /getWorkspaceSidebarContext/, "sidebar context via layout only");
+    assert.match(page, /getAccessibleCaseCount/);
+  });
+
+  it("sidebar SSR does not load platform AI config", () => {
+    const sidebar = readFileSync(
+      new URL("../src/lib/workspace/get-workspace-context.ts", import.meta.url),
+      "utf8",
+    );
+    assert.doesNotMatch(sidebar, /aiSetting/);
+    assert.doesNotMatch(sidebar, /resolvePlatformAiConfig/);
+    assert.doesNotMatch(sidebar, /getEffectivePlatformEnv/);
+    assert.match(sidebar, /pickPrimaryCase/);
+  });
+
+  it("org-metrics API masks detailed AI labels for non-super-admins", () => {
+    const route = readFileSync(ROUTE_PATH, "utf8");
+    assert.match(route, /session\.isSuperAdmin/);
+    assert.match(route, /aiForClient/);
+    assert.match(route, /aiReady \? "Ready" : "Unavailable"/);
   });
 
   it("client hook validates API response shape", () => {
@@ -46,5 +68,7 @@ describe("GET /api/workspace/org-metrics", () => {
     assert.match(hook, /\/api\/workspace\/org-metrics/);
     const types = readFileSync(API_TYPES, "utf8");
     assert.match(types, /orgMemberCount/);
+    assert.match(types, /aiReady/);
+    assert.match(hook, /useWorkspaceAiSummary/);
   });
 });

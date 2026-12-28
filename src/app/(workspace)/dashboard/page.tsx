@@ -5,7 +5,7 @@ import { getSession } from "@/lib/auth/session";
 import { canInviteOrgMembers } from "@/lib/auth/roles";
 import { prisma } from "@/lib/prisma";
 import { caseListWhere } from "@/lib/cases/case-access";
-import { getWorkspaceSidebarContext } from "@/lib/workspace/get-workspace-context";
+import { getAccessibleCaseCount } from "@/lib/workspace/org-metrics";
 import { SignedInLandingLazy } from "@/components/dashboard/signed-in-landing-lazy";
 import { DASHBOARD_HOME_CASES_LIMIT } from "@/lib/cases/case-list-limits";
 import { rollupMetricsFromDashboardCases } from "@/lib/workspace/rollup-case-metrics";
@@ -39,8 +39,8 @@ export default async function DashboardPage() {
   let cases: DashboardCase[] = [];
   let loadError: string | null = null;
 
-  const [sidebarContext, casesResult] = await Promise.all([
-    getWorkspaceSidebarContext(session),
+  const [totalCaseCount, casesResult] = await Promise.all([
+    getAccessibleCaseCount(session),
     prisma.case
       .findMany({
         where: caseListWhere(session),
@@ -62,7 +62,6 @@ export default async function DashboardPage() {
   cases = casesResult.rows;
   loadError = casesResult.error;
 
-  const totalCaseCount = sidebarContext.caseCount;
   const serializedCases: WorkspaceCaseSummary[] = cases.map((item) => ({
     id: item.id,
     title: item.title,
@@ -85,14 +84,6 @@ export default async function DashboardPage() {
       orgType={session.orgType}
       role={session.role}
       isSuperAdmin={session.isSuperAdmin}
-      aiReady={sidebarContext.aiReady}
-      aiProviderLabel={
-        session.isSuperAdmin
-          ? sidebarContext.aiProviderLabel
-          : sidebarContext.aiReady
-            ? "Ready"
-            : "Unavailable"
-      }
       cases={serializedCases}
       initialWorkspaceMetrics={rollupMetricsFromDashboardCases(
         serializedCases,

@@ -31,8 +31,10 @@ import {
   formatRoleLabel,
   getCaseResumeHref,
 } from "@/lib/workspace/product-guide";
+import { useWorkspaceAiSummary } from "@/components/dashboard/use-workspace-org-metrics";
 
 export interface DashboardSidebarProps {
+  orgId: string;
   orgName: string;
   orgType: string;
   email: string;
@@ -44,7 +46,6 @@ export interface DashboardSidebarProps {
     title: string;
     status: string;
   } | null;
-  aiReady?: boolean;
   inDrawer?: boolean;
   onNavigate?: () => void;
   className?: string;
@@ -94,6 +95,7 @@ const ACCOUNT_NAV = [
 ] as const;
 
 export function DashboardSidebar({
+  orgId,
   orgName,
   orgType,
   email,
@@ -101,13 +103,13 @@ export function DashboardSidebar({
   isSuperAdmin = false,
   caseCount = 0,
   latestCase = null,
-  aiReady = false,
   inDrawer = false,
   onNavigate,
   className,
 }: DashboardSidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const { aiReady, loaded: aiLoaded } = useWorkspaceAiSummary(orgId);
 
   const handleLogout = async () => {
     const supabase = createSupabaseBrowserClient();
@@ -353,7 +355,7 @@ export function DashboardSidebar({
                           : "bg-gold-400/15 text-gold-400",
                     )}
                   >
-                    {aiReady ? "Ready" : "Setup"}
+                    {!aiLoaded ? "…" : aiReady ? "Ready" : "Setup"}
                   </span>
                 </Link>
               );
