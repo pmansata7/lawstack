@@ -2,12 +2,15 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getSession } from "@/lib/auth/session";
-import { getCaseShellForSession } from "@/lib/cases/get-case-for-org";
-import { CaseNavWithWorkflow } from "@/components/cases/case-nav-workflow";
 import { CaseChatPanelLazy } from "@/components/cases/case-chat-panel-lazy";
 import { MobileCaseStepNav } from "@/components/cases/mobile-case-step-nav";
 import { WorkspaceNavigationProgress } from "@/components/dashboard/workspace-navigation-progress";
 import { Logo } from "@/components/brand/logo";
+import { CaseNavSkeleton } from "@/components/cases/case-nav-skeleton";
+import {
+  CaseMobileHeaderTitle,
+  CaseNavShellLoader,
+} from "@/components/cases/case-shell-loader";
 
 export default async function CaseLayout({
   children,
@@ -21,25 +24,23 @@ export default async function CaseLayout({
 
   const { id } = await params;
 
-  let caseData;
-  try {
-    caseData = await getCaseShellForSession(session, id);
-  } catch (error) {
-    console.error("Case layout load error:", error);
-    throw error;
-  }
-
-  if (!caseData) redirect("/dashboard");
-
   return (
     <div className="flex h-dvh flex-col overflow-x-clip bg-paper">
       <WorkspaceNavigationProgress />
 
       <header className="flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-navy-950/[0.06] bg-surface px-3 pt-[env(safe-area-inset-top)] sm:px-4 lg:hidden">
         <Logo href="/dashboard" showWordmark={false} className="shrink-0" />
-        <p className="min-w-0 flex-1 truncate text-center font-heading text-[13.5px] font-semibold text-navy-950">
-          {caseData.title}
-        </p>
+        <Suspense
+          fallback={
+            <div
+              className="mx-auto h-4 w-32 flex-1 animate-pulse rounded bg-tint"
+              aria-busy
+              aria-label="Loading matter title"
+            />
+          }
+        >
+          <CaseMobileHeaderTitle caseId={id} session={session} />
+        </Suspense>
         <Link
           href="/dashboard"
           prefetch
@@ -51,16 +52,9 @@ export default async function CaseLayout({
 
       <div className="flex min-h-0 flex-1">
         <div className="hidden lg:flex">
-          <CaseNavWithWorkflow
-            caseId={id}
-            caseTitle={caseData.title}
-            claimCount={caseData._count.claims}
-            factsCount={caseData._count.facts}
-            evidenceCount={caseData._count.evidence}
-            analysesCount={caseData._count.analyses}
-            draftsCount={caseData._count.drafts}
-            caseStatus={caseData.status}
-          />
+          <Suspense fallback={<CaseNavSkeleton />}>
+            <CaseNavShellLoader caseId={id} session={session} />
+          </Suspense>
         </div>
 
         <div className="flex min-h-0 min-w-0 flex-1">
