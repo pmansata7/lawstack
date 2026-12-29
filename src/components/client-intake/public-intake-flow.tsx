@@ -10,6 +10,7 @@ import { Logo } from "@/components/brand/logo";
 import { usePublicIntake } from "@/components/client-intake/use-public-intake";
 import { PublicIntakeVoicePanel } from "@/components/client-intake/public-intake-voice-panel";
 import { PublicIntakeEvidenceUpload } from "@/components/client-intake/public-intake-evidence-upload";
+import { unlockIntakeAudioFromGesture } from "@/lib/client-intake/intake-audio-unlock";
 
 type IntakeMode = "type" | "talk";
 
@@ -103,7 +104,10 @@ export function PublicIntakeFlow({ token }: { token: string }) {
           >
             <ModeTab
               active={mode === "talk"}
-              onClick={() => setMode("talk")}
+              onClick={() => {
+                unlockIntakeAudioFromGesture();
+                setMode("talk");
+              }}
               icon={<Mic className="h-4 w-4" />}
               label="Talk"
               ariaControls="intake-talk-panel"
