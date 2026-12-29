@@ -25,31 +25,40 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const [runs, totalRuns, resolvedProvider] = await Promise.all([
-      prisma.evalRun.findMany({
-        where: { organizationId: session.orgId },
-        orderBy: { createdAt: "desc" },
-        take: 30,
-      }),
-      prisma.evalRun.count({
-        where: { organizationId: session.orgId },
-      }),
-      resolveEvalProviderForOrg(session.orgId),
-    ]);
-
-    const serializedRuns = runs.map(serializeEvalRunListItem);
     const requestedRunId =
       new URL(req.url).searchParams.get("run")?.trim() || null;
-    const targetRunId =
-      requestedRunId &&
-      serializedRuns.some((run) => run.id === requestedRunId)
-        ? requestedRunId
-        : (serializedRuns[0]?.id ?? null);
 
-    let latestRun: Awaited<ReturnType<typeof getEvalRunDetailForOrg>> = null;
+    let requestedRunDetailPromise: Promise<
+      Awaited<ReturnType<typeof getEvalRunDetailForOrg>>
+    > = Promise.resolve(null);
     if (requestedRunId) {
-      latestRun = await getEvalRunDetailForOrg(session.orgId, requestedRunId);
+      requestedRunDetailPromise = getEvalRunDetailForOrg(
+        session.orgId,
+        requestedRunId,
+      );
     }
+
+    const [runs, totalRuns, resolvedProvider, requestedRunDetail] =
+      await Promise.all([
+        prisma.evalRun.findMany({
+          where: { organizationId: session.orgId },
+          orderBy: { createdAt: "desc" },
+          take: 30,
+        }),
+        prisma.evalRun.count({
+          where: { organizationId: session.orgId },
+        }),
+        resolveEvalProviderForOrg(session.orgId),
+        requestedRunDetailPromise,
+      ]);
+
+    const serializedRuns = runs.map(serializeEvalRunListItem);
+    const targetRunId =
+      serializedRuns[0]?.id && serializedRuns[0].id !== requestedRunId
+        ? serializedRuns[0].id
+        : null;
+
+    let latestRun = requestedRunDetail;
     if (!latestRun && targetRunId) {
       latestRun = await getEvalRunDetailForOrg(session.orgId, targetRunId);
     }

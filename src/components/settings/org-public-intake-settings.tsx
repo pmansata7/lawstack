@@ -16,7 +16,7 @@ import { toast } from "sonner";
 import Link from "next/link";
 import { firmIntakePublicPath } from "@/lib/client-intake/firm-intake-url";
 
-type OrgIntakeSettings = {
+export type OrgIntakeSettings = {
   intakeSlug: string | null;
   publicIntakeEnabled: boolean;
   publicUrl: string | null;
@@ -25,15 +25,21 @@ type OrgIntakeSettings = {
 
 export function OrgPublicIntakeSettings({
   initialSlug,
+  initialSettings,
   canEdit = true,
 }: {
   initialSlug?: string | null;
+  initialSettings?: OrgIntakeSettings | null;
   canEdit?: boolean;
 }) {
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialSettings);
   const [saving, setSaving] = useState(false);
-  const [slugDraft, setSlugDraft] = useState(initialSlug ?? "");
-  const [settings, setSettings] = useState<OrgIntakeSettings | null>(null);
+  const [slugDraft, setSlugDraft] = useState(
+    initialSettings?.intakeSlug ?? initialSlug ?? "",
+  );
+  const [settings, setSettings] = useState<OrgIntakeSettings | null>(
+    initialSettings ?? null,
+  );
 
   const load = useCallback(async () => {
     const res = await fetch("/api/settings/org-intake", { credentials: "same-origin" });
@@ -44,12 +50,13 @@ export function OrgPublicIntakeSettings({
   }, []);
 
   useEffect(() => {
+    if (initialSettings) return;
     void (async () => {
       setLoading(true);
       await load();
       setLoading(false);
     })();
-  }, [load]);
+  }, [initialSettings, load]);
 
   const save = async () => {
     if (!canEdit) return;
