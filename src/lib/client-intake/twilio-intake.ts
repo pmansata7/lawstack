@@ -5,6 +5,7 @@ import twilio from "twilio";
 import { prisma } from "@/lib/prisma";
 import { getPublicIntakeMeta } from "@/lib/client-intake/service";
 import { executePublicIntakeTurn } from "@/lib/client-intake/public-turn";
+import { clampForSpeech } from "@/lib/client-intake/assistant-message";
 import {
   formatQuestionForSpeech,
   intakeCompleteSpeech,
@@ -12,6 +13,8 @@ import {
   intakeNoSpeechHeard,
   intakeOpeningSpeech,
   intakePinPromptSpeech,
+  resolveIntakeCompleteSpeechForTwilio,
+  resolveIntakeTurnSpeechForTwilio,
 } from "@/lib/client-intake/voice-speech";
 import {
   getTwilioWebhookBaseUrl,
@@ -23,7 +26,6 @@ import {
   getClientIntakeLinkByToken,
 } from "@/lib/client-intake/validate-link";
 import { ensureClientIntakeVoicePin } from "@/lib/client-intake/ensure-voice-pin";
-import { clampForSpeech } from "@/lib/client-intake/assistant-message";
 
 type VoiceSessionState = {
   currentQuestionId?: string | null;
@@ -64,6 +66,10 @@ async function resolveLinkFromToken(token: string | null): Promise<ClientIntakeL
   const err = clientIntakeLinkError(link);
   if (err === "not_found" || err === "revoked" || err === "expired") return null;
   return ensureClientIntakeVoicePin(link);
+}
+
+function appendGoodbyeForHangup(spoken: string): string {
+  return /\bgoodbye[.!]?\s*$/i.test(spoken) ? spoken : `${spoken} Goodbye.`;
 }
 
 export async function handleTwilioIntakeWebhook(input: {
@@ -171,11 +177,12 @@ export async function handleTwilioIntakeWebhook(input: {
     }
 
     if (turnResult.complete) {
-      const closing =
-        turnResult.spokenMessage?.trim() ||
-        turnResult.assistantMessage?.trim() ||
-        intakeCompleteSpeech();
-      response.say(clampForSpeech(closing, 1500));
+      const spoken = turnResult.spokenMessage?.trim();
+      response.say(
+        spoken
+          ? clampForSpeech(appendGoodbyeForHangup(spoken), 1500)
+          : resolveIntakeCompleteSpeechForTwilio(turnResult.assistantMessage),
+      );
       response.hangup();
       return twimlXml(response);
     }
@@ -191,8 +198,11 @@ export async function handleTwilioIntakeWebhook(input: {
 
     const prompt = clampForSpeech(
       turnResult.spokenMessage?.trim() ||
-        turnResult.assistantMessage?.trim() ||
-        (next ? formatQuestionForSpeech(next) : intakeOpeningSpeech(meta.firmName, false)),
+        resolveIntakeTurnSpeechForTwilio({
+          assistantMessage: turnResult.assistantMessage,
+          nextQuestion: next ?? null,
+          openingFallback: intakeOpeningSpeech(meta.firmName, false),
+        }),
       1500,
     );
 
