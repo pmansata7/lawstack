@@ -20,6 +20,7 @@ type AdaptiveTurnParsed = {
   complete?: boolean;
   assistantMessage?: string;
   spokenMessage?: string;
+  spokenVariant?: string | null;
   coverage?: { answeredQuestionIds?: string[]; missingCategories?: string[] };
   nextQuestions?: Array<{ id: string; prompt: string; whyItMatters?: string }>;
   suggestedFacts?: Array<{ statement: string; category: string }>;
@@ -170,7 +171,7 @@ export async function runAdaptiveIntakeTurn(
   const complete = Boolean(parsed.complete);
   const { assistantMessage, spokenMessage } = resolveAssistantMessages({
     assistantMessage: parsed.assistantMessage,
-    spokenMessage: parsed.spokenMessage,
+    spokenMessage: parsed.spokenMessage ?? parsed.spokenVariant ?? null,
     complete,
     nextQuestions,
   });

@@ -266,6 +266,7 @@ async function runStandaloneClientIntakeTurn(
     complete?: boolean;
     assistantMessage?: string;
     spokenMessage?: string;
+    spokenVariant?: string | null;
     coverage?: { answeredQuestionIds?: string[]; missingCategories?: string[] };
     nextQuestions?: ClientIntakeQuestion[];
     suggestedFacts?: Array<{ statement: string; category: string }>;
@@ -306,7 +307,7 @@ async function runStandaloneClientIntakeTurn(
 
   const { assistantMessage, spokenMessage } = resolveAssistantMessages({
     assistantMessage: parsed.assistantMessage,
-    spokenMessage: parsed.spokenMessage,
+    spokenMessage: parsed.spokenMessage ?? parsed.spokenVariant ?? null,
     complete,
     nextQuestions: nextQuestionsResolved,
   });
