@@ -97,5 +97,7 @@ export async function POST(
     nextQuestions: result.nextQuestions,
     evidenceRequests: result.evidenceRequests,
     progress: result.progress,
+    assistantMessage: result.assistantMessage,
+    transcript: result.transcript,
   });
 }
