@@ -14,23 +14,8 @@ import { persistSuggestedFacts } from "@/lib/adaptive-intake/persist-suggested-f
 import { persistSuggestedTimelineEntries } from "@/lib/adaptive-intake/persist-suggested-timeline";
 import { parseAiJson, resolveOrgAiProvider } from "@/lib/drafting/resolve-ai-provider";
 import type { IAiProvider } from "@/lib/ai/provider";
-
-type AdaptiveTurnParsed = {
-  complete?: boolean;
-  coverage?: { answeredQuestionIds?: string[]; missingCategories?: string[] };
-  nextQuestions?: Array<{ id: string; prompt: string; whyItMatters?: string }>;
-  suggestedFacts?: Array<{ statement: string; category: string }>;
-  evidenceRequests?: Array<{ title: string; reason: string }>;
-};
-
-function parseAdaptiveTurnJson(content: string): AdaptiveTurnParsed {
-  try {
-    return parseAiJson(content) as AdaptiveTurnParsed;
-  } catch {
-    console.warn("Adaptive intake: could not parse model JSON");
-    return {};
-  }
-}
+import { resolveAssistantMessages } from "@/lib/client-intake/assistant-message";
+import { parseAdaptiveTurnJson } from "@/lib/adaptive-intake/parse-adaptive-turn";
 
 type SessionMessage = { role: "user" | "assistant" | "system"; content: string };
 
@@ -164,7 +149,17 @@ export async function runAdaptiveIntakeTurn(
     await persistSuggestedFacts(caseId, parsed.suggestedFacts);
   }
 
-  const phase = parsed.complete ? "complete" : "active";
+  const complete = Boolean(parsed.complete);
+  const { assistantMessage, spokenMessage } = resolveAssistantMessages({
+    assistantMessage: parsed.assistantMessage,
+    spokenMessage: parsed.spokenMessage ?? parsed.spokenVariant ?? null,
+    complete,
+    nextQuestions,
+  });
+
+  messages.push({ role: "assistant", content: assistantMessage });
+
+  const phase = complete ? "complete" : "active";
   const updated = await prisma.intakeSession.update({
     where: { caseId },
     data: {
@@ -177,8 +172,10 @@ export async function runAdaptiveIntakeTurn(
 
   return {
     session: updated,
-    complete: Boolean(parsed.complete),
+    complete,
     nextQuestions,
     evidenceRequests: parsed.evidenceRequests ?? [],
+    assistantMessage,
+    spokenMessage,
   };
 }

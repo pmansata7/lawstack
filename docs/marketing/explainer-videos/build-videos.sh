@@ -89,6 +89,26 @@ build_workflow() {
   mux_audio "$tmp/slides.mp4" "$audio" "$OUT/lawstack-explainer-workflow.mp4"
 }
 
+build_intake() {
+  local audio="$ROOT/audio/intake.wav"
+  [[ -f "$audio" ]] || { echo "Missing $audio (Runway TTS — see scripts.md §4)"; return 1; }
+  local total
+  total=$(dur_audio "$audio")
+  local d1 d2
+  d1=$(python3 -c "print(round($total*0.45, 3))")
+  d2=$(python3 -c "print(round($total-$d1, 3))")
+  local tmp="$ROOT/.tmp-intake"
+  mkdir -p "$tmp"
+  slide_video "$ROOT/lawstack-features.png" "$d1" "$tmp/s1.mp4"
+  slide_video "$ROOT/lawstack-workflow.png" "$d2" "$tmp/s2.mp4"
+  printf "file '%s'\nfile '%s'\n" "$tmp/s1.mp4" "$tmp/s2.mp4" >"$tmp/list.txt"
+  concat_slides "$tmp/list.txt" "$tmp/slides.mp4"
+  mux_audio "$tmp/slides.mp4" "$audio" "$OUT/lawstack-explainer-intake.mp4"
+  ffmpeg -y -hide_banner -loglevel error \
+    -i "$ROOT/lawstack-features.png" -vf "scale=${W}:${H}" -frames:v 1 -q:v 3 \
+    "$OUT/poster-intake.jpg"
+}
+
 build_hook() {
   local audio="$ROOT/audio/hook.wav"
   [[ -f "$audio" ]] || { echo "Missing $audio"; return 1; }
@@ -108,7 +128,8 @@ build_poster() {
 
 build_overview
 build_workflow
+build_intake
 build_hook
 build_poster
 echo "Wrote:"
-ls -la "$OUT"/*.mp4 "$OUT/poster-overview.jpg"
+ls -la "$OUT"/*.mp4 "$OUT"/poster-*.jpg

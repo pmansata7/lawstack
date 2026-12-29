@@ -1,0 +1,162 @@
+/** Shared user-facing copy when intake AI or route throttling blocks a turn. */
+export const PUBLIC_INTAKE_BUSY_MESSAGE =
+  "Intake is busy right now. Please wait a moment and try again.";
+
+export type RetryableAiErrorInfo = {
+  retryable: boolean;
+  retryAfterMs?: number;
+};
+
+function asRecord(error: unknown): Record<string, unknown> | null {
+  if (!error || typeof error !== "object") return null;
+  return error as Record<string, unknown>;
+}
+
+function parseRetryAfterMs(value: unknown): number | undefined {
+  if (value === undefined || value === null) return undefined;
+  const raw = String(value).trim();
+  if (!raw) return undefined;
+  const seconds = Number(raw);
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return Math.min(Math.ceil(seconds * 1000), 60_000);
+  }
+  const dateMs = Date.parse(raw);
+  if (Number.isFinite(dateMs)) {
+    return Math.min(Math.max(dateMs - Date.now(), 0), 60_000);
+  }
+  return undefined;
+}
+
+function headerRetryAfterMs(error: Record<string, unknown>): number | undefined {
+  const headers = error.headers;
+  if (!headers || typeof headers !== "object") return undefined;
+  const get =
+    "get" in headers && typeof (headers as { get: unknown }).get === "function"
+      ? ((headers as { get: (name: string) => unknown }).get.bind(headers) as (
+          name: string,
+        ) => unknown)
+      : null;
+  if (get) {
+    return parseRetryAfterMs(get("retry-after"));
+  }
+  if ("retry-after" in headers) {
+    return parseRetryAfterMs((headers as { "retry-after"?: unknown })["retry-after"]);
+  }
+  return undefined;
+}
+
+/**
+ * Detects provider rate limits, overload, and transient upstream unavailability.
+ */
+export function getRetryableAiCompletionError(
+  error: unknown,
+): RetryableAiErrorInfo {
+  const rec = asRecord(error);
+  if (!rec) {
+    return { retryable: false };
+  }
+
+  const status = rec.status ?? rec.statusCode;
+  const statusNum =
+    typeof status === "number"
+      ? status
+      : typeof status === "string"
+        ? Number(status)
+        : NaN;
+
+  if (statusNum === 429 || statusNum === 503 || statusNum === 529) {
+    return {
+      retryable: true,
+      retryAfterMs: headerRetryAfterMs(rec) ?? (statusNum === 429 ? 2000 : 1500),
+    };
+  }
+
+  const type = String(rec.type ?? rec.code ?? "").toLowerCase();
+  if (
+    type === "rate_limit_error" ||
+    type === "overloaded_error" ||
+    type === "throttlingexception" ||
+    type === "too_many_requests"
+  ) {
+    return {
+      retryable: true,
+      retryAfterMs: headerRetryAfterMs(rec) ?? 2000,
+    };
+  }
+
+  const message = String(rec.message ?? (error instanceof Error ? error.message : "")).toLowerCase();
+  if (
+    message.includes("rate_limit") ||
+    message.includes("rate limit") ||
+    message.includes("too many requests") ||
+    message.includes("overloaded") ||
+    message.includes("temporarily unavailable")
+  ) {
+    return {
+      retryable: true,
+      retryAfterMs: headerRetryAfterMs(rec) ?? 2000,
+    };
+  }
+
+  const nested = rec.error;
+  if (nested && typeof nested === "object") {
+    const nestedInfo = getRetryableAiCompletionError(nested);
+    if (nestedInfo.retryable) return nestedInfo;
+  }
+
+  const cause = rec.cause;
+  if (cause) {
+    const causeInfo = getRetryableAiCompletionError(cause);
+    if (causeInfo.retryable) return causeInfo;
+  }
+
+  return { retryable: false };
+}
+
+export function isRetryableAiCompletionError(error: unknown): boolean {
+  return getRetryableAiCompletionError(error).retryable;
+}
+
+export function isProviderRateLimitStyleError(error: unknown): boolean {
+  return getRetryableAiCompletionError(error).retryable;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export type AiCompletionRetryOptions = {
+  maxAttempts?: number;
+  baseDelayMs?: number;
+  maxDelayMs?: number;
+};
+
+/**
+ * Retries an AI completion call on HTTP 429/503 and provider overload signals.
+ */
+export async function withAiCompletionRetry<T>(
+  operation: () => Promise<T>,
+  options?: AiCompletionRetryOptions,
+): Promise<T> {
+  const maxAttempts = options?.maxAttempts ?? 4;
+  const baseDelayMs = options?.baseDelayMs ?? 500;
+  const maxDelayMs = options?.maxDelayMs ?? 12_000;
+
+  let lastError: unknown;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      return await operation();
+    } catch (error) {
+      lastError = error;
+      const info = getRetryableAiCompletionError(error);
+      if (!info.retryable || attempt >= maxAttempts - 1) {
+        throw error;
+      }
+      const exponential = Math.min(baseDelayMs * 2 ** attempt, maxDelayMs);
+      const jitter = Math.floor(Math.random() * 200);
+      const delay = info.retryAfterMs ?? exponential + jitter;
+      await sleep(delay);
+    }
+  }
+  throw lastError;
+}

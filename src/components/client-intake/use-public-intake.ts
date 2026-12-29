@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import type { IntakeTranscriptEntry } from "@/lib/client-intake/transcript";
+
+export type { IntakeTranscriptEntry };
 
 export type IntakeQuestion = {
   id: string;
@@ -27,6 +30,7 @@ export type IntakeMeta = {
   pendingQuestions: IntakeQuestion[];
   evidenceNeeds: Array<{ title: string; reason: string }>;
   intakeAvailable?: boolean;
+  transcript?: IntakeTranscriptEntry[];
   voice?: IntakeVoiceMeta;
 };
 
@@ -40,6 +44,7 @@ export function usePublicIntake(token: string) {
   const [evidenceNeeds, setEvidenceNeeds] = useState<IntakeMeta["evidenceNeeds"]>([]);
   const [unavailable, setUnavailable] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [transcript, setTranscript] = useState<IntakeTranscriptEntry[]>([]);
 
   const loadMeta = useCallback(async () => {
     const res = await fetch(`/api/public/intake/${token}`);
@@ -54,6 +59,7 @@ export function usePublicIntake(token: string) {
     setComplete(m.complete);
     setProgress(m.progress ?? 0);
     setEvidenceNeeds(m.evidenceNeeds ?? []);
+    setTranscript(m.transcript ?? []);
     setUnavailable(false);
   }, [token]);
 
@@ -69,22 +75,42 @@ export function usePublicIntake(token: string) {
     async (payload: {
       narrative?: string;
       answer?: { questionId: string; answer: string };
+      fromVoice?: boolean;
+      voiceSttPath?: "browser" | "whisper";
     }) => {
       setSubmitting(true);
       setSubmitError(null);
-      try {
+
+      const postTurn = async (allowRetryOn429: boolean) => {
         const res = await fetch(`/api/public/intake/${token}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
+        if (res.status === 429 && allowRetryOn429) {
+          const retryAfterRaw = res.headers.get("Retry-After");
+          const retryAfterSec = retryAfterRaw ? Number(retryAfterRaw) : NaN;
+          const waitMs = Number.isFinite(retryAfterSec)
+            ? Math.min(Math.max(retryAfterSec, 1), 15) * 1000
+            : 2000;
+          await new Promise((resolve) => setTimeout(resolve, waitMs));
+          return postTurn(false);
+        }
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error ?? "Could not save your answers");
+        return data;
+      };
+
+      try {
+        const data = await postTurn(true);
         setQuestions(data.nextQuestions ?? []);
         setComplete(Boolean(data.complete));
         setProgress(data.progress ?? (data.complete ? 100 : progress));
         if (data.evidenceRequests?.length) {
           setEvidenceNeeds(data.evidenceRequests);
+        }
+        if (Array.isArray(data.transcript)) {
+          setTranscript(data.transcript);
         }
         if (data.complete) {
           await loadMeta();
@@ -93,6 +119,9 @@ export function usePublicIntake(token: string) {
           complete: boolean;
           nextQuestions: IntakeQuestion[];
           progress: number;
+          assistantMessage?: string | null;
+          spokenMessage?: string | null;
+          transcript?: IntakeTranscriptEntry[];
         };
       } catch (e) {
         const message = e instanceof Error ? e.message : "Something went wrong";
@@ -116,6 +145,7 @@ export function usePublicIntake(token: string) {
     evidenceNeeds,
     unavailable,
     submitError,
+    transcript,
     loadMeta,
     submitTurn,
     setQuestions,

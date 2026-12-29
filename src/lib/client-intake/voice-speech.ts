@@ -18,8 +18,67 @@ export function formatQuestionForSpeech(q: ClientIntakeQuestion): string {
   return q.prompt;
 }
 
+/** Matches `CompleteCard` copy in public-intake-flow (web type UI). */
+export function intakeCompleteClosingText(): string {
+  return "Thank you. We have what we need for now. Your legal team will review your answers and reach out if anything else is needed.";
+}
+
 export function intakeCompleteSpeech(): string {
-  return "Thank you. We have what we need for now. Your legal team will review your answers and reach out if anything else is needed. Goodbye.";
+  return `${intakeCompleteClosingText()} Goodbye.`;
+}
+
+/** Twilio `<Say>` stays readable; hard cap avoids TTS timeouts on long assistant lines. */
+const TWILIO_SAY_MAX_CHARS = 500;
+
+export function formatAssistantMessageForSpeech(
+  message: string,
+  maxChars: number = TWILIO_SAY_MAX_CHARS,
+): string {
+  const trimmed = message.replace(/\s+/g, " ").trim();
+  if (trimmed.length <= maxChars) return trimmed;
+  const slice = trimmed.slice(0, maxChars);
+  const lastSpace = slice.lastIndexOf(" ");
+  const shortened = (lastSpace > maxChars * 0.6 ? slice.slice(0, lastSpace) : slice).trim();
+  return `${shortened}…`;
+}
+
+function assistantMessageIncludesQuestion(assistant: string, prompt: string): boolean {
+  const normalizedAssistant = assistant.toLowerCase();
+  const normalizedPrompt = prompt.trim().toLowerCase();
+  if (!normalizedPrompt) return true;
+  const snippet = normalizedPrompt.slice(0, Math.min(32, normalizedPrompt.length));
+  return (
+    normalizedAssistant.includes(normalizedPrompt) ||
+    (snippet.length >= 8 && normalizedAssistant.includes(snippet))
+  );
+}
+
+/** Text for Twilio `<Say>` after a non-complete public intake turn. */
+export function resolveIntakeTurnSpeechForTwilio(input: {
+  assistantMessage?: string | null;
+  nextQuestion?: ClientIntakeQuestion | null;
+  openingFallback: string;
+}): string {
+  const assistant = input.assistantMessage?.trim();
+  const next = input.nextQuestion ?? null;
+  const questionSpeech = next ? formatQuestionForSpeech(next) : null;
+
+  if (assistant && next && questionSpeech) {
+    if (!assistantMessageIncludesQuestion(assistant, next.prompt)) {
+      return formatAssistantMessageForSpeech(`${assistant} ${questionSpeech}`);
+    }
+  }
+
+  if (assistant) return formatAssistantMessageForSpeech(assistant);
+  if (questionSpeech) return questionSpeech;
+  return input.openingFallback;
+}
+
+/** Closing `<Say>` on complete — matches web assistant line plus phone goodbye. */
+export function resolveIntakeCompleteSpeechForTwilio(assistantMessage?: string | null): string {
+  const closing = assistantMessage?.trim() || intakeCompleteClosingText();
+  const withGoodbye = /\bgoodbye[.!]?\s*$/i.test(closing) ? closing : `${closing} Goodbye.`;
+  return formatAssistantMessageForSpeech(withGoodbye);
 }
 
 export function intakeErrorSpeech(message: string): string {
