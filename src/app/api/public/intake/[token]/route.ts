@@ -13,6 +13,7 @@ import {
 import { buildPublicIntakeTurnResponse } from "@/lib/client-intake/public-turn-response";
 import { parsePublicIntakeVoiceSttPath } from "@/lib/client-intake/public-turn-request";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { PUBLIC_INTAKE_BUSY_MESSAGE } from "@/lib/client-intake/public-turn-errors";
 
 export const maxDuration = 60;
 
@@ -26,7 +27,7 @@ function clientIp(req: NextRequest): string {
 
 function rateLimitedResponse(retryAfterSec: number) {
   return NextResponse.json(
-    { error: "Too many requests. Please wait a moment and try again." },
+    { error: PUBLIC_INTAKE_BUSY_MESSAGE },
     {
       status: 429,
       headers: { "Retry-After": String(retryAfterSec) },
@@ -58,7 +59,7 @@ export async function POST(
 ) {
   const { token } = await params;
   const ip = clientIp(req);
-  const limit = checkRateLimit(`public-intake:${token}:${ip}`, 24, 60_000);
+  const limit = checkRateLimit(`public-intake:${token}:${ip}`, 60, 60_000);
   if (!limit.allowed) {
     return rateLimitedResponse(limit.retryAfterSec ?? 60);
   }
