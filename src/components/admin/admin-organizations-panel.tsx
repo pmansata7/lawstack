@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Building2, Loader2, ShieldCheck, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -70,7 +69,6 @@ export function AdminOrganizationsPanel({
 }: {
   superAdminEmail: string;
 }) {
-  const router = useRouter();
   const [organizations, setOrganizations] = useState<
     AdminOrganizationRow[] | null
   >(null);
@@ -146,7 +144,6 @@ export function AdminOrganizationsPanel({
           includeOwnerSuffix: true,
         })}`,
       );
-      router.refresh();
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Failed to update member role.",

@@ -51,11 +51,11 @@ export async function DELETE(
   }
   const { id } = await params;
 
-  const existing = await prisma.firmTemplate.findFirst({
+  const deleted = await prisma.firmTemplate.deleteMany({
     where: { id, organizationId: session.orgId },
   });
-  if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
-
-  await prisma.firmTemplate.delete({ where: { id } });
+  if (deleted.count === 0) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
   return NextResponse.json({ ok: true });
 }

@@ -82,13 +82,24 @@ export async function POST(req: NextRequest) {
 
   const { email, role } = parsed.data;
 
-  const existingMember = await prisma.orgMember.findFirst({
-    where: {
-      organizationId: session.orgId,
-      email: { equals: email, mode: "insensitive" },
-    },
-    select: { id: true },
-  });
+  const [existingMember, existingPending] = await Promise.all([
+    prisma.orgMember.findFirst({
+      where: {
+        organizationId: session.orgId,
+        email: { equals: email, mode: "insensitive" },
+      },
+      select: { id: true },
+    }),
+    prisma.orgInvitation.findFirst({
+      where: {
+        organizationId: session.orgId,
+        email: { equals: email, mode: "insensitive" },
+        status: "PENDING",
+      },
+      orderBy: { createdAt: "desc" },
+      select: { id: true },
+    }),
+  ]);
 
   if (existingMember) {
     return NextResponse.json(
@@ -99,14 +110,6 @@ export async function POST(req: NextRequest) {
 
   const token = generateInvitationToken();
   const expiresAt = getInvitationExpiryDate();
-  const existingPending = await prisma.orgInvitation.findFirst({
-    where: {
-      organizationId: session.orgId,
-      email: { equals: email, mode: "insensitive" },
-      status: "PENDING",
-    },
-    orderBy: { createdAt: "desc" },
-  });
 
   const invitation = existingPending
     ? await prisma.orgInvitation.update({

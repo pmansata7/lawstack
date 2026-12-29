@@ -9,12 +9,16 @@ import {
   hasPlatformCredentialsForProvider,
   isValidAiProvider,
   type AiProvider,
-} from "@/lib/ai/provider";
+} from "@/lib/ai/provider-config";
 import {
   getEffectivePlatformEnvDetails,
   PLATFORM_AI_CONFIG_ID,
+  seedPlatformAiConfigCache,
 } from "@/lib/ai/platform-config";
-import type { PlatformProviderCredentialStatus } from "@/lib/ai/platform-config-core";
+import type {
+  MergedPlatformEnvResult,
+  PlatformProviderCredentialStatus,
+} from "@/lib/ai/platform-config-core";
 import { encryptSecret } from "@/lib/security/secret-crypto";
 
 export { isValidAiProvider };
@@ -82,8 +86,9 @@ export interface UpdateOrgAiSettingInput {
   resetToPlatformDefault?: boolean;
 }
 
-export async function getPlatformEnvStatus(): Promise<PlatformEnvStatus> {
-  const details = await getEffectivePlatformEnvDetails();
+function buildPlatformEnvStatusFromDetails(
+  details: MergedPlatformEnvResult,
+): PlatformEnvStatus {
   const effectiveEnv = details.env;
 
   return {
@@ -131,6 +136,11 @@ export async function getPlatformEnvStatus(): Promise<PlatformEnvStatus> {
       },
     },
   };
+}
+
+export async function getPlatformEnvStatus(): Promise<PlatformEnvStatus> {
+  const details = await getEffectivePlatformEnvDetails();
+  return buildPlatformEnvStatusFromDetails(details);
 }
 
 function resolveEncryptedUpdate(
@@ -191,7 +201,7 @@ export async function updatePlatformAiConfigForSuperAdmin(
     input.clearBedrockCredentials,
   );
 
-  await prisma.platformAiConfig.upsert({
+  const upserted = await prisma.platformAiConfig.upsert({
     where: { id: PLATFORM_AI_CONFIG_ID },
     create: {
       id: PLATFORM_AI_CONFIG_ID,
@@ -218,7 +228,8 @@ export async function updatePlatformAiConfigForSuperAdmin(
     },
   });
 
-  return getPlatformEnvStatus();
+  const details = seedPlatformAiConfigCache(upserted);
+  return buildPlatformEnvStatusFromDetails(details);
 }
 
 export async function listOrganizationAiSettingsForSuperAdmin(): Promise<

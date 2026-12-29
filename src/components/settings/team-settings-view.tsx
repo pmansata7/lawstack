@@ -40,43 +40,42 @@ export function TeamSettingsView({ session }: { session: SessionSnapshot }) {
     void (async () => {
       try {
         const headers = await getAuthFetchHeaders();
-        const membersRes = await fetch("/api/settings/members", {
-          credentials: "same-origin",
-          headers,
-        });
+        const [membersRes, invRes] = await Promise.all([
+          fetch("/api/settings/members", {
+            credentials: "same-origin",
+            headers,
+          }),
+          canInvite
+            ? fetch("/api/settings/invitations", {
+                credentials: "same-origin",
+                headers,
+              })
+            : Promise.resolve(null),
+        ]);
+
         if (!membersRes.ok) {
           if (!cancelled) setLoadError(true);
           return;
         }
-        const membersData = (await membersRes.json()) as {
-          members?: TeamMemberRow[];
-        };
+        if (invRes && !invRes.ok) {
+          if (!cancelled) setLoadError(true);
+          return;
+        }
+
+        const [membersData, invData] = await Promise.all([
+          membersRes.json() as Promise<{ members?: TeamMemberRow[] }>,
+          invRes
+            ? (invRes.json() as Promise<{ invitations?: TeamInvitationRow[] }>)
+            : Promise.resolve({ invitations: [] }),
+        ]);
+
         if (cancelled) return;
         if (!membersData.members) {
           setLoadError(true);
           return;
         }
         setMembers(membersData.members);
-
-        if (!canInvite) {
-          setInvitations([]);
-          return;
-        }
-
-        const invRes = await fetch("/api/settings/invitations", {
-          credentials: "same-origin",
-          headers,
-        });
-        if (!invRes.ok) {
-          if (!cancelled) setLoadError(true);
-          return;
-        }
-        const invData = (await invRes.json()) as {
-          invitations?: TeamInvitationRow[];
-        };
-        if (!cancelled) {
-          setInvitations(invData.invitations ?? []);
-        }
+        setInvitations(invData.invitations ?? []);
       } catch {
         if (!cancelled) setLoadError(true);
       }

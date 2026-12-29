@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { invalidateWorkspaceOrgMetrics } from "@/components/dashboard/use-workspace-org-metrics";
 import {
   AlertTriangle,
   Building2,
@@ -203,8 +203,6 @@ export function AdminApiKeysPanel({
   platformEnv: initialPlatformEnv,
   initialOrganizations,
 }: AdminApiKeysPanelProps) {
-  const router = useRouter();
-
   // ─── Editable Platform AI defaults & keys ─────────────────────────
   const [platformEnv, setPlatformEnv] =
     useState<PlatformEnvStatus>(initialPlatformEnv);
@@ -368,7 +366,7 @@ export function AdminApiKeysPanel({
       } else {
         toast.success("Platform AI defaults & keys updated");
       }
-      router.refresh();
+      invalidateWorkspaceOrgMetrics();
     } catch (error) {
       toast.error(
         error instanceof Error
@@ -440,7 +438,7 @@ export function AdminApiKeysPanel({
           ? `${updated.organizationName} reset to platform default routing`
           : `Updated AI model routing for ${updated.organizationName}`,
       );
-      router.refresh();
+      invalidateWorkspaceOrgMetrics(updated.organizationId);
     } catch (error) {
       toast.error(
         error instanceof Error

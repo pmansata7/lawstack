@@ -5,7 +5,7 @@ import {
   isValidAiProvider,
   updateOrganizationAiSettingForSuperAdmin,
 } from "@/lib/admin/ai-settings-admin";
-import { hasExplicitOrgAiRouting } from "@/lib/ai/provider";
+import { hasExplicitOrgAiRouting } from "@/lib/ai/provider-config";
 import { prisma } from "@/lib/prisma";
 
 export async function PATCH(req: NextRequest) {
