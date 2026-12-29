@@ -23,6 +23,7 @@ import {
   getClientIntakeLinkByToken,
 } from "@/lib/client-intake/validate-link";
 import { ensureClientIntakeVoicePin } from "@/lib/client-intake/ensure-voice-pin";
+import { clampForSpeech } from "@/lib/client-intake/assistant-message";
 
 type VoiceSessionState = {
   currentQuestionId?: string | null;
@@ -170,7 +171,11 @@ export async function handleTwilioIntakeWebhook(input: {
     }
 
     if (turnResult.complete) {
-      response.say(intakeCompleteSpeech());
+      const closing =
+        turnResult.spokenMessage?.trim() ||
+        turnResult.assistantMessage?.trim() ||
+        intakeCompleteSpeech();
+      response.say(clampForSpeech(closing, 1500));
       response.hangup();
       return twimlXml(response);
     }
@@ -184,9 +189,12 @@ export async function handleTwilioIntakeWebhook(input: {
       data: { state: nextState as object },
     });
 
-    const prompt = next
-      ? formatQuestionForSpeech(next)
-      : intakeOpeningSpeech(meta.firmName, false);
+    const prompt = clampForSpeech(
+      turnResult.spokenMessage?.trim() ||
+        turnResult.assistantMessage?.trim() ||
+        (next ? formatQuestionForSpeech(next) : intakeOpeningSpeech(meta.firmName, false)),
+      1500,
+    );
 
     response.say(prompt);
     const gather = response.gather({

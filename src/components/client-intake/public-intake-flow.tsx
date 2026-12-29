@@ -104,7 +104,11 @@ export function PublicIntakeFlow({ token }: { token: string }) {
         </div>
 
         {!complete && transcript.length > 0 && (
-          <PublicIntakeTranscript entries={transcript} className="mt-7 sm:mt-8" />
+          <PublicIntakeTranscript
+            entries={transcript}
+            submitting={submitting}
+            className="mt-7 sm:mt-8"
+          />
         )}
 
         {!complete && (
@@ -191,45 +195,77 @@ export function PublicIntakeFlow({ token }: { token: string }) {
           </div>
         ) : (
           <div id="intake-type-panel" className="mt-8 space-y-6 sm:mt-10" role="tabpanel" aria-label="Type intake">
-            {questions.map((q) => (
-              <div key={q.id} className="space-y-2">
-                <Label className="text-sm font-medium text-navy-950">{q.prompt}</Label>
-                {q.whyItMatters && (
-                  <p className="text-xs leading-relaxed text-ink-600">{q.whyItMatters}</p>
-                )}
-                <Textarea
-                  rows={3}
-                  className="border-navy-950/15 bg-white shadow-none"
-                  value={answers[q.id] ?? ""}
-                  onChange={(e) =>
-                    setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
-                  }
-                />
-              </div>
-            ))}
-            {submitError && (
-              <p role="alert" className="text-sm text-red-700">
-                {submitError}
-              </p>
-            )}
-            <Button
-              type="button"
-              className="h-11 w-full bg-navy-950 hover:bg-navy-900 sm:h-10 sm:w-auto"
-              disabled={submitting}
-              onClick={() => {
-                const first = questions.find((q) => (answers[q.id] ?? "").trim());
-                if (!first) {
-                  toast.message("Answer at least one question to continue");
-                  return;
+            {transcript.length > 0 && questions[0] ? (
+              <TranscriptTypeReply
+                value={answers[questions[0].id] ?? ""}
+                onChange={(value) =>
+                  setAnswers((prev) => ({ ...prev, [questions[0].id]: value }))
                 }
-                void submitTurn({
-                  answer: { questionId: first.id, answer: answers[first.id] },
-                }).catch(() => {});
-              }}
-            >
-              {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Submit answers
-            </Button>
+                submitting={submitting}
+                submitError={submitError}
+                onSubmit={() => {
+                  const q = questions[0];
+                  const text = (answers[q.id] ?? "").trim();
+                  if (!text) {
+                    toast.message("Type your reply to continue");
+                    return;
+                  }
+                  void submitTurn({
+                    answer: { questionId: q.id, answer: text },
+                  })
+                    .then(() => {
+                      setAnswers((prev) => {
+                        const next = { ...prev };
+                        delete next[q.id];
+                        return next;
+                      });
+                    })
+                    .catch(() => {});
+                }}
+              />
+            ) : (
+              <>
+                {questions.map((q) => (
+                  <div key={q.id} className="space-y-2">
+                    <Label className="text-sm font-medium text-navy-950">{q.prompt}</Label>
+                    {q.whyItMatters && (
+                      <p className="text-xs leading-relaxed text-ink-600">{q.whyItMatters}</p>
+                    )}
+                    <Textarea
+                      rows={3}
+                      className="border-navy-950/15 bg-white shadow-none"
+                      value={answers[q.id] ?? ""}
+                      onChange={(e) =>
+                        setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
+                      }
+                    />
+                  </div>
+                ))}
+                {submitError && (
+                  <p role="alert" className="text-sm text-red-700">
+                    {submitError}
+                  </p>
+                )}
+                <Button
+                  type="button"
+                  className="h-11 w-full bg-navy-950 hover:bg-navy-900 sm:h-10 sm:w-auto"
+                  disabled={submitting}
+                  onClick={() => {
+                    const first = questions.find((q) => (answers[q.id] ?? "").trim());
+                    if (!first) {
+                      toast.message("Answer at least one question to continue");
+                      return;
+                    }
+                    void submitTurn({
+                      answer: { questionId: first.id, answer: answers[first.id] },
+                    }).catch(() => {});
+                  }}
+                >
+                  {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  Submit answers
+                </Button>
+              </>
+            )}
           </div>
         )}
 
@@ -239,6 +275,57 @@ export function PublicIntakeFlow({ token }: { token: string }) {
           </div>
         )}
       </main>
+    </div>
+  );
+}
+
+function TranscriptTypeReply({
+  value,
+  onChange,
+  submitting,
+  submitError,
+  onSubmit,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  submitting: boolean;
+  submitError: string | null;
+  onSubmit: () => void;
+}) {
+  const trimmed = value.trim();
+  return (
+    <div className="space-y-3">
+      <Label htmlFor="intake-type-reply" className="sr-only">
+        Your reply
+      </Label>
+      <Textarea
+        id="intake-type-reply"
+        rows={4}
+        className="resize-y border-navy-950/15 bg-white text-base shadow-none md:text-[15px]"
+        placeholder="Your reply…"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && trimmed && !submitting) {
+            e.preventDefault();
+            onSubmit();
+          }
+        }}
+      />
+      {submitError && (
+        <p role="alert" className="text-sm text-red-700">
+          {submitError}
+        </p>
+      )}
+      <Button
+        type="button"
+        className="h-11 w-full bg-navy-950 hover:bg-navy-900 sm:h-10 sm:w-auto"
+        disabled={submitting || !trimmed}
+        onClick={onSubmit}
+      >
+        {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+        Send
+      </Button>
     </div>
   );
 }

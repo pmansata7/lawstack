@@ -14,10 +14,13 @@ import { persistSuggestedFacts } from "@/lib/adaptive-intake/persist-suggested-f
 import { persistSuggestedTimelineEntries } from "@/lib/adaptive-intake/persist-suggested-timeline";
 import { parseAiJson, resolveOrgAiProvider } from "@/lib/drafting/resolve-ai-provider";
 import type { IAiProvider } from "@/lib/ai/provider";
+import { resolveAssistantMessages } from "@/lib/client-intake/assistant-message";
 
 type AdaptiveTurnParsed = {
   complete?: boolean;
   assistantMessage?: string;
+  spokenMessage?: string;
+  spokenVariant?: string | null;
   coverage?: { answeredQuestionIds?: string[]; missingCategories?: string[] };
   nextQuestions?: Array<{ id: string; prompt: string; whyItMatters?: string }>;
   suggestedFacts?: Array<{ statement: string; category: string }>;
@@ -166,13 +169,12 @@ export async function runAdaptiveIntakeTurn(
   }
 
   const complete = Boolean(parsed.complete);
-  const assistantMessage =
-    parsed.assistantMessage?.trim() ||
-    (complete
-      ? "Thank you. Your legal team will review what you shared and follow up if anything else is needed."
-      : nextQuestions[0]
-        ? `Thanks for sharing that. ${nextQuestions[0].prompt}`
-        : "Thanks — when you're ready, share a bit more detail.");
+  const { assistantMessage, spokenMessage } = resolveAssistantMessages({
+    assistantMessage: parsed.assistantMessage,
+    spokenMessage: parsed.spokenMessage ?? parsed.spokenVariant ?? null,
+    complete,
+    nextQuestions,
+  });
 
   messages.push({ role: "assistant", content: assistantMessage });
 
@@ -193,5 +195,6 @@ export async function runAdaptiveIntakeTurn(
     nextQuestions,
     evidenceRequests: parsed.evidenceRequests ?? [],
     assistantMessage,
+    spokenMessage,
   };
 }

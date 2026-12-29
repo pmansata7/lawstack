@@ -9,9 +9,7 @@ import {
   TranscriptionNotConfiguredError,
 } from "@/lib/transcripts/transcribe-audio";
 
-export const maxDuration = 120;
-
-const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
+export const maxDuration = 60;
 
 function clientIp(req: NextRequest): string {
   return (
@@ -27,7 +25,7 @@ export async function POST(
 ) {
   const { token } = await params;
   const ip = clientIp(req);
-  const limit = checkRateLimit(`public-intake-transcribe:${token}:${ip}`, 40, 60_000);
+  const limit = checkRateLimit(`public-intake-transcribe:${token}:${ip}`, 30, 60_000);
   if (!limit.allowed) {
     return NextResponse.json({ error: "Too many requests." }, { status: 429 });
   }
@@ -38,34 +36,29 @@ export async function POST(
     return NextResponse.json({ error: "Unavailable." }, { status: 404 });
   }
 
-  const formData = await req.formData().catch(() => null);
-  const file = formData?.get("file");
-  if (!file || typeof file === "string") {
-    return NextResponse.json({ error: "A valid audio file is required." }, { status: 400 });
+  const form = await req.formData().catch(() => null);
+  const file = form?.get("audio");
+  if (!file || !(file instanceof Blob) || file.size === 0) {
+    return NextResponse.json({ error: "Missing audio recording." }, { status: 400 });
   }
-
-  const buffer = Buffer.from(await file.arrayBuffer());
-  if (buffer.byteLength === 0) {
-    return NextResponse.json({ error: "Empty recording." }, { status: 400 });
-  }
-  if (buffer.byteLength > MAX_AUDIO_BYTES) {
+  if (file.size > 12 * 1024 * 1024) {
     return NextResponse.json({ error: "Recording is too large." }, { status: 400 });
   }
 
-  const fileName =
-    typeof file.name === "string" && file.name.trim() ? file.name.trim() : "recording.webm";
-  const mimeType = typeof file.type === "string" && file.type.trim() ? file.type : "audio/webm";
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const name =
+    file instanceof File && file.name ? file.name : "intake-utterance.webm";
 
   try {
-    const transcribed = await transcribeAudioBuffer(
+    const result = await transcribeAudioBuffer(
       link.organizationId,
       buffer,
-      fileName,
-      mimeType,
+      name,
+      file.type || "audio/webm",
     );
-    const text = transcribed.content.trim();
+    const text = result.content.trim();
     if (!text) {
-      return NextResponse.json({ error: "Could not detect speech." }, { status: 422 });
+      return NextResponse.json({ error: "Could not make out any speech." }, { status: 422 });
     }
     return NextResponse.json({ text });
   } catch (error) {
