@@ -17,7 +17,8 @@ Scripts: [`scripts.md`](./scripts.md)
 
 ```bash
 # Narration WAVs live in audio/ (or replace with new takes).
-# Intake slides: node docs/marketing/explainer-videos/render-intake-slides.mjs
+# Intake slides (needs root `sharp` from package.json):
+#   node docs/marketing/explainer-videos/render-intake-slides.mjs
 docs/marketing/explainer-videos/build-videos.sh
 ```
 

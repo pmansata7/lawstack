@@ -100,14 +100,24 @@ build_intake() {
   done
   local total
   total=$(dur_audio "$audio")
-  local d
-  d=$(python3 -c "print(round($total/4, 3))")
+  local d1 d2 d3 d4
+  read -r d1 d2 d3 d4 < <(
+    python3 -c "
+import math
+total = float('${total}')
+# Weights follow narration length per step (see scripts.md §4).
+weights = [0.22, 0.24, 0.26, 0.28]
+durs = [round(total * w, 3) for w in weights]
+durs[-1] = round(total - sum(durs[:-1]), 3)
+print(' '.join(str(d) for d in durs))
+"
+  )
   local tmp="$ROOT/.tmp-intake"
   mkdir -p "$tmp"
-  slide_video "$ROOT/lawstack-intake-step-01.png" "$d" "$tmp/s1.mp4"
-  slide_video "$ROOT/lawstack-intake-step-02.png" "$d" "$tmp/s2.mp4"
-  slide_video "$ROOT/lawstack-intake-step-03.png" "$d" "$tmp/s3.mp4"
-  slide_video "$ROOT/lawstack-intake-step-04.png" "$d" "$tmp/s4.mp4"
+  slide_video "$ROOT/lawstack-intake-step-01.png" "$d1" "$tmp/s1.mp4"
+  slide_video "$ROOT/lawstack-intake-step-02.png" "$d2" "$tmp/s2.mp4"
+  slide_video "$ROOT/lawstack-intake-step-03.png" "$d3" "$tmp/s3.mp4"
+  slide_video "$ROOT/lawstack-intake-step-04.png" "$d4" "$tmp/s4.mp4"
   printf "file '%s'\nfile '%s'\nfile '%s'\nfile '%s'\n" \
     "$tmp/s1.mp4" "$tmp/s2.mp4" "$tmp/s3.mp4" "$tmp/s4.mp4" >"$tmp/list.txt"
   concat_slides "$tmp/list.txt" "$tmp/slides.mp4"

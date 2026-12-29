@@ -32,7 +32,7 @@ const STEPS = [
     icon: Users,
     title: "Your firm reviews",
     description:
-      "Answers land in your matter. Counsel reaches out only if something else is needed.",
+      "Answers land in your matter—not a third-party lead broker. Counsel reaches out only if needed.",
   },
 ] as const;
 
