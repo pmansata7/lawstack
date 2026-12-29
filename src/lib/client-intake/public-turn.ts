@@ -4,16 +4,29 @@ import {
   runClientIntakeTurn,
 } from "@/lib/client-intake/service";
 import { logAnalyticsEvent } from "@/lib/analytics/log-event";
+import {
+  logIntakeTurnLatency,
+  logIntakeVoiceSttPath,
+  type IntakeVoiceSttPath,
+} from "@/lib/client-intake/intake-analytics";
+import { resolveIntakeVoiceSttPathForTelemetry } from "@/lib/client-intake/public-turn-request";
 import { classifyPublicIntakeTurnError } from "@/lib/client-intake/public-turn-errors";
 import {
   CLIENT_INTAKE_UNAVAILABLE_MESSAGE,
   PlatformClientIntakeNotConfiguredError,
 } from "@/lib/client-intake/resolve-ai-provider";
+import { publicIntakeTurnValidationError } from "@/lib/client-intake/public-turn-validation";
 
 export type PublicIntakeTurnInput = {
   narrative?: string;
   answer?: { questionId: string; answer: string };
+  /** When true, allow shorter first narrative (voice transcription). */
+  fromVoice?: boolean;
+  /** Optional client telemetry for voice STT path (browser vs whisper). */
+  voiceSttPath?: IntakeVoiceSttPath;
 };
+
+export { publicIntakeTurnValidationError } from "@/lib/client-intake/public-turn-validation";
 
 export type PublicIntakeTurnResult =
   | {
@@ -22,6 +35,9 @@ export type PublicIntakeTurnResult =
       nextQuestions: Array<{ id: string; prompt: string; whyItMatters?: string }>;
       evidenceRequests: Array<{ title: string; reason: string }>;
       progress: number;
+      assistantMessage: string | null;
+      spokenMessage: string | null;
+      transcript: Array<{ role: "user" | "assistant"; text: string }>;
     }
   | { ok: false; status: number; error: string };
 
@@ -37,21 +53,27 @@ export async function executePublicIntakeTurn(
       }
     : undefined;
 
-  if (!narrative && !answer) {
-    return { ok: false, status: 400, error: "Send a narrative or an answer to continue." };
-  }
-
-  if (narrative && narrative.length < 20 && !answer) {
-    return {
-      ok: false,
-      status: 400,
-      error: "Please share a bit more detail (at least 20 characters).",
-    };
+  const validationError = publicIntakeTurnValidationError(input);
+  if (validationError) {
+    return { ok: false, status: 400, error: validationError };
   }
 
   try {
+    const turnStarted = Date.now();
     const wasPending = link.status === "PENDING";
     const result = await runClientIntakeTurn(link, { narrative, answer });
+    const latencyMs = Date.now() - turnStarted;
+    const sttPath = resolveIntakeVoiceSttPathForTelemetry(input);
+
+    void logIntakeVoiceSttPath(link.organizationId, link.createdByUserId, sttPath, {
+      linkId: link.id,
+      caseId: link.caseId,
+    });
+    void logIntakeTurnLatency(link.organizationId, link.createdByUserId, latencyMs, {
+      linkId: link.id,
+      caseId: link.caseId,
+      complete: result.complete,
+    });
 
     if (wasPending) {
       await logAnalyticsEvent(
@@ -82,6 +104,9 @@ export async function executePublicIntakeTurn(
       nextQuestions: result.nextQuestions ?? [],
       evidenceRequests: result.evidenceRequests ?? [],
       progress: result.progress ?? (result.complete ? 100 : 0),
+      assistantMessage: result.assistantMessage ?? null,
+      spokenMessage: result.spokenMessage ?? null,
+      transcript: result.transcript ?? [],
     };
   } catch (error) {
     if (error instanceof PlatformClientIntakeNotConfiguredError) {

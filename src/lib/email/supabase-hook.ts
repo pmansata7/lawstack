@@ -6,14 +6,9 @@ import {
   renderMagicLinkEmail,
   renderReauthenticationEmail,
   renderResetPasswordEmail,
+  renderSecurityNoticeEmail,
   type RenderedEmail,
 } from "./templates.ts";
-import {
-  renderCalloutBanner,
-  renderEmailLayout,
-  renderParagraph,
-  renderPrimaryButton,
-} from "./layout.ts";
 
 export interface SupabaseAuthHookPayload {
   user: {
@@ -191,74 +186,6 @@ function readMetadataString(
 ): string | null {
   const value = metadata?.[key];
   return typeof value === "string" && value.trim() ? value.trim() : null;
-}
-
-function renderSecurityNotificationEmail(params: {
-  actionType: string;
-  recipientEmail: string;
-  siteUrl: string;
-}): RenderedEmail {
-  const cleanSiteUrl = params.siteUrl.replace(/\/$/, "");
-  const labelMap: Record<string, { subject: string; headline: string; body: string }> = {
-    password_changed_notification: {
-      subject: "Your Lawstack password was changed",
-      headline: "Your password was updated",
-      body: "This is a confirmation that the password on your Lawstack account was recently changed.",
-    },
-    email_changed_notification: {
-      subject: "Your Lawstack email address was changed",
-      headline: "Your sign-in email was updated",
-      body: "This is a confirmation that the email address associated with your Lawstack account was updated.",
-    },
-    phone_changed_notification: {
-      subject: "Your Lawstack phone number was changed",
-      headline: "Your phone number was updated",
-      body: "This is a confirmation that the phone number on your Lawstack account was updated.",
-    },
-    mfa_factor_enrolled_notification: {
-      subject: "Multi-factor authentication enabled on Lawstack",
-      headline: "Multi-factor authentication enabled",
-      body: "A new multi-factor authentication method was enrolled on your Lawstack account.",
-    },
-    mfa_factor_unenrolled_notification: {
-      subject: "Multi-factor authentication updated on Lawstack",
-      headline: "Multi-factor authentication removed",
-      body: "A multi-factor authentication method was removed from your Lawstack account.",
-    },
-  };
-
-  const info = labelMap[params.actionType] ?? {
-    subject: "Security notice for your Lawstack account",
-    headline: "Account security update",
-    body: "A security-related update was made to your Lawstack account.",
-  };
-
-  const html = renderEmailLayout({
-    previewText: info.body,
-    badge: "Security Notice",
-    kicker: "Account Activity",
-    headline: info.headline,
-    bodyHtml: [
-      renderParagraph(info.body),
-      renderPrimaryButton("Review account settings", `${cleanSiteUrl}/login`, "navy"),
-      renderCalloutBanner(
-        "If you did not make this change, reset your password immediately and contact your workspace administrator.",
-        "security",
-      ),
-    ].join(""),
-    footerNote: "Automated security alert from Lawstack.",
-    recipientEmail: params.recipientEmail,
-    siteUrl: cleanSiteUrl,
-  });
-
-  const text = `${info.subject}\n\n${info.body}\n\nIf you did not make this change, reset your password immediately at ${cleanSiteUrl}/forgot-password.\n\nLawstack · Facts first. Filings that hold up.`;
-
-  return {
-    subject: info.subject,
-    previewText: info.body,
-    html,
-    text,
-  };
 }
 
 /**
@@ -450,7 +377,7 @@ export function buildEmailsForSupabaseAuthHook(
         {
           to: user.email,
           actionType,
-          email: renderSecurityNotificationEmail({
+          email: renderSecurityNoticeEmail({
             actionType,
             recipientEmail: user.email,
             siteUrl,

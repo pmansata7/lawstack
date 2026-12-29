@@ -39,6 +39,9 @@ import {
 } from "@/lib/client-intake/voice-config";
 import { clientIntakeLinkAllowsDocumentUpload } from "@/lib/client-intake/document-upload-policy";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/admin";
+import { buildIntakeTranscript } from "@/lib/client-intake/transcript";
+import { resolveAssistantMessages } from "@/lib/client-intake/assistant-message";
+import { parseAdaptiveTurnJson } from "@/lib/adaptive-intake/parse-adaptive-turn";
 
 function mergeAccumulated(
   base: AccumulatedClientIntake,
@@ -89,6 +92,8 @@ export async function runClientIntakeTurn(
         },
       });
     }
+    const sessionMessages =
+      (result.session.messages as ClientIntakeSessionMessage[]) ?? [];
     return {
       complete: result.complete,
       nextQuestions: result.nextQuestions as ClientIntakeQuestion[],
@@ -99,6 +104,9 @@ export async function runClientIntakeTurn(
         result.nextQuestions?.length ?? 0,
         Boolean(result.complete),
       ),
+      assistantMessage: result.assistantMessage ?? null,
+      spokenMessage: result.spokenMessage ?? null,
+      transcript: buildIntakeTranscript(sessionMessages),
     };
   }
 
@@ -255,18 +263,7 @@ async function runStandaloneClientIntakeTurn(
     { temperature: 0.3, maxTokens: 3072 },
   );
 
-  let parsed: {
-    complete?: boolean;
-    coverage?: { answeredQuestionIds?: string[]; missingCategories?: string[] };
-    nextQuestions?: ClientIntakeQuestion[];
-    suggestedFacts?: Array<{ statement: string; category: string }>;
-    evidenceRequests?: EvidenceNeed[];
-  } = {};
-  try {
-    parsed = parseAiJson(adaptiveResult.content) as typeof parsed;
-  } catch {
-    console.warn("Client intake adaptive turn: could not parse model JSON");
-  }
+  const parsed = parseAdaptiveTurnJson(adaptiveResult.content);
 
   const fallbackQuestions = catalogFallbackQuestions(catalog, answeredIds);
   const nextQuestionsResolved = normalizeNextQuestions(
@@ -295,6 +292,15 @@ async function runStandaloneClientIntakeTurn(
   const phase = complete ? "complete" : "active";
   const evidenceNeeds = parsed.evidenceRequests ?? [];
 
+  const { assistantMessage, spokenMessage } = resolveAssistantMessages({
+    assistantMessage: parsed.assistantMessage,
+    spokenMessage: parsed.spokenMessage ?? parsed.spokenVariant ?? null,
+    complete,
+    nextQuestions: nextQuestionsResolved,
+  });
+
+  messages.push({ role: "assistant", content: assistantMessage });
+
   await prisma.clientIntakeLink.update({
     where: { id: link.id },
     data: {
@@ -322,6 +328,9 @@ async function runStandaloneClientIntakeTurn(
     evidenceRequests: evidenceNeeds,
     needsCaseSetup: false,
     progress: computeProgress(nextCoverage, nextQuestionsResolved.length, complete),
+    assistantMessage,
+    spokenMessage,
+    transcript: buildIntakeTranscript(messages),
   };
 }
 
@@ -348,6 +357,17 @@ export async function getPublicIntakeMeta(link: ClientIntakeLink) {
   const documentUploadEnabled =
     clientIntakeLinkAllowsDocumentUpload(withPin) && isSupabaseAdminConfigured();
 
+  let transcriptMessages = (withPin.intakeMessages as ClientIntakeSessionMessage[]) ?? [];
+  if (withPin.caseId) {
+    const session = await prisma.intakeSession.findUnique({
+      where: { caseId: withPin.caseId },
+      select: { messages: true },
+    });
+    if (session?.messages) {
+      transcriptMessages = session.messages as ClientIntakeSessionMessage[];
+    }
+  }
+
   return {
     firmName: org?.name ?? "Your law firm",
     caseTitle,
@@ -369,6 +389,7 @@ export async function getPublicIntakeMeta(link: ClientIntakeLink) {
             false,
           ),
     intakeAvailable,
+    transcript: buildIntakeTranscript(transcriptMessages),
     voice: voice.phoneEnabled
       ? {
           phoneNumber: voice.phoneNumber,
