@@ -32,13 +32,15 @@ export async function POST(
       ? relativePathRaw.trim()
       : null;
 
-  const caseData = await prisma.case.findFirst({
-    where: caseByIdWhere(session, id),
-    select: { id: true, organizationId: true },
-  });
+  const [caseData, supabase] = await Promise.all([
+    prisma.case.findFirst({
+      where: caseByIdWhere(session, id),
+      select: { id: true, organizationId: true },
+    }),
+    createSupabaseServerClient(),
+  ]);
   if (!caseData) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  const supabase = await createSupabaseServerClient();
   const result = await persistCaseEvidenceFile({
     organizationId: caseData.organizationId,
     caseId: id,
@@ -47,6 +49,7 @@ export async function POST(
     type: type ?? "DOCUMENT",
     relativePath,
     supabase,
+    skipCaseCheck: true,
   });
 
   if (!result.ok) {
@@ -65,21 +68,24 @@ export async function DELETE(
 
   const { id } = await params;
   const evidenceId = new URL(req.url).searchParams.get("id");
-
-  const caseData = await prisma.case.findFirst({
-    where: caseByIdWhere(session, id),
-  });
-  if (!caseData) return NextResponse.json({ error: "Not found" }, { status: 404 });
-
-  const evidence = await prisma.evidence.findUnique({
-    where: { id: evidenceId! },
-  });
-
-  if (evidence?.fileUrl) {
-    const supabase = await createSupabaseServerClient();
-    await supabase.storage.from("evidence").remove([evidence.fileUrl]);
+  if (!evidenceId) {
+    return NextResponse.json({ error: "Evidence id is required" }, { status: 400 });
   }
 
-  await prisma.evidence.delete({ where: { id: evidenceId! } });
+  const evidence = await prisma.evidence.findFirst({
+    where: { id: evidenceId, case: caseByIdWhere(session, id) },
+    select: { id: true, fileUrl: true },
+  });
+  if (!evidence) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  await Promise.all([
+    evidence.fileUrl
+      ? createSupabaseServerClient().then((supabase) =>
+          supabase.storage.from("evidence").remove([evidence.fileUrl!]),
+        )
+      : Promise.resolve(),
+    prisma.evidence.delete({ where: { id: evidence.id } }),
+  ]);
+
   return NextResponse.json({ success: true });
 }

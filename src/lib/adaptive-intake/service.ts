@@ -49,13 +49,25 @@ export async function runAdaptiveIntakeTurn(
   input: { narrative?: string; answer?: { questionId: string; answer: string } },
   options?: { getProvider?: (organizationId: string) => Promise<IAiProvider> },
 ) {
-  const caseData = await prisma.case.findFirst({
-    where: { id: caseId, organizationId },
-    include: { claims: true, facts: true },
-  });
+  const [caseData, session, provider] = await Promise.all([
+    prisma.case.findFirst({
+      where: { id: caseId, organizationId },
+      select: {
+        id: true,
+        title: true,
+        jurisdiction: true,
+        partyRole: true,
+        claims: { select: { claimType: true } },
+        facts: { select: { statement: true } },
+      },
+    }),
+    getOrCreateIntakeSession(caseId),
+    options?.getProvider
+      ? options.getProvider(organizationId)
+      : resolveOrgAiProvider(organizationId),
+  ]);
   if (!caseData) throw new Error("Case not found");
 
-  const session = await getOrCreateIntakeSession(caseId);
   const messages = (session.messages as SessionMessage[]) ?? [];
   const coverage = (session.coverage as { answeredQuestionIds?: string[] }) ?? {};
   const answeredIds = coverage.answeredQuestionIds ?? [];
@@ -65,10 +77,6 @@ export async function runAdaptiveIntakeTurn(
     caseData.partyRole === "DEFENDANT"
       ? getDefendantIntakeQuestions()
       : getIntakeQuestionsForClaims(claimTypes);
-
-  const provider = options?.getProvider
-    ? await options.getProvider(organizationId)
-    : await resolveOrgAiProvider(organizationId);
 
   if (input.answer) {
     const question = catalog.find((q) => q.id === input.answer!.questionId);
@@ -103,12 +111,14 @@ export async function runAdaptiveIntakeTurn(
       console.warn("Adaptive intake merge: could not parse model JSON");
     }
 
-    if (merged.factsToAdd?.length) {
-      await persistSuggestedFacts(caseId, merged.factsToAdd);
-    }
-    if (merged.timelineToAdd?.length) {
-      await persistSuggestedTimelineEntries(caseId, merged.timelineToAdd);
-    }
+    await Promise.all([
+      merged.factsToAdd?.length
+        ? persistSuggestedFacts(caseId, merged.factsToAdd)
+        : Promise.resolve(),
+      merged.timelineToAdd?.length
+        ? persistSuggestedTimelineEntries(caseId, merged.timelineToAdd)
+        : Promise.resolve(),
+    ]);
 
     if (!answeredIds.includes(input.answer.questionId)) {
       answeredIds.push(input.answer.questionId);
@@ -161,10 +171,6 @@ export async function runAdaptiveIntakeTurn(
     missingCategories: parsed.coverage?.missingCategories ?? [],
   };
 
-  if (parsed.suggestedFacts?.length) {
-    await persistSuggestedFacts(caseId, parsed.suggestedFacts);
-  }
-
   const complete = Boolean(parsed.complete);
   const assistantMessage =
     parsed.assistantMessage?.trim() ||
@@ -177,15 +183,20 @@ export async function runAdaptiveIntakeTurn(
   messages.push({ role: "assistant", content: assistantMessage });
 
   const phase = complete ? "complete" : "active";
-  const updated = await prisma.intakeSession.update({
-    where: { caseId },
-    data: {
-      messages,
-      pendingQuestions: nextQuestions,
-      coverage: nextCoverage,
-      phase,
-    },
-  });
+  const [updated] = await Promise.all([
+    prisma.intakeSession.update({
+      where: { caseId },
+      data: {
+        messages,
+        pendingQuestions: nextQuestions,
+        coverage: nextCoverage,
+        phase,
+      },
+    }),
+    parsed.suggestedFacts?.length
+      ? persistSuggestedFacts(caseId, parsed.suggestedFacts)
+      : Promise.resolve(),
+  ]);
 
   return {
     session: updated,

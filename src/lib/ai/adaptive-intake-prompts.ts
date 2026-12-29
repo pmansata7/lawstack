@@ -26,7 +26,7 @@ Prior Q&A:
 ${input.priorMessages.map((m) => `${m.role}: ${m.content}`).join("\n") || "(none)"}
 
 Question catalog (only ask from this list, max 3 at a time):
-${JSON.stringify(input.questionCatalog, null, 2)}
+${JSON.stringify(input.questionCatalog)}
 
 Already answered question ids: ${input.answeredIds.join(", ") || "none"}
 

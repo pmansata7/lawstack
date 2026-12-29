@@ -16,6 +16,8 @@ import { buildEvidenceContextForFactsIntake } from "@/lib/evidence/gather-eviden
 import { buildTranscriptsContextForIntake } from "@/lib/transcripts/build-transcript-context";
 import { applyFactsIntakeSuggestion } from "@/lib/cases/apply-facts-intake";
 
+export const maxDuration = 60;
+
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -27,13 +29,6 @@ export async function POST(
     }
 
     const { id } = await params;
-    const caseData = await getCaseForSession(session, id, {
-      claims: true,
-    });
-    if (!caseData) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
-    }
-
     const body = await req.json();
     const narrative =
       typeof body.narrative === "string" ? body.narrative.trim() : "";
@@ -47,9 +42,15 @@ export async function POST(
     const hasClientSuggestion = body.suggestion != null;
 
     if (apply && hasClientSuggestion) {
+      const caseData = await getCaseForSession(session, id);
+      if (!caseData) {
+        return NextResponse.json({ error: "Not found" }, { status: 404 });
+      }
       const suggestion = normalizeFactsIntake(body.suggestion);
-      const created = await applyFactsIntakeSuggestion(id, suggestion);
-      const total = await prisma.evidence.count({ where: { caseId: id } });
+      const [created, total] = await Promise.all([
+        applyFactsIntakeSuggestion(id, suggestion),
+        prisma.evidence.count({ where: { caseId: id } }),
+      ]);
       return NextResponse.json({
         suggestion,
         applied: created,
@@ -57,26 +58,37 @@ export async function POST(
       });
     }
 
-    const fullEvidenceList = includeDocuments
-      ? await prisma.evidence.findMany({
-          where: { caseId: id },
-          orderBy: { createdAt: "asc" },
-        })
-      : [];
+    const [caseData, fullEvidenceList, transcripts, providerResult] =
+      await Promise.all([
+        getCaseForSession(session, id, {
+          claims: { select: { claimType: true } },
+        }),
+        includeDocuments
+          ? prisma.evidence.findMany({
+              where: { caseId: id },
+              orderBy: { createdAt: "asc" },
+            })
+          : Promise.resolve([]),
+        transcriptIds.length > 0
+          ? prisma.caseTranscript.findMany({
+              where: {
+                caseId: id,
+                id: { in: transcriptIds },
+                status: "READY",
+              },
+            })
+          : Promise.resolve([]),
+        getAiProviderForOrganization(session.orgId, null).then(
+          (provider) => ({ ok: true as const, provider }),
+          (error: unknown) => ({ ok: false as const, error }),
+        ),
+      ]);
+
+    if (!caseData) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
 
     const hasDocuments = fullEvidenceList.length > 0;
-
-    const transcripts =
-      transcriptIds.length > 0
-        ? await prisma.caseTranscript.findMany({
-            where: {
-              caseId: id,
-              id: { in: transcriptIds },
-              status: "READY",
-            },
-          })
-        : [];
-
     const hasTranscripts = transcripts.some(
       (t) => t.content.trim().length >= 20,
     );
@@ -91,10 +103,10 @@ export async function POST(
       );
     }
 
-    const provider = await getAiProviderForOrganization(
-      session.orgId,
-      null,
-    );
+    if (!providerResult.ok) {
+      throw providerResult.error;
+    }
+    const provider = providerResult.provider;
 
     const { context: documentContext, documentCount: docsTotal, withTextCount } =
       await buildEvidenceContextForFactsIntake(fullEvidenceList, provider);

@@ -2,15 +2,13 @@ import type { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth/session-from-request";
 import { prisma } from "@/lib/prisma";
-import { getCaseForSession } from "@/lib/cases/get-case-for-org";
+import { caseByIdWhere } from "@/lib/cases/case-access";
 import { getUserGranolaApiKey } from "@/lib/integrations/granola-user-key";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { parseTranscriptImportFile } from "@/lib/transcripts/parse-import";
 import { granolaNoteToParsedImport } from "@/lib/transcripts/granola-import";
-import {
-  transcribeAudioBuffer,
-  TranscriptionNotConfiguredError,
-} from "@/lib/transcripts/transcribe-audio";
+
+export const maxDuration = 60;
 
 export async function POST(
   req: NextRequest,
@@ -22,7 +20,10 @@ export async function POST(
   }
 
   const { id: caseId } = await params;
-  const caseData = await getCaseForSession(session, caseId);
+  const caseData = await prisma.case.findFirst({
+    where: caseByIdWhere(session, caseId),
+    select: { id: true },
+  });
   if (!caseData) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
@@ -47,17 +48,63 @@ export async function POST(
           ? titleRaw.trim()
           : `Recording ${new Date().toLocaleString()}`;
 
-      const supabase = await createSupabaseServerClient();
       const filePath = `${session.orgId}/${caseId}/recordings/${Date.now()}-${audio.name || "recording.webm"}`;
+      const [supabase, audioArrayBuffer] = await Promise.all([
+        createSupabaseServerClient(),
+        audio.arrayBuffer(),
+      ]);
+      const buffer = Buffer.from(audioArrayBuffer);
 
-      const buffer = Buffer.from(await audio.arrayBuffer());
-
-      const { data: uploadData, error: uploadError } = await supabase.storage
+      const uploadPromise = supabase.storage
         .from("evidence")
         .upload(filePath, buffer, {
           contentType: audio.type || "audio/webm",
           upsert: false,
         });
+
+      const transcribePromise = autoTranscribe
+        ? import("@/lib/transcripts/transcribe-audio").then(
+            async ({
+              transcribeAudioBuffer,
+              TranscriptionNotConfiguredError,
+            }) => {
+              try {
+                const transcribed = await transcribeAudioBuffer(
+                  session.orgId,
+                  buffer,
+                  audio.name || "recording.webm",
+                  audio.type,
+                );
+                return {
+                  content: transcribed.content,
+                  segments: transcribed.segments as Prisma.InputJsonValue,
+                  status: "READY" as const,
+                };
+              } catch (err) {
+                if (err instanceof TranscriptionNotConfiguredError) {
+                  return {
+                    content: "",
+                    segments: undefined,
+                    status: "PENDING_TRANSCRIPTION" as const,
+                  };
+                }
+                console.error("Recording transcription failed:", err);
+                return {
+                  content: "",
+                  segments: undefined,
+                  status: "FAILED" as const,
+                };
+              }
+            },
+          )
+        : Promise.resolve({
+            content: "",
+            segments: undefined,
+            status: "PENDING_TRANSCRIPTION" as const,
+          });
+
+      const [{ data: uploadData, error: uploadError }, transcription] =
+        await Promise.all([uploadPromise, transcribePromise]);
 
       if (uploadError) {
         console.error("Recording upload error:", uploadError);
@@ -73,44 +120,19 @@ export async function POST(
           fileSize: buffer.length,
           mimeType: audio.type || "audio/webm",
         },
+        select: { id: true },
       });
-
-      let content = "";
-      let segments: Prisma.InputJsonValue | undefined = undefined;
-      let status: "PENDING_TRANSCRIPTION" | "READY" | "FAILED" =
-        "PENDING_TRANSCRIPTION";
-
-      if (autoTranscribe) {
-        try {
-          const transcribed = await transcribeAudioBuffer(
-            session.orgId,
-            buffer,
-            audio.name || "recording.webm",
-            audio.type,
-          );
-          content = transcribed.content;
-          segments = transcribed.segments as Prisma.InputJsonValue;
-          status = "READY";
-        } catch (err) {
-          if (err instanceof TranscriptionNotConfiguredError) {
-            status = "PENDING_TRANSCRIPTION";
-          } else {
-            console.error("Recording transcription failed:", err);
-            status = "FAILED";
-          }
-        }
-      }
 
       const transcript = await prisma.caseTranscript.create({
         data: {
           caseId,
           title,
           source: "RECORDING",
-          content,
-          segments,
+          content: transcription.content,
+          segments: transcription.segments,
           recordedAt: new Date(),
           audioEvidenceId: evidence.id,
-          status,
+          status: transcription.status,
         },
       });
 

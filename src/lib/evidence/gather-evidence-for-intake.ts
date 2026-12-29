@@ -1,10 +1,13 @@
 import "server-only";
 
-import type { Evidence } from "@prisma/client";
+import { after } from "next/server";
+import type { Evidence, Prisma } from "@prisma/client";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { extractTextFromBuffer } from "@/lib/evidence/extract-text-from-buffer";
 import { resolveEvidenceStoragePath } from "@/lib/evidence/resolve-storage-path";
+import { prisma } from "@/lib/prisma";
 import type { IAiProvider } from "@/lib/ai/provider";
 
 export type EvidenceIntakeBlock = {
@@ -18,16 +21,13 @@ export type EvidenceIntakeBlock = {
 const PER_FILE_CHAR_LIMIT = 10_000;
 const TOTAL_CHAR_LIMIT = 90_000;
 const CONDENSE_THRESHOLD = 85_000;
+const EXTRACTION_CONCURRENCY = 4;
 
 async function downloadEvidenceBuffer(
+  supabase: SupabaseClient,
   fileUrl: string,
 ): Promise<Buffer | null> {
-  if (!isSupabaseConfigured()) {
-    return null;
-  }
-
   try {
-    const supabase = await createSupabaseServerClient();
     const path = resolveEvidenceStoragePath(fileUrl);
     const { data, error } = await supabase.storage
       .from("evidence")
@@ -43,47 +43,132 @@ async function downloadEvidenceBuffer(
   }
 }
 
-function metadataRelativePath(evidence: Evidence): string | null {
+function metadataObject(evidence: Evidence): Record<string, unknown> | null {
   const meta = evidence.metadata;
   if (!meta || typeof meta !== "object" || Array.isArray(meta)) {
     return null;
   }
-  const relativePath = (meta as { relativePath?: unknown }).relativePath;
+  return meta as Record<string, unknown>;
+}
+
+function metadataRelativePath(evidence: Evidence): string | null {
+  const meta = metadataObject(evidence);
+  const relativePath = meta?.relativePath;
   return typeof relativePath === "string" && relativePath.length > 0
     ? relativePath
     : null;
 }
 
+function metadataCachedExtractedText(evidence: Evidence): string | null {
+  const meta = metadataObject(evidence);
+  return typeof meta?.extractedText === "string" ? meta.extractedText : null;
+}
+
+function scheduleMetadataCacheWrites(
+  updates: Array<{ id: string; metadata: Prisma.InputJsonValue }>,
+) {
+  if (updates.length === 0) return;
+  const run = async () => {
+    await Promise.allSettled(
+      updates.map((u) =>
+        prisma.evidence.update({
+          where: { id: u.id },
+          data: { metadata: u.metadata },
+        }),
+      ),
+    );
+  };
+  try {
+    after(run);
+  } catch {
+    void run();
+  }
+}
+
 export async function extractEvidenceIntakeBlocks(
   evidenceList: Evidence[],
 ): Promise<EvidenceIntakeBlock[]> {
-  const blocks: EvidenceIntakeBlock[] = [];
+  if (evidenceList.length === 0) return [];
 
-  for (const item of evidenceList) {
+  const blocks = new Array<EvidenceIntakeBlock>(evidenceList.length);
+  const uncachedIndices: number[] = [];
+
+  for (let i = 0; i < evidenceList.length; i++) {
+    const item = evidenceList[i];
     const displayPath =
       metadataRelativePath(item) ?? item.fileName ?? item.title;
-    let text = "";
+    const cachedText = metadataCachedExtractedText(item);
 
-    if (item.fileUrl) {
-      const buffer = await downloadEvidenceBuffer(item.fileUrl);
-      if (buffer) {
-        text = await extractTextFromBuffer(
-          buffer,
-          item.mimeType,
-          displayPath,
-          PER_FILE_CHAR_LIMIT,
-        );
-      }
+    if (cachedText !== null || !item.fileUrl) {
+      blocks[i] = {
+        id: item.id,
+        title: item.title,
+        fileName: displayPath,
+        type: item.type,
+        text: cachedText ?? "",
+      };
+    } else {
+      uncachedIndices.push(i);
     }
-
-    blocks.push({
-      id: item.id,
-      title: item.title,
-      fileName: displayPath,
-      type: item.type,
-      text,
-    });
   }
+
+  if (uncachedIndices.length === 0) {
+    return blocks;
+  }
+
+  const supabase = isSupabaseConfigured()
+    ? await createSupabaseServerClient()
+    : null;
+
+  const pendingCacheWrites: Array<{
+    id: string;
+    metadata: Prisma.InputJsonValue;
+  }> = [];
+
+  let cursor = 0;
+  const workerCount = Math.min(EXTRACTION_CONCURRENCY, uncachedIndices.length);
+
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (cursor < uncachedIndices.length) {
+        const index = uncachedIndices[cursor++];
+        const item = evidenceList[index];
+        const displayPath =
+          metadataRelativePath(item) ?? item.fileName ?? item.title;
+        let text = "";
+
+        if (supabase && item.fileUrl) {
+          const buffer = await downloadEvidenceBuffer(supabase, item.fileUrl);
+          if (buffer) {
+            text = await extractTextFromBuffer(
+              buffer,
+              item.mimeType,
+              displayPath,
+              PER_FILE_CHAR_LIMIT,
+            );
+            const existingMeta = metadataObject(item) ?? {};
+            pendingCacheWrites.push({
+              id: item.id,
+              metadata: {
+                ...existingMeta,
+                extractedText: text,
+              } as Prisma.InputJsonValue,
+            });
+          }
+        }
+
+        blocks[index] = {
+          id: item.id,
+          title: item.title,
+          fileName: displayPath,
+          type: item.type,
+          text,
+        };
+      }
+    }),
+  );
+
+  scheduleMetadataCacheWrites(pendingCacheWrites);
 
   return blocks;
 }

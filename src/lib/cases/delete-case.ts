@@ -5,22 +5,27 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 export async function deleteCaseForOrganization(
   caseId: string,
   organizationId: string,
+  options?: { preloadedEvidenceUrls?: Array<string | null> },
 ): Promise<boolean> {
-  const caseData = await prisma.case.findFirst({
-    where: { id: caseId, organizationId },
-    include: { evidence: { select: { fileUrl: true } } },
-  });
+  let evidenceUrls = options?.preloadedEvidenceUrls;
+  if (!evidenceUrls) {
+    const caseData = await prisma.case.findFirst({
+      where: { id: caseId, organizationId },
+      select: { id: true, evidence: { select: { fileUrl: true } } },
+    });
 
-  if (!caseData) {
-    return false;
+    if (!caseData) {
+      return false;
+    }
+    evidenceUrls = caseData.evidence.map((e) => e.fileUrl);
   }
 
-  const storagePaths = caseData.evidence
-    .map((e) => e.fileUrl)
+  const storagePaths = evidenceUrls
     .filter((url): url is string => Boolean(url?.trim()))
     .map((url) => resolveEvidenceStoragePath(url));
 
-  if (storagePaths.length > 0) {
+  const cleanupStorage = async () => {
+    if (storagePaths.length === 0) return;
     try {
       const supabase = await createSupabaseServerClient();
       const { error } = await supabase.storage
@@ -32,8 +37,11 @@ export async function deleteCaseForOrganization(
     } catch (err) {
       console.error("Case delete storage cleanup failed:", err);
     }
-  }
+  };
 
-  await prisma.case.delete({ where: { id: caseId } });
+  await Promise.all([
+    cleanupStorage(),
+    prisma.case.delete({ where: { id: caseId } }),
+  ]);
   return true;
 }

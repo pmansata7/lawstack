@@ -15,6 +15,8 @@ import { CLAIM_TEMPLATES } from "@/lib/legal/claim-templates";
 
 type ClientMessage = { role: "user" | "assistant"; content: string };
 
+export const maxDuration = 60;
+
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -49,21 +51,40 @@ export async function POST(
       );
     }
 
-    const caseData = await prisma.case.findFirst({
-      where: caseByIdWhere(session, id),
-      include: {
-        claims: true,
-        facts: true,
-        evidence: true,
-        timeline: { orderBy: { date: "asc" } },
-        witnesses: true,
-        damages: true,
-      },
-    });
+    const [caseData, providerResult] = await Promise.all([
+      prisma.case.findFirst({
+        where: caseByIdWhere(session, id),
+        select: {
+          title: true,
+          courtType: true,
+          jurisdiction: true,
+          plaintiff: true,
+          defendant: true,
+          claims: { select: { claimType: true, elements: true } },
+          facts: { select: { statement: true, date: true, category: true } },
+          evidence: { select: { title: true, type: true } },
+          timeline: {
+            orderBy: { date: "asc" },
+            select: { date: true, title: true, description: true },
+          },
+          witnesses: { select: { name: true, statement: true } },
+          damages: { select: { category: true, amount: true, description: true } },
+        },
+      }),
+      getAiProviderForOrganization(session.orgId).then(
+        (provider) => ({ ok: true as const, provider }),
+        (error: unknown) => ({ ok: false as const, error }),
+      ),
+    ]);
 
     if (!caseData) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
+
+    if (!providerResult.ok) {
+      throw providerResult.error;
+    }
+    const provider = providerResult.provider;
 
     const ctx = buildCaseContext(
       {
@@ -81,8 +102,6 @@ export async function POST(
       caseData.damages,
       caseData.evidence,
     );
-
-    const provider = await getAiProviderForOrganization(session.orgId);
 
     const chatMessages: ChatMessage[] = [
       { role: "system", content: buildCaseChatSystemPrompt(ctx) },
