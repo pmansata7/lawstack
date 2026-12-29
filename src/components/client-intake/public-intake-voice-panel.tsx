@@ -23,6 +23,7 @@ import {
   type IntakeTtsPrefetch,
 } from "@/lib/client-intake/intake-tts-playback";
 import {
+  consumeIntakeTalkFromUserGesture,
   registerIntakeListenStarter,
   unregisterIntakeListenStarter,
 } from "@/lib/client-intake/intake-talk-gesture";
@@ -153,6 +154,8 @@ export function PublicIntakeVoicePanel({
   const pendingVoiceSttPathRef = useRef<"browser" | "whisper">("browser");
   const ttsPrefetchRef = useRef<IntakeTtsPrefetch | null>(null);
   const voiceTurnInFlightRef = useRef(false);
+  const openingPlayedRef = useRef(false);
+  const pendingListenAfterOpeningRef = useRef(false);
 
   const speak = useCallback(
     async (
@@ -353,12 +356,56 @@ export function PublicIntakeVoicePanel({
   }, [runListen]);
 
   useLayoutEffect(() => {
+    if (consumeIntakeTalkFromUserGesture()) {
+      pendingListenAfterOpeningRef.current = true;
+    }
+  }, []);
+
+  useLayoutEffect(() => {
     if (!voiceInputAvailable) return;
     registerIntakeListenStarter(() => {
       runListenRef.current();
     });
     return () => unregisterIntakeListenStarter();
   }, [voiceInputAvailable]);
+
+  useEffect(() => {
+    if (complete || openingPlayedRef.current || !voiceInputAvailable) return;
+
+    const gestured = pendingListenAfterOpeningRef.current;
+    const isFresh = questions.length === 0;
+    if (!isFresh && !gestured) return;
+
+    openingPlayedRef.current = true;
+    pendingListenAfterOpeningRef.current = false;
+
+    const hasPendingQuestions =
+      questions.length > 0 || (meta.pendingQuestions?.length ?? 0) > 0;
+    const opening = intakeOpeningSpeech(meta.firmName, hasPendingQuestions);
+    const prefetch = meta.voice?.ttsAvailable
+      ? prefetchIntakeTtsPlayback(token, opening)
+      : null;
+
+    void (async () => {
+      try {
+        await speak(opening, { prefetched: prefetch });
+      } finally {
+        if (isFresh || gestured) {
+          runListen();
+        }
+      }
+    })();
+  }, [
+    complete,
+    meta.firmName,
+    meta.pendingQuestions?.length,
+    meta.voice?.ttsAvailable,
+    questions.length,
+    runListen,
+    speak,
+    token,
+    voiceInputAvailable,
+  ]);
 
   useEffect(() => {
     if (!heard || submitting || transcribing || voiceTurnInFlightRef.current) return;

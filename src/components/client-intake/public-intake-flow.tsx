@@ -18,6 +18,7 @@ import {
   startIntakeListenIfGestured,
 } from "@/lib/client-intake/intake-talk-gesture";
 import { PublicIntakeIntroPanel } from "@/components/client-intake/public-intake-intro-panel";
+import { INTAKE_WELCOME_MESSAGE } from "@/lib/client-intake/transcript";
 
 type IntakeMode = "type" | "talk";
 
@@ -124,9 +125,13 @@ export function PublicIntakeFlow({ token }: { token: string }) {
           </div>
         </div>
 
-        {!complete && transcript.length > 0 && (
+        {!complete && (
           <PublicIntakeTranscript
-            entries={transcript}
+            entries={
+              transcript.length > 0
+                ? transcript
+                : [{ role: "assistant", text: INTAKE_WELCOME_MESSAGE }]
+            }
             submitting={submitting}
             className="mt-7 sm:mt-8"
           />
@@ -135,7 +140,7 @@ export function PublicIntakeFlow({ token }: { token: string }) {
         {!complete && (
           <div
             className={`grid w-full grid-cols-2 rounded-xl border border-navy-950/12 bg-white p-1 sm:inline-flex sm:w-auto ${
-              transcript.length > 0 ? "mt-5 sm:mt-6" : "mt-7 sm:mt-8"
+              !complete ? "mt-5 sm:mt-6" : "mt-7 sm:mt-8"
             }`}
             role="tablist"
             aria-label="Intake input mode"

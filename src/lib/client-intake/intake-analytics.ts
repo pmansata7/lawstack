@@ -6,11 +6,20 @@ export async function logIntakeTurnLatency(
   organizationId: string,
   userId: string,
   latencyMs: number,
-  props: { linkId: string; caseId: string | null; complete: boolean },
+  props: {
+    linkId: string;
+    caseId: string | null;
+    complete: boolean;
+    casePrefillMs?: number;
+    adaptiveMs?: number;
+    parallelFirstTurn?: boolean;
+  },
 ): Promise<void> {
   await logAnalyticsEvent(organizationId, userId, "intake.turn_latency_ms", {
     ...props,
     latencyMs: Math.round(latencyMs),
+    ...(props.casePrefillMs != null ? { casePrefillMs: Math.round(props.casePrefillMs) } : {}),
+    ...(props.adaptiveMs != null ? { adaptiveMs: Math.round(props.adaptiveMs) } : {}),
   });
 }
 
