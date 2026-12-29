@@ -57,26 +57,27 @@ export async function POST(
   const { id } = await params;
   const body = await req.json().catch(() => null);
 
-  const matter = await loadMatter(session, id);
-  if (!matter) return NextResponse.json({ error: "Not found" }, { status: 404 });
-
-  if (!(await canManageCaseCollaborators(session, id))) {
-    return NextResponse.json(
-      { error: "You do not have permission to manage matter access." },
-      { status: 403 },
-    );
-  }
-
   const userId =
     body && typeof body.userId === "string" ? body.userId.trim() : "";
   if (!userId) {
     return NextResponse.json({ error: "Select a teammate to add." }, { status: 400 });
   }
 
-  const member = await prisma.orgMember.findFirst({
-    where: { organizationId: session.orgId, userId },
-    select: { userId: true, email: true },
-  });
+  const [matter, canManage, member] = await Promise.all([
+    loadMatter(session, id),
+    canManageCaseCollaborators(session, id),
+    prisma.orgMember.findFirst({
+      where: { organizationId: session.orgId, userId },
+      select: { userId: true, email: true },
+    }),
+  ]);
+  if (!matter) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (!canManage) {
+    return NextResponse.json(
+      { error: "You do not have permission to manage matter access." },
+      { status: 403 },
+    );
+  }
   if (!member) {
     return NextResponse.json(
       { error: "That person is not in your organization." },
@@ -114,10 +115,12 @@ export async function DELETE(
     return NextResponse.json({ error: "userId is required." }, { status: 400 });
   }
 
-  const matter = await loadMatter(session, id);
+  const [matter, canManage] = await Promise.all([
+    loadMatter(session, id),
+    canManageCaseCollaborators(session, id),
+  ]);
   if (!matter) return NextResponse.json({ error: "Not found" }, { status: 404 });
-
-  if (!(await canManageCaseCollaborators(session, id))) {
+  if (!canManage) {
     return NextResponse.json(
       { error: "You do not have permission to manage matter access." },
       { status: 403 },

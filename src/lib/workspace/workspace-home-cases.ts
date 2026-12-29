@@ -23,8 +23,18 @@ export const workspaceHomeCaseInclude = {
   },
 } satisfies Prisma.CaseInclude;
 
+export const workspaceHomeCaseSelect = {
+  id: true,
+  title: true,
+  status: true,
+  courtType: true,
+  jurisdiction: true,
+  updatedAt: true,
+  ...workspaceHomeCaseInclude,
+} satisfies Prisma.CaseSelect;
+
 export type WorkspaceHomeCaseRow = Prisma.CaseGetPayload<{
-  include: typeof workspaceHomeCaseInclude;
+  select: typeof workspaceHomeCaseSelect;
 }>;
 
 export function serializeWorkspaceHomeCaseRow(
@@ -55,7 +65,7 @@ export const getWorkspaceHomeCaseRows = cache(
       where: caseListWhere(session),
       orderBy: { updatedAt: "desc" },
       take: DASHBOARD_HOME_CASES_LIMIT,
-      include: workspaceHomeCaseInclude,
+      select: workspaceHomeCaseSelect,
     });
   },
 );
@@ -102,7 +112,7 @@ export const getWorkspaceMattersDirectoryRows = cache(
       where: caseListWhere(session),
       orderBy: { updatedAt: "desc" },
       take: MATTERS_DIRECTORY_CASES_LIMIT,
-      include: workspaceHomeCaseInclude,
+      select: workspaceHomeCaseSelect,
     });
   },
 );

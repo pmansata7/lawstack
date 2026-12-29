@@ -13,15 +13,11 @@ export async function GET(
   const { id, draftId } = await params;
   const format = new URL(req.url).searchParams.get("format") ?? "txt";
 
-  const caseData = await prisma.case.findFirst({
-    where: caseByIdWhere(session, id),
+  const draft = await prisma.draft.findFirst({
+    where: { id: draftId, case: caseByIdWhere(session, id) },
+    select: { title: true, sections: true },
   });
-  if (!caseData) return NextResponse.json({ error: "Not found" }, { status: 404 });
-
-  const draft = await prisma.draft.findUnique({
-    where: { id: draftId },
-  });
-  if (!draft || draft.caseId !== id) {
+  if (!draft) {
     return NextResponse.json({ error: "Draft not found" }, { status: 404 });
   }
 

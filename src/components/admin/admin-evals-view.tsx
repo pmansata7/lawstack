@@ -33,6 +33,8 @@ export function AdminEvalsView({ initialRunId }: { initialRunId: string | null }
 
   useEffect(() => {
     let cancelled = false;
+    // Start downloading the evals dashboard chunk in parallel with the API fetch.
+    void import("@/components/admin/evals-dashboard");
     void (async () => {
       try {
         const headers = await getAuthFetchHeaders();

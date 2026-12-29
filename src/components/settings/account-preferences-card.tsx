@@ -60,7 +60,6 @@ export function AccountPreferencesCard({
           ? "Getting started checklist hidden on Home"
           : "Getting started checklist will show on Home",
       );
-      router.refresh();
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : "Could not update preference",

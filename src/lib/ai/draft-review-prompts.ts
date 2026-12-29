@@ -14,7 +14,7 @@ export function buildDraftReviewUserPrompt(input: {
   return `Review this ${input.draftType} for ${input.caseTitle} (${input.jurisdiction}).
 
 Element mapping from last analysis (if any):
-${JSON.stringify(input.elementMapping ?? [], null, 2)}
+${JSON.stringify(input.elementMapping ?? [])}
 
 Draft sections:
 ${input.sections.map((s) => `## ${s.heading}\n${s.body}`).join("\n\n")}

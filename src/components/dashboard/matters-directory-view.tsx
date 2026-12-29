@@ -12,11 +12,36 @@ type MattersDirectoryPayload = {
   loadError: string | null;
 };
 
+const MATTERS_CACHE_TTL_MS = 30_000;
+let cachedMatters: {
+  orgName: string;
+  payload: MattersDirectoryPayload;
+  expiresAt: number;
+} | null = null;
+
+export function invalidateMattersDirectoryCache(): void {
+  cachedMatters = null;
+}
+
+function readCachedMatters(orgName: string): MattersDirectoryPayload | null {
+  if (!cachedMatters || cachedMatters.orgName !== orgName) return null;
+  if (cachedMatters.expiresAt <= Date.now()) {
+    cachedMatters = null;
+    return null;
+  }
+  return cachedMatters.payload;
+}
+
 export function MattersDirectoryView({ orgName }: { orgName: string }) {
-  const [payload, setPayload] = useState<MattersDirectoryPayload | null>(null);
+  const [payload, setPayload] = useState<MattersDirectoryPayload | null>(() =>
+    readCachedMatters(orgName),
+  );
 
   useEffect(() => {
     let cancelled = false;
+    // Download the directory chunk in parallel with the API fetch.
+    void import("@/components/dashboard/cases-directory");
+
     void (async () => {
       try {
         const headers = await getAuthFetchHeaders();
@@ -41,12 +66,18 @@ export function MattersDirectoryView({ orgName }: { orgName: string }) {
           return;
         }
         const cases = data.cases ?? [];
-        setPayload({
+        const next: MattersDirectoryPayload = {
           cases,
           totalCaseCount: data.totalCaseCount ?? cases.length,
           truncated: Boolean(data.truncated),
           loadError: null,
-        });
+        };
+        cachedMatters = {
+          orgName,
+          payload: next,
+          expiresAt: Date.now() + MATTERS_CACHE_TTL_MS,
+        };
+        setPayload(next);
       } catch {
         if (!cancelled) {
           setPayload({
@@ -61,7 +92,7 @@ export function MattersDirectoryView({ orgName }: { orgName: string }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [orgName]);
 
   if (!payload) {
     return (

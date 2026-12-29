@@ -19,6 +19,8 @@ export type PersistCaseEvidenceInput = {
   relativePath?: string | null;
   metadata?: Record<string, unknown>;
   supabase: SupabaseClient;
+  /** Only set true when caller has already verified org/case access via caseByIdWhere. */
+  skipCaseCheck?: boolean;
 };
 
 export type PersistedCaseEvidence = {
@@ -54,12 +56,14 @@ export async function persistCaseEvidenceFile(
     };
   }
 
-  const matter = await prisma.case.findFirst({
-    where: { id: input.caseId, organizationId: input.organizationId },
-    select: { id: true },
-  });
-  if (!matter) {
-    return { ok: false, status: 404, error: "Matter not found." };
+  if (!input.skipCaseCheck) {
+    const matter = await prisma.case.findFirst({
+      where: { id: input.caseId, organizationId: input.organizationId },
+      select: { id: true },
+    });
+    if (!matter) {
+      return { ok: false, status: 404, error: "Matter not found." };
+    }
   }
 
   const filePath = `${input.organizationId}/${input.caseId}/${Date.now()}-${safeFileName}`;
