@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { buildPublicIntakeTurnResponse } from "../src/lib/client-intake/public-turn-response.ts";
 import {
+  parsePublicIntakeVoiceSttPath,
+  resolveIntakeVoiceSttPathForTelemetry,
+} from "../src/lib/client-intake/public-turn-request.ts";
+import {
   intakeMessagesAfterTurn,
   intakeTranscriptFromMessages,
   resolveIntakeAssistantMessage,
@@ -42,6 +46,21 @@ describe("public intake turn contract", () => {
     assert.equal(messages.at(-1)?.content, assistantMessage);
     const transcript = intakeTranscriptFromMessages(messages);
     assert.equal(transcript.at(-1)?.text, assistantMessage);
+  });
+
+  it("allowlists voiceSttPath from POST body", () => {
+    assert.equal(parsePublicIntakeVoiceSttPath("browser"), "browser");
+    assert.equal(parsePublicIntakeVoiceSttPath("whisper"), "whisper");
+    assert.equal(parsePublicIntakeVoiceSttPath("typed"), undefined);
+    assert.equal(parsePublicIntakeVoiceSttPath({}), undefined);
+  });
+
+  it("defaults telemetry STT path to typed when client omits hint", () => {
+    assert.equal(resolveIntakeVoiceSttPathForTelemetry({}), "typed");
+    assert.equal(
+      resolveIntakeVoiceSttPathForTelemetry({ voiceSttPath: "browser" }),
+      "browser",
+    );
   });
 
   it("falls back when model omits assistantMessage", () => {

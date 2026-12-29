@@ -11,7 +11,7 @@ import {
   getCompletedPublicIntakeResponse,
 } from "@/lib/client-intake/public-turn";
 import { buildPublicIntakeTurnResponse } from "@/lib/client-intake/public-turn-response";
-import type { IntakeVoiceSttPath } from "@/lib/client-intake/intake-analytics";
+import { parsePublicIntakeVoiceSttPath } from "@/lib/client-intake/public-turn-request";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 export const maxDuration = 60;
@@ -89,10 +89,7 @@ export async function POST(
         }
       : undefined;
 
-  const voiceSttPath =
-    body.voiceSttPath === "browser" || body.voiceSttPath === "whisper"
-      ? (body.voiceSttPath as IntakeVoiceSttPath)
-      : undefined;
+  const voiceSttPath = parsePublicIntakeVoiceSttPath(body.voiceSttPath);
 
   const result = await executePublicIntakeTurn(link, { narrative, answer, voiceSttPath });
   if (!result.ok) {

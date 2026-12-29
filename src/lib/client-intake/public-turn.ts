@@ -9,6 +9,7 @@ import {
   logIntakeVoiceSttPath,
   type IntakeVoiceSttPath,
 } from "@/lib/client-intake/intake-analytics";
+import { resolveIntakeVoiceSttPathForTelemetry } from "@/lib/client-intake/public-turn-request";
 import { classifyPublicIntakeTurnError } from "@/lib/client-intake/public-turn-errors";
 import {
   CLIENT_INTAKE_UNAVAILABLE_MESSAGE,
@@ -62,20 +63,14 @@ export async function executePublicIntakeTurn(
     const turnStarted = Date.now();
     const wasPending = link.status === "PENDING";
     const result = await runClientIntakeTurn(link, { narrative, answer });
+    const latencyMs = Date.now() - turnStarted;
+    const sttPath = resolveIntakeVoiceSttPathForTelemetry(input);
 
-    if (input.voiceSttPath) {
-      await logIntakeVoiceSttPath(link.organizationId, link.createdByUserId, input.voiceSttPath, {
-        linkId: link.id,
-        caseId: link.caseId,
-      });
-    } else if (narrative && !answer) {
-      await logIntakeVoiceSttPath(link.organizationId, link.createdByUserId, "typed", {
-        linkId: link.id,
-        caseId: link.caseId,
-      });
-    }
-
-    await logIntakeTurnLatency(link.organizationId, link.createdByUserId, Date.now() - turnStarted, {
+    void logIntakeVoiceSttPath(link.organizationId, link.createdByUserId, sttPath, {
+      linkId: link.id,
+      caseId: link.caseId,
+    });
+    void logIntakeTurnLatency(link.organizationId, link.createdByUserId, latencyMs, {
       linkId: link.id,
       caseId: link.caseId,
       complete: result.complete,
