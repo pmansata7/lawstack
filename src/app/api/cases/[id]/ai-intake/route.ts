@@ -11,6 +11,7 @@ import {
   getAiProviderForOrganization,
 } from "@/lib/ai/org-provider";
 import { prisma } from "@/lib/prisma";
+import { caseByIdWhere } from "@/lib/cases/case-access";
 import { getCaseForSession } from "@/lib/cases/get-case-for-org";
 import { buildEvidenceContextForFactsIntake } from "@/lib/evidence/gather-evidence-for-intake";
 import { buildTranscriptsContextForIntake } from "@/lib/transcripts/build-transcript-context";
@@ -58,6 +59,7 @@ export async function POST(
       });
     }
 
+    const caseScope = caseByIdWhere(session, id);
     const [caseData, fullEvidenceList, transcripts, providerResult] =
       await Promise.all([
         getCaseForSession(session, id, {
@@ -65,14 +67,14 @@ export async function POST(
         }),
         includeDocuments
           ? prisma.evidence.findMany({
-              where: { caseId: id },
+              where: { case: caseScope },
               orderBy: { createdAt: "asc" },
             })
           : Promise.resolve([]),
         transcriptIds.length > 0
           ? prisma.caseTranscript.findMany({
               where: {
-                caseId: id,
+                case: caseScope,
                 id: { in: transcriptIds },
                 status: "READY",
               },

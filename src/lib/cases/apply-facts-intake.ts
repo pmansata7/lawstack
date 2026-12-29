@@ -9,9 +9,9 @@ export async function applyFactsIntakeSuggestion(
   const defaultSource = options?.defaultFactSource ?? null;
 
   return prisma.$transaction(async (tx) => {
-    const [factsRes, timelineRes, witnessesRes, damagesRes] = await Promise.all([
+    const factsRes =
       suggestion.facts.length > 0
-        ? tx.fact.createMany({
+        ? await tx.fact.createMany({
             data: suggestion.facts.map((f) => ({
               caseId,
               statement: f.statement,
@@ -27,9 +27,11 @@ export async function applyFactsIntakeSuggestion(
               source: f.source ?? defaultSource,
             })),
           })
-        : Promise.resolve({ count: 0 }),
+        : { count: 0 };
+
+    const timelineRes =
       suggestion.timeline.length > 0
-        ? tx.timelineEntry.createMany({
+        ? await tx.timelineEntry.createMany({
             data: suggestion.timeline.map((t) => ({
               caseId,
               date: new Date(t.date),
@@ -37,9 +39,11 @@ export async function applyFactsIntakeSuggestion(
               description: t.description ?? null,
             })),
           })
-        : Promise.resolve({ count: 0 }),
+        : { count: 0 };
+
+    const witnessesRes =
       suggestion.witnesses.length > 0
-        ? tx.witness.createMany({
+        ? await tx.witness.createMany({
             data: suggestion.witnesses.map((w) => ({
               caseId,
               name: w.name,
@@ -47,9 +51,11 @@ export async function applyFactsIntakeSuggestion(
               statement: w.statement ?? null,
             })),
           })
-        : Promise.resolve({ count: 0 }),
+        : { count: 0 };
+
+    const damagesRes =
       suggestion.damages.length > 0
-        ? tx.damages.createMany({
+        ? await tx.damages.createMany({
             data: suggestion.damages.map((d) => ({
               caseId,
               category: d.category,
@@ -57,12 +63,12 @@ export async function applyFactsIntakeSuggestion(
               description: d.description ?? null,
             })),
           })
-        : Promise.resolve({ count: 0 }),
-      tx.case.update({
-        where: { id: caseId },
-        data: { status: "FACTS" },
-      }),
-    ]);
+        : { count: 0 };
+
+    await tx.case.update({
+      where: { id: caseId },
+      data: { status: "FACTS" },
+    });
 
     return {
       facts: factsRes.count,

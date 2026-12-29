@@ -19,6 +19,7 @@ export type PersistCaseEvidenceInput = {
   relativePath?: string | null;
   metadata?: Record<string, unknown>;
   supabase: SupabaseClient;
+  /** Only set true when caller has already verified org/case access via caseByIdWhere. */
   skipCaseCheck?: boolean;
 };
 

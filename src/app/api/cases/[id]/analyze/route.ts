@@ -123,9 +123,9 @@ export async function POST(
         createdByEmail: session.email,
       }));
 
-    // Save analysis, gap tasks, and case status update concurrently
-    const [saved] = await Promise.all([
-      prisma.legalAnalysis.create({
+    // Save analysis, gap tasks, and case status update atomically
+    const saved = await prisma.$transaction(async (tx) => {
+      const created = await tx.legalAnalysis.create({
         data: {
           caseId: id,
           elementMapping: analysis.elementMapping ?? [],
@@ -137,15 +137,16 @@ export async function POST(
           proceduralChecklist,
           claimStrength: analysis.claimStrength ?? "moderate",
         },
-      }),
-      gapTasks.length > 0
-        ? prisma.caseTask.createMany({ data: gapTasks })
-        : Promise.resolve(),
-      prisma.case.update({
+      });
+      if (gapTasks.length > 0) {
+        await tx.caseTask.createMany({ data: gapTasks });
+      }
+      await tx.case.update({
         where: { id },
         data: { status: "ANALYSIS" },
-      }),
-    ]);
+      });
+      return created;
+    });
 
     const logRun = () =>
       logAnalyticsEvent(session.orgId, session.id, "analysis.run", {

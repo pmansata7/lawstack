@@ -33,7 +33,7 @@ export async function POST(
         },
       }),
       prisma.legalAnalysis.findFirst({
-        where: { caseId: id },
+        where: { case: caseByIdWhere(session, id) },
         orderBy: { createdAt: "desc" },
         select: { elementMapping: true },
       }),

@@ -61,7 +61,9 @@ function metadataRelativePath(evidence: Evidence): string | null {
 
 function metadataCachedExtractedText(evidence: Evidence): string | null {
   const meta = metadataObject(evidence);
-  return typeof meta?.extractedText === "string" ? meta.extractedText : null;
+  return typeof meta?.extractedText === "string" && meta.extractedText.length > 0
+    ? meta.extractedText
+    : null;
 }
 
 function scheduleMetadataCacheWrites(
@@ -146,14 +148,16 @@ export async function extractEvidenceIntakeBlocks(
               displayPath,
               PER_FILE_CHAR_LIMIT,
             );
-            const existingMeta = metadataObject(item) ?? {};
-            pendingCacheWrites.push({
-              id: item.id,
-              metadata: {
-                ...existingMeta,
-                extractedText: text,
-              } as Prisma.InputJsonValue,
-            });
+            if (text.length > 0) {
+              const existingMeta = metadataObject(item) ?? {};
+              pendingCacheWrites.push({
+                id: item.id,
+                metadata: {
+                  ...existingMeta,
+                  extractedText: text,
+                } as Prisma.InputJsonValue,
+              });
+            }
           }
         }
 

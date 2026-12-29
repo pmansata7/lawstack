@@ -20,12 +20,18 @@ export async function deleteCaseForOrganization(
     evidenceUrls = caseData.evidence.map((e) => e.fileUrl);
   }
 
+  const { count } = await prisma.case.deleteMany({
+    where: { id: caseId, organizationId },
+  });
+  if (count === 0) {
+    return false;
+  }
+
   const storagePaths = evidenceUrls
     .filter((url): url is string => Boolean(url?.trim()))
     .map((url) => resolveEvidenceStoragePath(url));
 
-  const cleanupStorage = async () => {
-    if (storagePaths.length === 0) return;
+  if (storagePaths.length > 0) {
     try {
       const supabase = await createSupabaseServerClient();
       const { error } = await supabase.storage
@@ -37,11 +43,7 @@ export async function deleteCaseForOrganization(
     } catch (err) {
       console.error("Case delete storage cleanup failed:", err);
     }
-  };
+  }
 
-  await Promise.all([
-    cleanupStorage(),
-    prisma.case.delete({ where: { id: caseId } }),
-  ]);
   return true;
 }

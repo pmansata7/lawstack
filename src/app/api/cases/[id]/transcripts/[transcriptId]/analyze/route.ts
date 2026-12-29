@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth/session-from-request";
 import { getCaseForSession } from "@/lib/cases/get-case-for-org";
+import { caseByIdWhere } from "@/lib/cases/case-access";
 import { prisma } from "@/lib/prisma";
 import {
   buildFactsIntakeSystemPrompt,
@@ -35,17 +36,18 @@ export async function POST(
     const includeDocuments = body.includeDocuments !== false;
     const apply = body.apply !== false;
 
+    const caseScope = caseByIdWhere(session, caseId);
     const [caseData, transcript, evidenceList, providerResult] =
       await Promise.all([
         getCaseForSession(session, caseId, {
           claims: { select: { claimType: true } },
         }),
         prisma.caseTranscript.findFirst({
-          where: { id: transcriptId, caseId },
+          where: { id: transcriptId, case: caseScope },
         }),
         includeDocuments
           ? prisma.evidence.findMany({
-              where: { caseId },
+              where: { case: caseScope },
               orderBy: { createdAt: "asc" },
             })
           : Promise.resolve([]),

@@ -66,7 +66,7 @@ export async function POST(
         orderBy: [{ isDefault: "desc" }, { updatedAt: "desc" }],
         select: { jurisdiction: true, boilerplate: true, sections: true },
       }),
-      prisma.draft.count({ where: { caseId: id } }),
+      prisma.draft.count({ where: { case: caseByIdWhere(session, id) } }),
       resolveOrgAiProvider(session.orgId),
     ]);
 

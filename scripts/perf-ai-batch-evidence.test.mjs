@@ -128,6 +128,18 @@ describe("Phase 6: AI endpoints, batch writes, evidence caching & case CRUD perf
     assert.match(taskDetailRoute, /after\(sendMail\)/);
     assert.match(taskDetailRoute, /caseTask\.deleteMany/);
 
+    const deleteHelper = read("src/lib/cases/delete-case.ts");
+    assert.match(deleteHelper, /case\.deleteMany\(\{\s*where:\s*\{\s*id:\s*caseId,\s*organizationId\s*\}/);
+
+    const analyzeRoute = read("src/app/api/cases/[id]/analyze/route.ts");
+    assert.match(analyzeRoute, /prisma\.\$transaction/);
+
+    const factsApply = read("src/lib/cases/apply-facts-intake.ts");
+    assert.doesNotMatch(factsApply, /Promise\.all/);
+
+    const gather = read("src/lib/evidence/gather-evidence-for-intake.ts");
+    assert.match(gather, /extractedText\.length > 0/);
+
     const newCasePage = read("src/app/(workspace)/dashboard/cases/new/page.tsx");
     assert.match(newCasePage, /useMemo/);
     assert.match(newCasePage, /selectedClaimTypes\.has/);
