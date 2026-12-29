@@ -10,6 +10,8 @@ import {
   executePublicIntakeTurn,
   getCompletedPublicIntakeResponse,
 } from "@/lib/client-intake/public-turn";
+import { buildPublicIntakeTurnResponse } from "@/lib/client-intake/public-turn-response";
+import { parsePublicIntakeVoiceSttPath } from "@/lib/client-intake/public-turn-request";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 export const maxDuration = 60;
@@ -88,18 +90,17 @@ export async function POST(
       : undefined;
 
   const fromVoice = Boolean(body.fromVoice);
-  const result = await executePublicIntakeTurn(link, { narrative, answer, fromVoice });
+  const voiceSttPath = parsePublicIntakeVoiceSttPath(body.voiceSttPath);
+
+  const result = await executePublicIntakeTurn(link, {
+    narrative,
+    answer,
+    fromVoice,
+    voiceSttPath,
+  });
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status });
   }
 
-  return NextResponse.json({
-    complete: result.complete,
-    nextQuestions: result.nextQuestions,
-    evidenceRequests: result.evidenceRequests,
-    progress: result.progress,
-    assistantMessage: result.assistantMessage,
-    spokenMessage: result.spokenMessage,
-    transcript: result.transcript,
-  });
+  return NextResponse.json(buildPublicIntakeTurnResponse(result));
 }

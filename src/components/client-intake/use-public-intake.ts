@@ -76,6 +76,7 @@ export function usePublicIntake(token: string) {
       narrative?: string;
       answer?: { questionId: string; answer: string };
       fromVoice?: boolean;
+      voiceSttPath?: "browser" | "whisper";
     }) => {
       setSubmitting(true);
       setSubmitError(null);

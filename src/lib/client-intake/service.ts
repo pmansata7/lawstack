@@ -41,6 +41,7 @@ import { clientIntakeLinkAllowsDocumentUpload } from "@/lib/client-intake/docume
 import { isSupabaseAdminConfigured } from "@/lib/supabase/admin";
 import { buildIntakeTranscript } from "@/lib/client-intake/transcript";
 import { resolveAssistantMessages } from "@/lib/client-intake/assistant-message";
+import { parseAdaptiveTurnJson } from "@/lib/adaptive-intake/parse-adaptive-turn";
 
 function mergeAccumulated(
   base: AccumulatedClientIntake,
@@ -262,21 +263,7 @@ async function runStandaloneClientIntakeTurn(
     { temperature: 0.3, maxTokens: 3072 },
   );
 
-  let parsed: {
-    complete?: boolean;
-    assistantMessage?: string;
-    spokenMessage?: string;
-    spokenVariant?: string | null;
-    coverage?: { answeredQuestionIds?: string[]; missingCategories?: string[] };
-    nextQuestions?: ClientIntakeQuestion[];
-    suggestedFacts?: Array<{ statement: string; category: string }>;
-    evidenceRequests?: EvidenceNeed[];
-  } = {};
-  try {
-    parsed = parseAiJson(adaptiveResult.content) as typeof parsed;
-  } catch {
-    console.warn("Client intake adaptive turn: could not parse model JSON");
-  }
+  const parsed = parseAdaptiveTurnJson(adaptiveResult.content);
 
   const fallbackQuestions = catalogFallbackQuestions(catalog, answeredIds);
   const nextQuestionsResolved = normalizeNextQuestions(

@@ -15,26 +15,7 @@ import { persistSuggestedTimelineEntries } from "@/lib/adaptive-intake/persist-s
 import { parseAiJson, resolveOrgAiProvider } from "@/lib/drafting/resolve-ai-provider";
 import type { IAiProvider } from "@/lib/ai/provider";
 import { resolveAssistantMessages } from "@/lib/client-intake/assistant-message";
-
-type AdaptiveTurnParsed = {
-  complete?: boolean;
-  assistantMessage?: string;
-  spokenMessage?: string;
-  spokenVariant?: string | null;
-  coverage?: { answeredQuestionIds?: string[]; missingCategories?: string[] };
-  nextQuestions?: Array<{ id: string; prompt: string; whyItMatters?: string }>;
-  suggestedFacts?: Array<{ statement: string; category: string }>;
-  evidenceRequests?: Array<{ title: string; reason: string }>;
-};
-
-function parseAdaptiveTurnJson(content: string): AdaptiveTurnParsed {
-  try {
-    return parseAiJson(content) as AdaptiveTurnParsed;
-  } catch {
-    console.warn("Adaptive intake: could not parse model JSON");
-    return {};
-  }
-}
+import { parseAdaptiveTurnJson } from "@/lib/adaptive-intake/parse-adaptive-turn";
 
 type SessionMessage = { role: "user" | "assistant" | "system"; content: string };
 

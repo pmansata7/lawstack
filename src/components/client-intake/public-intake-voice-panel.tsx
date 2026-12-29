@@ -125,6 +125,7 @@ export function PublicIntakeVoicePanel({
     narrative?: string;
     answer?: { questionId: string; answer: string };
     fromVoice?: boolean;
+    voiceSttPath?: "browser" | "whisper";
   }) => Promise<{
     complete: boolean;
     nextQuestions: IntakeQuestion[];
@@ -149,6 +150,7 @@ export function PublicIntakeVoicePanel({
   const playbackEndRef = useRef<(() => void) | null>(null);
   const speakingGenerationRef = useRef(0);
   const runListenRef = useRef<() => void>(() => {});
+  const pendingVoiceSttPathRef = useRef<"browser" | "whisper">("browser");
   const ttsPrefetchRef = useRef<IntakeTtsPrefetch | null>(null);
 
   const speak = useCallback(
@@ -259,6 +261,7 @@ export function PublicIntakeVoicePanel({
     };
 
     setHeard("");
+    pendingVoiceSttPathRef.current = "browser";
     setListenMode("browser");
     setListening(true);
     recognition.start();
@@ -297,6 +300,7 @@ export function PublicIntakeVoicePanel({
         }
         void transcribeBlob(blob, blob.type).then((text) => {
           if (text) {
+            pendingVoiceSttPathRef.current = "whisper";
             setHeard(text);
             return;
           }
@@ -366,13 +370,18 @@ export function PublicIntakeVoicePanel({
       }
       try {
         let result;
+        const voiceSttPath = pendingVoiceSttPathRef.current;
+        const turnPayload = {
+          fromVoice: true as const,
+          voiceSttPath,
+        };
         if (questions.length === 0) {
-          result = await onSubmitTurn({ narrative: trimmed, fromVoice: true });
+          result = await onSubmitTurn({ narrative: trimmed, ...turnPayload });
         } else {
           const q = questions[0];
           result = await onSubmitTurn({
             answer: { questionId: q.id, answer: trimmed },
-            fromVoice: true,
+            ...turnPayload,
           });
         }
         if (result.complete) {
