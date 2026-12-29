@@ -15,6 +15,10 @@ type BrowserSpeechRecognitionResult = {
   results: ArrayLike<{ 0?: { transcript?: string } }>;
 };
 
+type BrowserSpeechRecognitionErrorEvent = {
+  error?: string;
+};
+
 type BrowserSpeechRecognition = {
   lang: string;
   interimResults: boolean;
@@ -23,7 +27,7 @@ type BrowserSpeechRecognition = {
   start: () => void;
   stop: () => void;
   onresult: ((event: BrowserSpeechRecognitionResult) => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((event: BrowserSpeechRecognitionErrorEvent) => void) | null;
   onend: (() => void) | null;
 };
 
@@ -100,20 +104,22 @@ export function PublicIntakeVoicePanel({
   const startedRef = useRef(false);
 
   const speak = useCallback(
-    async (text: string) => {
+    async (text: string, options?: { serverTts?: boolean }) => {
+      const useServerTts = options?.serverTts ?? Boolean(meta.voice?.ttsAvailable);
       setSpeaking(true);
       try {
-        const usedTts = await playTts(token, text);
-        if (!usedTts) {
-          await speakBrowser(text);
+        if (useServerTts) {
+          const usedTts = await playTts(token, text);
+          if (usedTts) return;
         }
+        await speakBrowser(text);
       } catch {
         toast.message("Could not play spoken reply. Read the text on screen.");
       } finally {
         setSpeaking(false);
       }
     },
-    [token],
+    [meta.voice?.ttsAvailable, token],
   );
 
   const runListen = useCallback(() => {
@@ -134,9 +140,19 @@ export function PublicIntakeVoicePanel({
       const transcript = event.results[0]?.[0]?.transcript?.trim() ?? "";
       setHeard(transcript);
     };
-    recognition.onerror = () => {
+    recognition.onerror = (event) => {
       setListening(false);
-      toast.message("Could not hear you. Try again or switch to Type.");
+      const code = event.error ?? "";
+      if (code === "no-speech" || code === "aborted") {
+        return;
+      }
+      if (code === "not-allowed" || code === "service-not-allowed") {
+        toast.error(
+          "Microphone access is blocked. Allow the mic in your browser, or use Type.",
+        );
+        return;
+      }
+      toast.message("Could not hear you. Tap to speak again or switch to Type.");
     };
     recognition.onend = () => {
       setListening(false);
@@ -178,16 +194,13 @@ export function PublicIntakeVoicePanel({
   }, [heard, onSubmitTurn, questions, speak, submitting]);
 
   useEffect(() => {
-    if (complete || startedRef.current) return;
+    if (complete || startedRef.current || !Recognition) return;
     startedRef.current = true;
-    void speak(
-      intakeOpeningSpeech(meta.firmName, (meta.pendingQuestions?.length ?? 0) > 0),
-    ).then(() => {
-      if (questions[0]) {
-        void speak(formatQuestionForSpeech(questions[0]));
-      }
+    const id = window.requestAnimationFrame(() => {
+      runListen();
     });
-  }, [complete, meta.firmName, meta.pendingQuestions?.length, questions, speak]);
+    return () => window.cancelAnimationFrame(id);
+  }, [Recognition, complete, runListen]);
 
   if (!Recognition) {
     return (
@@ -207,7 +220,9 @@ export function PublicIntakeVoicePanel({
         )}
         {questions.length === 0 && !complete && (
           <p className="mt-4 text-sm text-ink-600">
-            Tap the microphone and describe what happened. Speak clearly in a quiet place.
+            {listening
+              ? "Describe what happened. Speak clearly in a quiet place."
+              : "Tap the microphone and describe what happened. Speak clearly in a quiet place."}
           </p>
         )}
         {heard && (
@@ -230,8 +245,11 @@ export function PublicIntakeVoicePanel({
         onRepeat={() => {
           const text = questions[0]
             ? formatQuestionForSpeech(questions[0])
-            : intakeOpeningSpeech(meta.firmName, false);
-          void speak(text);
+            : intakeOpeningSpeech(
+                meta.firmName,
+                (meta.pendingQuestions?.length ?? 0) > 0,
+              );
+          void speak(text, { serverTts: true });
         }}
       />
 
@@ -259,7 +277,7 @@ function VoiceStatus({
   speaking: boolean;
   submitting: boolean;
 }) {
-  let label = "Ready to listen";
+  let label = "Ready when you are — tap the mic";
   if (submitting) label = "Saving your answer…";
   else if (speaking) label = "Speaking…";
   else if (listening) label = "Listening…";
