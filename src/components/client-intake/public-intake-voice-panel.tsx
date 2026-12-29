@@ -153,6 +153,7 @@ export function PublicIntakeVoicePanel({
   const pendingVoiceSttPathRef = useRef<"browser" | "whisper">("browser");
   const ttsPrefetchRef = useRef<IntakeTtsPrefetch | null>(null);
   const voiceTurnInFlightRef = useRef(false);
+  const openingPlayedRef = useRef(false);
 
   const speak = useCallback(
     async (
@@ -359,6 +360,31 @@ export function PublicIntakeVoicePanel({
     });
     return () => unregisterIntakeListenStarter();
   }, [voiceInputAvailable]);
+
+  useEffect(() => {
+    if (complete || !voiceInputAvailable || openingPlayedRef.current) return;
+    openingPlayedRef.current = true;
+    const text = intakeOpeningSpeech(meta.firmName, questions.length > 0);
+    const prefetch = meta.voice?.ttsAvailable
+      ? prefetchIntakeTtsPlayback(token, text)
+      : null;
+    ttsPrefetchRef.current?.abort();
+    ttsPrefetchRef.current = prefetch;
+    void speak(text, { prefetched: prefetch })
+      .catch(() => undefined)
+      .finally(() => {
+        ttsPrefetchRef.current = null;
+        runListenRef.current();
+      });
+  }, [
+    complete,
+    meta.firmName,
+    meta.voice?.ttsAvailable,
+    questions.length,
+    speak,
+    token,
+    voiceInputAvailable,
+  ]);
 
   useEffect(() => {
     if (!heard || submitting || transcribing || voiceTurnInFlightRef.current) return;

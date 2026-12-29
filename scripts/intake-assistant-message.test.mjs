@@ -18,6 +18,17 @@ describe("resolveAssistantMessages", () => {
     assert.match(out.assistantMessage, /Long screen copy/);
   });
 
+  it("uses conversational fallback without verbatim catalog prompt", () => {
+    const catalogPrompt =
+      "What was the exact amount of your security deposit when you moved in?";
+    const out = resolveAssistantMessages({
+      complete: false,
+      nextQuestions: [{ id: "deposit_amount", prompt: catalogPrompt }],
+    });
+    assert.ok(!out.assistantMessage.includes(catalogPrompt));
+    assert.match(out.assistantMessage, /helps|full picture/i);
+  });
+
   it("falls back to clamped assistantMessage for speech", () => {
     const long = "word ".repeat(200).trim();
     const out = resolveAssistantMessages({

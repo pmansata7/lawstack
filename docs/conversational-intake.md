@@ -1,5 +1,15 @@
 # Conversational client intake
 
+## Faster, more conversational Talk (product checklist)
+
+After you deploy intake latency + dialogue changes:
+
+1. Open a **public intake link**, tap **Talk** (allow the mic).
+2. You should **hear the welcome** within about a second (TTS prefetch on tab tap), see the **welcome in the transcript**, then the mic opens without an extra tap.
+3. Speak a short narrative; the **first reply** should arrive sooner because case prefill and adaptive intake run **in parallel** when claim types were unknown.
+4. Replies in the transcript should **acknowledge what you said**; if the model omits `assistantMessage`, fallbacks no longer repeat catalog question text verbatim (the formal question still appears in `nextQuestions` / spoken follow-up).
+5. **Type** mode still works; transcript shows for Talk as soon as you switch tabs.
+
 ## What clients experience
 
 Public intake (`/intake/<token>` and firm `/start/<slug>` links) is **turn-based conversation**:

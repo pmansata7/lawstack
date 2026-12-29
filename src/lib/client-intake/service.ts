@@ -124,6 +124,54 @@ function computeProgress(
   return Math.min(92, Math.round((answered / Math.max(total, 1)) * 100));
 }
 
+function intakeQuestionCatalog(
+  partyRole: "PLAINTIFF" | "DEFENDANT",
+  claimTypes: string[],
+) {
+  return partyRole === "DEFENDANT"
+    ? getDefendantIntakeQuestions()
+    : getIntakeQuestionsForClaims(claimTypes);
+}
+
+function sameIntakeQuestionCatalog(
+  a: ReturnType<typeof getIntakeQuestionsForClaims>,
+  b: ReturnType<typeof getIntakeQuestionsForClaims>,
+): boolean {
+  if (a.length !== b.length) return false;
+  const ids = new Set(a.map((q) => q.id));
+  return b.every((q) => ids.has(q.id));
+}
+
+async function casePrefillFromNarrative(
+  provider: Awaited<ReturnType<typeof resolvePlatformClientIntakeProvider>>,
+  narrative: string,
+  partyRole: "PLAINTIFF" | "DEFENDANT",
+): Promise<ClientIntakePrefill> {
+  const caseResult = await provider.generateCompletion(
+    [
+      { role: "system", content: buildCaseIntakeSystemPrompt() },
+      { role: "user", content: buildCaseIntakeUserPrompt(narrative) },
+    ],
+    { temperature: 0.2, maxTokens: 1536 },
+  );
+  let suggestion;
+  try {
+    suggestion = normalizeCaseIntake(parseCompletionJson<unknown>(caseResult.content));
+  } catch {
+    console.warn("Client intake case prefill: could not parse model JSON");
+    suggestion = normalizeCaseIntake({
+      title: "New client intake",
+      claimTypes: [],
+    });
+  }
+  return {
+    ...suggestion,
+    title: suggestion.title || "New client intake",
+    jurisdiction: suggestion.jurisdiction || "unspecified",
+    partyRole,
+  };
+}
+
 async function runStandaloneClientIntakeTurn(
   link: ClientIntakeLink,
   input: { narrative?: string; answer?: { questionId: string; answer: string } },
@@ -136,38 +184,49 @@ async function runStandaloneClientIntakeTurn(
   let prefill = link.prefill as ClientIntakePrefill | null;
   let accumulated = readAccumulated(link);
 
-  if (input.narrative?.trim()) {
-    messages.push({ role: "user", content: `Narrative: ${input.narrative.trim()}` });
+  const provider = await resolvePlatformClientIntakeProvider();
+  let speculativeAdaptiveContent: string | null = null;
+  let speculativeAdaptiveCatalog: ReturnType<typeof getIntakeQuestionsForClaims> | null =
+    null;
 
-    const provider = await resolvePlatformClientIntakeProvider();
-    const caseResult = await provider.generateCompletion(
-      [
-        { role: "system", content: buildCaseIntakeSystemPrompt() },
-        {
-          role: "user",
-          content: buildCaseIntakeUserPrompt(input.narrative.trim()),
-        },
-      ],
-      { temperature: 0.2, maxTokens: 2048 },
-    );
-    let suggestion;
-    try {
-      suggestion = normalizeCaseIntake(
-        parseCompletionJson<unknown>(caseResult.content),
+  const narrativeText = input.narrative?.trim();
+  if (narrativeText) {
+    messages.push({ role: "user", content: `Narrative: ${narrativeText}` });
+
+    if (!prefill) {
+      const stubCatalog = intakeQuestionCatalog(link.partyRole, []);
+      speculativeAdaptiveCatalog = stubCatalog;
+      const casePromise = casePrefillFromNarrative(provider, narrativeText, link.partyRole);
+      const adaptivePromise = provider.generateCompletion(
+        [
+          {
+            role: "system",
+            content: buildAdaptiveIntakeSystemPrompt(link.partyRole),
+          },
+          {
+            role: "user",
+            content: buildAdaptiveIntakeUserPrompt({
+              caseTitle: "New client intake",
+              jurisdiction: "unspecified",
+              claimTypes: [],
+              narrative: narrativeText,
+              priorMessages: messages,
+              questionCatalog: stubCatalog,
+              answeredIds,
+            }),
+          },
+        ],
+        { temperature: 0.3, maxTokens: 2560 },
       );
-    } catch {
-      console.warn("Client intake case prefill: could not parse model JSON");
-      suggestion = normalizeCaseIntake({
-        title: "New client intake",
-        claimTypes: [],
-      });
+      const [resolvedPrefill, adaptiveResult] = await Promise.all([
+        casePromise,
+        adaptivePromise,
+      ]);
+      prefill = resolvedPrefill;
+      speculativeAdaptiveContent = adaptiveResult.content;
+    } else {
+      prefill = await casePrefillFromNarrative(provider, narrativeText, link.partyRole);
     }
-    prefill = {
-      ...suggestion,
-      title: suggestion.title || "New client intake",
-      jurisdiction: suggestion.jurisdiction || "unspecified",
-      partyRole: link.partyRole,
-    };
   }
 
   if (!prefill) {
@@ -175,12 +234,7 @@ async function runStandaloneClientIntakeTurn(
   }
 
   const claimTypes = prefill.claimTypes ?? [];
-  const catalog =
-    (prefill.partyRole ?? link.partyRole) === "DEFENDANT"
-      ? getDefendantIntakeQuestions()
-      : getIntakeQuestionsForClaims(claimTypes);
-
-  const provider = await resolvePlatformClientIntakeProvider();
+  const catalog = intakeQuestionCatalog(prefill.partyRole ?? link.partyRole, claimTypes);
 
   if (input.answer) {
     const question = catalog.find((q) => q.id === input.answer!.questionId);
@@ -241,29 +295,38 @@ async function runStandaloneClientIntakeTurn(
       ?.content.replace(/^Narrative:\s*/, "") ??
     accumulated.facts.map((f) => f.statement).join(" ");
 
-  const adaptiveResult = await provider.generateCompletion(
-    [
-      {
-        role: "system",
-        content: buildAdaptiveIntakeSystemPrompt(prefill.partyRole ?? link.partyRole),
-      },
-      {
-        role: "user",
-        content: buildAdaptiveIntakeUserPrompt({
-          caseTitle: prefill.title || "New matter",
-          jurisdiction: prefill.jurisdiction,
-          claimTypes,
-          narrative,
-          priorMessages: messages,
-          questionCatalog: catalog,
-          answeredIds,
-        }),
-      },
-    ],
-    { temperature: 0.3, maxTokens: 3072 },
-  );
+  const canReuseSpeculativeAdaptive =
+    speculativeAdaptiveContent &&
+    speculativeAdaptiveCatalog &&
+    sameIntakeQuestionCatalog(speculativeAdaptiveCatalog, catalog);
 
-  const parsed = parseAdaptiveTurnJson(adaptiveResult.content);
+  const adaptiveContent = canReuseSpeculativeAdaptive
+    ? speculativeAdaptiveContent
+    : (
+        await provider.generateCompletion(
+          [
+            {
+              role: "system",
+              content: buildAdaptiveIntakeSystemPrompt(prefill.partyRole ?? link.partyRole),
+            },
+            {
+              role: "user",
+              content: buildAdaptiveIntakeUserPrompt({
+                caseTitle: prefill.title || "New matter",
+                jurisdiction: prefill.jurisdiction,
+                claimTypes,
+                narrative,
+                priorMessages: messages,
+                questionCatalog: catalog,
+                answeredIds,
+              }),
+            },
+          ],
+          { temperature: 0.3, maxTokens: 2560 },
+        )
+      ).content;
+
+  const parsed = parseAdaptiveTurnJson(adaptiveContent);
 
   const fallbackQuestions = catalogFallbackQuestions(catalog, answeredIds);
   const nextQuestionsResolved = normalizeNextQuestions(

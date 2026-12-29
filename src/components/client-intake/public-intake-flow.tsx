@@ -103,7 +103,7 @@ export function PublicIntakeFlow({ token }: { token: string }) {
           </div>
         </div>
 
-        {!complete && transcript.length > 0 && (
+        {!complete && (mode === "talk" || transcript.length > 0) && (
           <PublicIntakeTranscript
             entries={transcript}
             submitting={submitting}

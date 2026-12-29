@@ -8,17 +8,27 @@ export function resolveAssistantMessages(input: {
 }): { assistantMessage: string; spokenMessage: string } {
   const assistantMessage =
     input.assistantMessage?.trim() ||
-    (input.complete
-      ? "Thank you. Your legal team will review what you shared and follow up if anything else is needed."
-      : input.nextQuestions[0]
-        ? `Thanks for sharing that. ${input.nextQuestions[0].prompt}`
-        : "Thanks — when you're ready, share a bit more detail.");
+    conversationalAssistantFallback(input.complete, input.nextQuestions[0]);
 
   const spokenMessage =
     input.spokenMessage?.trim() ||
     clampForSpeech(assistantMessage, 500);
 
   return { assistantMessage, spokenMessage };
+}
+
+/** Avoid reading catalog prompts verbatim in the transcript when the model omits assistantMessage. */
+export function conversationalAssistantFallback(
+  complete: boolean,
+  nextQuestion?: ClientIntakeQuestion,
+): string {
+  if (complete) {
+    return "Thank you. Your legal team will review what you shared and follow up if anything else is needed.";
+  }
+  if (nextQuestion) {
+    return "Thanks — that helps. I have one more question so your legal team has the full picture.";
+  }
+  return "Thanks — when you're ready, share a bit more detail.";
 }
 
 export function clampForSpeech(text: string, maxChars: number): string {
