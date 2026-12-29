@@ -24,6 +24,15 @@ describe("classifyPublicIntakeTurnError", () => {
     assert.equal(out?.status, 429);
   });
 
+  it("maps OpenAI-style rate_limit_error without status to 429", () => {
+    const out = classifyPublicIntakeTurnError({
+      type: "rate_limit_error",
+      message: "Rate limit reached for requests",
+    });
+    assert.equal(out?.status, 429);
+    assert.match(out?.error ?? "", /busy/i);
+  });
+
   it("maps retryable Prisma connection errors to 502", () => {
     assert.equal(isRetryableIntakePersistenceError({ code: "P1001" }), true);
     assert.equal(isRetryableIntakePersistenceError({ code: "P2002" }), false);

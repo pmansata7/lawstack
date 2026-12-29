@@ -1,6 +1,6 @@
 # Branded Emails with Resend & Supabase Auth
 
-Lawstack routes **all** authentication emails (Magic Link, Confirm Signup, Password Reset, Invite, Email Change, Reauthentication) and **all** product transactional emails (Welcome, Client Intake Invite, Client Intake Submitted, Matter Task Assigned) through **Resend** using a shared branded design system.
+Lawstack routes **all** authentication emails (Magic Link, Confirm Signup, Password Reset, Invite, Email Change, Reauthentication, Security Notices) and **all** product transactional emails (Welcome, Client Intake Invite, Client Intake Submitted, Matter Task Assigned, Draft Comment Mention) through **Resend** using a shared branded design system.
 
 ---
 
@@ -67,5 +67,5 @@ Sign in as the super admin and visit **`/admin/emails`** (the **Emails** tab in 
 
 - Verify `RESEND_API_KEY`, `EMAIL_FROM`, and `SUPABASE_AUTH_HOOK_SECRET` status
 - Copy your exact Supabase Send Email Hook URL
-- Preview all 10 branded emails in Desktop, Mobile, Plain-Text, and Supabase SMTP HTML modes
+- Preview all 12 branded emails in Desktop, Mobile, Plain-Text, and Supabase SMTP HTML modes
 - Send live test emails to any inbox via Resend
