@@ -118,15 +118,48 @@ export async function acceptInvitationForUser(params: {
     return { ok: false, status: 400, error: "Invitation token is required." };
   }
 
-  const invitation = await prisma.orgInvitation.findUnique({
-    where: { token: trimmedToken },
-    include: {
-      organization: {
-        select: { id: true, name: true },
+  const [invitation, existingMemberships] = await Promise.all([
+    prisma.orgInvitation.findUnique({
+      where: { token: trimmedToken },
+      include: {
+        organization: {
+          select: { id: true, name: true },
+        },
       },
-    },
-  });
+    }),
+    prisma.orgMember.findMany({
+      where: { userId: params.userId },
+      select: { organizationId: true, role: true },
+    }),
+  ]);
 
+  return completeInvitationAcceptance({
+    invitation,
+    existingMemberships,
+    userId: params.userId,
+    normalizedEmail,
+  });
+}
+
+async function completeInvitationAcceptance({
+  invitation,
+  existingMemberships,
+  userId,
+  normalizedEmail,
+}: {
+  invitation: {
+    id: string;
+    organizationId: string;
+    email: string;
+    role: OrgRole;
+    status: "PENDING" | "ACCEPTED" | "REVOKED";
+    expiresAt: Date;
+    organization: { id: string; name: string };
+  } | null;
+  existingMemberships: Array<{ organizationId: string; role: OrgRole }>;
+  userId: string;
+  normalizedEmail: string;
+}): Promise<AcceptInvitationResult> {
   if (!invitation) {
     return { ok: false, status: 404, error: "Invitation not found." };
   }
@@ -139,20 +172,17 @@ export async function acceptInvitationForUser(params: {
     };
   }
 
+  const existingInTarget = existingMemberships.find(
+    (m) => m.organizationId === invitation.organizationId,
+  );
+
   if (invitation.status === "ACCEPTED") {
-    const existingMember = await prisma.orgMember.findFirst({
-      where: {
-        organizationId: invitation.organizationId,
-        userId: params.userId,
-      },
-      select: { role: true },
-    });
-    if (existingMember) {
+    if (existingInTarget) {
       return {
         ok: true,
         organizationId: invitation.organizationId,
         organizationName: invitation.organization.name,
-        role: existingMember.role,
+        role: existingInTarget.role,
         alreadyMember: true,
       };
     }
@@ -179,21 +209,13 @@ export async function acceptInvitationForUser(params: {
     };
   }
 
-  const existingMemberships = await prisma.orgMember.findMany({
-    where: { userId: params.userId },
-    select: { organizationId: true, role: true },
-  });
-
-  const existingInTarget = existingMemberships.find(
-    (m) => m.organizationId === invitation.organizationId,
-  );
   if (existingInTarget) {
     await prisma.orgInvitation.update({
       where: { id: invitation.id },
       data: {
         status: "ACCEPTED",
         acceptedAt: new Date(),
-        acceptedByUserId: params.userId,
+        acceptedByUserId: userId,
       },
     });
     return {
@@ -214,11 +236,12 @@ export async function acceptInvitationForUser(params: {
     };
   }
 
+  const now = new Date();
   await prisma.$transaction(async (tx) => {
     await tx.orgMember.create({
       data: {
         organizationId: invitation.organizationId,
-        userId: params.userId,
+        userId,
         email: normalizedEmail,
         role: invitation.role,
       },
@@ -228,8 +251,8 @@ export async function acceptInvitationForUser(params: {
       where: { id: invitation.id },
       data: {
         status: "ACCEPTED",
-        acceptedAt: new Date(),
-        acceptedByUserId: params.userId,
+        acceptedAt: now,
+        acceptedByUserId: userId,
       },
     });
 
@@ -242,7 +265,7 @@ export async function acceptInvitationForUser(params: {
       },
       data: {
         status: "REVOKED",
-        revokedAt: new Date(),
+        revokedAt: now,
       },
     });
   });
@@ -280,22 +303,33 @@ export async function tryAcceptPendingInvitationOnProvision(params: {
     return null;
   }
 
-  const pending = await prisma.orgInvitation.findFirst({
-    where: {
-      email: { equals: normalizedEmail, mode: "insensitive" },
-      status: "PENDING",
-      expiresAt: { gt: new Date() },
-    },
-    orderBy: { createdAt: "desc" },
-    select: { token: true },
-  });
+  const [pending, existingMemberships] = await Promise.all([
+    prisma.orgInvitation.findFirst({
+      where: {
+        email: { equals: normalizedEmail, mode: "insensitive" },
+        status: "PENDING",
+        expiresAt: { gt: new Date() },
+      },
+      orderBy: { createdAt: "desc" },
+      include: {
+        organization: {
+          select: { id: true, name: true },
+        },
+      },
+    }),
+    prisma.orgMember.findMany({
+      where: { userId: params.userId },
+      select: { organizationId: true, role: true },
+    }),
+  ]);
 
   if (!pending) return null;
 
-  const accepted = await acceptInvitationForUser({
-    token: pending.token,
+  const accepted = await completeInvitationAcceptance({
+    invitation: pending,
+    existingMemberships,
     userId: params.userId,
-    email: normalizedEmail,
+    normalizedEmail,
   });
   if (accepted.ok) {
     return { orgId: accepted.organizationId, role: accepted.role };

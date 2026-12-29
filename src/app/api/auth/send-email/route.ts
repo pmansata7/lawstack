@@ -82,23 +82,28 @@ export async function POST(request: NextRequest) {
   const prepared = buildEmailsForSupabaseAuthHook(payload, configuredSiteUrl);
   const webhookId = request.headers.get("webhook-id");
 
-  for (let index = 0; index < prepared.length; index += 1) {
-    const item = prepared[index];
-    const result = await sendEmailViaResend({
-      to: item.to,
-      subject: item.email.subject,
-      html: item.email.html,
-      text: item.email.text,
-      tags: [
-        { name: "category", value: "auth" },
-        { name: "action", value: item.actionType.replace(/[^a-zA-Z0-9_-]/g, "_") },
-      ],
-      idempotencyKey: webhookId ? `${webhookId}-${index}` : undefined,
-    });
+  const results = await Promise.all(
+    prepared.map((item, index) =>
+      sendEmailViaResend({
+        to: item.to,
+        subject: item.email.subject,
+        html: item.email.html,
+        text: item.email.text,
+        tags: [
+          { name: "category", value: "auth" },
+          {
+            name: "action",
+            value: item.actionType.replace(/[^a-zA-Z0-9_-]/g, "_"),
+          },
+        ],
+        idempotencyKey: webhookId ? `${webhookId}-${index}` : undefined,
+      }),
+    ),
+  );
 
-    if (!result.ok) {
-      return hookErrorResponse(500, result.error);
-    }
+  const failed = results.find((result) => !result.ok);
+  if (failed && !failed.ok) {
+    return hookErrorResponse(500, failed.error);
   }
 
   // Supabase Auth Send Email Hooks expect an empty 200 JSON object on success.

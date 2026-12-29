@@ -1,4 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { provisionOrganizationForUser } from "@/lib/auth/provision-organization";
 import { prisma } from "@/lib/prisma";
 
@@ -26,10 +26,11 @@ function defaultOrgNameForUser(
 
 export async function provisionOrgForAuthenticatedUser(
   supabase: SupabaseClient,
+  authenticatedUser?: User | null,
 ): Promise<void> {
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user =
+    authenticatedUser ??
+    (await supabase.auth.getUser()).data.user;
 
   if (!user?.email) return;
 
@@ -59,6 +60,7 @@ export async function provisionOrgForAuthenticatedUser(
       fullName: user.user_metadata?.full_name as string | undefined,
       inviteToken,
       allowEmailInviteLookup: !hasExplicitOrgName,
+      skipExistingCheck: true,
     });
   } catch (provisionError) {
     console.error("Auth org provision error:", provisionError);
