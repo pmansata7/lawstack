@@ -4,7 +4,7 @@ import {
   getPlatformDefaultProvider,
   hasPlatformAiCredentials,
   resolvePlatformAiConfig,
-} from "@/lib/ai/provider";
+} from "@/lib/ai/provider-config";
 import { getEffectivePlatformEnv } from "@/lib/ai/platform-config";
 import type { CaseAccessSession } from "@/lib/cases/case-access";
 import { formatAiProviderLabel } from "@/lib/workspace/format-ai-provider-label";

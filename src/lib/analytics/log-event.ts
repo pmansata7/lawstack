@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
+import { scheduleAfter } from "@/lib/server/schedule-after";
 
 export type AnalyticsEventName =
   | "onboarding.step_completed"
@@ -38,4 +39,16 @@ export async function logAnalyticsEvent(
   } catch (error) {
     console.warn("Analytics event skipped:", name, error);
   }
+}
+
+export function scheduleAnalyticsEvent(
+  organizationId: string,
+  userId: string,
+  name: AnalyticsEventName,
+  properties?: Record<string, unknown>,
+): void {
+  scheduleAfter(
+    () => logAnalyticsEvent(organizationId, userId, name, properties),
+    `analytics:${name}`,
+  );
 }

@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { prisma } from "@/lib/prisma";
-import { hasPlatformAiCredentials } from "@/lib/ai/provider";
+import { hasPlatformAiCredentials } from "@/lib/ai/provider-config";
 import { getEffectivePlatformEnv } from "@/lib/ai/platform-config";
 import {
   buildOnboardingSteps,
