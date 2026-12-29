@@ -1,4 +1,10 @@
 import { isCompletionJsonParseError } from "../ai/parse-completion-json.ts";
+import {
+  isProviderRateLimitStyleError,
+  PUBLIC_INTAKE_BUSY_MESSAGE,
+} from "../ai/completion-retry.ts";
+
+export { PUBLIC_INTAKE_BUSY_MESSAGE };
 
 export type PublicIntakeTurnErrorResponse = {
   status: number;
@@ -30,10 +36,10 @@ export function classifyPublicIntakeTurnError(
   }
 
   const errRecord = error as { status?: unknown; code?: unknown };
-  if (errRecord?.status === 429) {
+  if (errRecord?.status === 429 || isProviderRateLimitStyleError(error)) {
     return {
       status: 429,
-      error: "Intake is busy right now. Please wait a moment and try again.",
+      error: PUBLIC_INTAKE_BUSY_MESSAGE,
     };
   }
 

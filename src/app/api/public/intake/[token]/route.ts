@@ -10,7 +10,10 @@ import {
   executePublicIntakeTurn,
   getCompletedPublicIntakeResponse,
 } from "@/lib/client-intake/public-turn";
+import { buildPublicIntakeTurnResponse } from "@/lib/client-intake/public-turn-response";
+import { parsePublicIntakeVoiceSttPath } from "@/lib/client-intake/public-turn-request";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { PUBLIC_INTAKE_BUSY_MESSAGE } from "@/lib/client-intake/public-turn-errors";
 
 export const maxDuration = 60;
 
@@ -24,7 +27,7 @@ function clientIp(req: NextRequest): string {
 
 function rateLimitedResponse(retryAfterSec: number) {
   return NextResponse.json(
-    { error: "Too many requests. Please wait a moment and try again." },
+    { error: PUBLIC_INTAKE_BUSY_MESSAGE },
     {
       status: 429,
       headers: { "Retry-After": String(retryAfterSec) },
@@ -56,7 +59,7 @@ export async function POST(
 ) {
   const { token } = await params;
   const ip = clientIp(req);
-  const limit = checkRateLimit(`public-intake:${token}:${ip}`, 24, 60_000);
+  const limit = checkRateLimit(`public-intake:${token}:${ip}`, 60, 60_000);
   if (!limit.allowed) {
     return rateLimitedResponse(limit.retryAfterSec ?? 60);
   }
@@ -87,15 +90,18 @@ export async function POST(
         }
       : undefined;
 
-  const result = await executePublicIntakeTurn(link, { narrative, answer });
+  const fromVoice = Boolean(body.fromVoice);
+  const voiceSttPath = parsePublicIntakeVoiceSttPath(body.voiceSttPath);
+
+  const result = await executePublicIntakeTurn(link, {
+    narrative,
+    answer,
+    fromVoice,
+    voiceSttPath,
+  });
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status });
   }
 
-  return NextResponse.json({
-    complete: result.complete,
-    nextQuestions: result.nextQuestions,
-    evidenceRequests: result.evidenceRequests,
-    progress: result.progress,
-  });
+  return NextResponse.json(buildPublicIntakeTurnResponse(result));
 }

@@ -7,13 +7,15 @@
  * Gmail, Apple Mail, Outlook, Superhuman, and mobile clients.
  */
 
+import { BRAND_COLORS } from "../brand/mark.ts";
+
 export const BRAND_TOKENS = {
-  paper: "#faf9f6",
-  surface: "#f1efe9",
-  card: "#ffffff",
-  navy950: "#132b56",
+  paper: BRAND_COLORS.paper,
+  surface: BRAND_COLORS.stone,
+  card: BRAND_COLORS.white,
+  navy950: BRAND_COLORS.navy,
   navy900: "#0b1d45",
-  brand600: "#1d5fcc",
+  brand600: BRAND_COLORS.blue,
   brand200: "#cfe0fb",
   brand100: "#e6effd",
   brand50: "#f3f7fe",
@@ -40,6 +42,12 @@ export function escapeHtml(value: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+/** True when a numeric OTP / PIN should be shown (hides empty hook payloads). */
+export function hasOtpCode(code?: string | null): boolean {
+  const trimmed = code?.trim();
+  return Boolean(trimmed);
 }
 
 /**
@@ -424,6 +432,19 @@ export function renderFallbackLink(
       <a href="${safeUrl}" class="ls-link" style="color:${BRAND_TOKENS.brand600};text-decoration:none;">${escapeHtml(url)}</a>
     </p>
   </div>`;
+}
+
+/** Pull-quote style block for @mentions and review comments (escaped). */
+export function renderQuotedExcerpt(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed) return "";
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="ls-surface" style="margin:18px 0 0 0;background-color:${BRAND_TOKENS.paper};border:1px solid ${BRAND_TOKENS.line};border-left:3px solid ${BRAND_TOKENS.brand600};border-radius:12px;">
+    <tr>
+      <td class="ls-text" style="padding:14px 16px;font-family:${FONT_STACK};font-size:13.5px;line-height:1.55;color:${BRAND_TOKENS.ink700};white-space:pre-wrap;">
+        ${escapeHtml(trimmed)}
+      </td>
+    </tr>
+  </table>`;
 }
 
 export function renderBulletList(title: string, items: string[]): string {
