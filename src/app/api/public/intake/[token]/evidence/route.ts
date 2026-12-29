@@ -56,10 +56,7 @@ export async function POST(
     return NextResponse.json({ error: fields.error }, { status: 400 });
   }
 
-  const result = await uploadClientIntakeEvidence(token, file, {
-    ...fields.value,
-    relativePath: fields.value.relativePath ?? null,
-  });
+  const result = await uploadClientIntakeEvidence(token, file, fields.value);
 
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status });
