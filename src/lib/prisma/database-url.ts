@@ -16,9 +16,13 @@ export function normalizeRuntimeDatabaseUrl(url: string): string {
 
     parsed.searchParams.set("pgbouncer", "true");
 
-    // Recommended for serverless: one pool connection per instance
-    if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
-      parsed.searchParams.set("connection_limit", "1");
+    // Allow Promise.all query batches to execute concurrently through PgBouncer
+    // while keeping per-instance connections bounded on serverless runtimes.
+    if (
+      (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) &&
+      !parsed.searchParams.has("connection_limit")
+    ) {
+      parsed.searchParams.set("connection_limit", "5");
     }
 
     return parsed.toString();
@@ -33,8 +37,11 @@ export function normalizeRuntimeDatabaseUrl(url: string): string {
     }
     const separator = url.includes("?") ? "&" : "?";
     let next = `${url}${separator}pgbouncer=true`;
-    if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
-      next += "&connection_limit=1";
+    if (
+      (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) &&
+      !url.includes("connection_limit=")
+    ) {
+      next += "&connection_limit=5";
     }
     return next;
   }

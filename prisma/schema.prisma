@@ -53,6 +53,7 @@ model OrgMember {
 
   @@unique([organizationId, userId])
   @@index([userId])
+  @@index([organizationId, createdAt])
   @@map("org_members")
 }
 
@@ -89,6 +90,7 @@ model OrgInvitation {
   organization     Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@index([organizationId, status])
+  @@index([organizationId, createdAt])
   @@index([email, status])
   @@map("org_invitations")
 }
@@ -128,6 +130,8 @@ model Case {
   clientIntakeLinks ClientIntakeLink[]
 
   @@index([organizationId])
+  @@index([organizationId, updatedAt])
+  @@index([organizationId, createdAt])
   @@map("cases")
 }
 
@@ -183,6 +187,7 @@ model Fact {
   evidence    Evidence[]
 
   @@index([caseId])
+  @@index([caseId, createdAt])
   @@map("facts")
 }
 
@@ -215,6 +220,7 @@ model Evidence {
   fact        Fact?         @relation(fields: [factId], references: [id], onDelete: SetNull)
 
   @@index([caseId])
+  @@index([caseId, createdAt])
   @@index([factId])
   @@map("evidence")
 }
@@ -254,6 +260,7 @@ model CaseTranscript {
 
   @@index([caseId])
   @@index([caseId, externalId])
+  @@index([caseId, recordedAt, createdAt])
   @@map("case_transcripts")
 }
 
@@ -284,6 +291,7 @@ model TimelineEntry {
   case        Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
 
   @@index([caseId])
+  @@index([caseId, date])
   @@map("timeline_entries")
 }
 
@@ -301,6 +309,7 @@ model Witness {
   case        Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
 
   @@index([caseId])
+  @@index([caseId, createdAt])
   @@map("witnesses")
 }
 
@@ -317,6 +326,7 @@ model Damages {
   case        Case     @relation(fields: [caseId], references: [id], onDelete: Cascade)
 
   @@index([caseId])
+  @@index([caseId, createdAt])
   @@map("damages")
 }
 
@@ -340,6 +350,7 @@ model LegalAnalysis {
   claim           Claim?   @relation(fields: [claimId], references: [id], onDelete: SetNull)
 
   @@index([caseId])
+  @@index([caseId, createdAt])
   @@map("legal_analyses")
 }
 
@@ -364,6 +375,7 @@ model Draft {
   comments    Comment[]
 
   @@index([caseId])
+  @@index([caseId, createdAt])
   @@map("drafts")
 }
 
@@ -395,6 +407,8 @@ model Collaboration {
 
   @@unique([caseId, userId])
   @@index([caseId])
+  @@index([userId, caseId])
+  @@index([caseId, createdAt])
   @@map("collaborations")
 }
 
@@ -411,6 +425,7 @@ model Comment {
   draft       Draft    @relation(fields: [draftId], references: [id], onDelete: Cascade)
 
   @@index([draftId])
+  @@index([draftId, createdAt])
   @@map("comments")
 }
 
@@ -478,6 +493,8 @@ model ClientIntakeLink {
   @@index([organizationId])
   @@index([caseId])
   @@index([organizationId, clientEmail, caseId])
+  @@index([organizationId, completedAt, updatedAt])
+  @@index([organizationId, createdAt])
   @@map("client_intake_links")
 }
 
@@ -512,6 +529,8 @@ model FirmTemplate {
   organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@index([organizationId])
+  @@index([organizationId, draftType])
+  @@index([organizationId, isDefault, updatedAt])
   @@map("firm_templates")
 }
 
@@ -533,6 +552,7 @@ model CaseTask {
   case            Case       @relation(fields: [caseId], references: [id], onDelete: Cascade)
 
   @@index([caseId])
+  @@index([caseId, status, createdAt])
   @@index([assigneeEmail])
   @@map("case_tasks")
 }
@@ -649,6 +669,7 @@ model EvalRun {
 
   @@index([organizationId, createdAt])
   @@index([organizationId, status])
+  @@index([organizationId, status, createdAt])
   @@map("eval_runs")
 }
 

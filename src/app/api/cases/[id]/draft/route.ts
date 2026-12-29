@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { caseByIdWhere } from "@/lib/cases/case-access";
@@ -20,6 +20,8 @@ import { parseAiJson, resolveOrgAiProvider } from "@/lib/drafting/resolve-ai-pro
 import { logAnalyticsEvent } from "@/lib/analytics/log-event";
 import type { DraftType } from "@prisma/client";
 
+export const maxDuration = 60;
+
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -34,69 +36,83 @@ export async function POST(
     body.motionKind as string | undefined,
   );
 
-  const caseData = await prisma.case.findFirst({
-    where: caseByIdWhere(session, id),
-    include: {
-      claims: true,
-      facts: true,
-      evidence: true,
-      timeline: { orderBy: { date: "asc" } },
-      witnesses: true,
-      damages: true,
-    },
-  });
-
-  if (!caseData) return NextResponse.json({ error: "Not found" }, { status: 404 });
-
-  const ctx = buildCaseContext(
-    {
-      title: caseData.title,
-      courtType: caseData.courtType,
-      jurisdiction: caseData.jurisdiction,
-      plaintiff: caseData.plaintiff,
-      defendant: caseData.defendant,
-    },
-    caseData.claims,
-    CLAIM_TEMPLATES,
-    caseData.facts,
-    caseData.timeline,
-    caseData.witnesses,
-    caseData.damages,
-    caseData.evidence,
-  );
-
-  const firmTemplate = await prisma.firmTemplate.findFirst({
-    where: {
-      organizationId: session.orgId,
-      draftType: draftType as DraftType,
-      OR: [{ jurisdiction: caseData.jurisdiction }, { jurisdiction: null }],
-    },
-    orderBy: [{ isDefault: "desc" }, { updatedAt: "desc" }],
-  });
-
-  let systemPrompt = buildDraftingSystemPrompt();
-  let userPrompt = buildDraftingUserPrompt(ctx);
-  if (draftType === "ANSWER") {
-    systemPrompt = buildAnswerSystemPrompt();
-    userPrompt = buildAnswerUserPrompt(ctx);
-  } else if (draftType === "MOTION") {
-    const kind = (motionKind ?? "MTD_RESPONSE") as MotionKind;
-    systemPrompt = buildMotionSystemPrompt(kind);
-    userPrompt = buildMotionUserPrompt(ctx, kind);
-  } else if (draftType === "AMENDMENT") {
-    systemPrompt = buildMotionSystemPrompt("AMENDED_COMPLAINT");
-    userPrompt = buildMotionUserPrompt(ctx, "AMENDED_COMPLAINT");
-  }
-
-  if (firmTemplate?.boilerplate) {
-    userPrompt += `\n\nFirm template boilerplate (incorporate where appropriate):\n${firmTemplate.boilerplate}`;
-  }
-  if (firmTemplate?.sections) {
-    userPrompt += `\n\nPreferred section structure:\n${JSON.stringify(firmTemplate.sections)}`;
-  }
-
   try {
-    const provider = await resolveOrgAiProvider(session.orgId);
+    const [caseData, firmTemplates, existingDrafts, provider] = await Promise.all([
+      prisma.case.findFirst({
+        where: caseByIdWhere(session, id),
+        select: {
+          id: true,
+          title: true,
+          courtType: true,
+          jurisdiction: true,
+          plaintiff: true,
+          defendant: true,
+          claims: { select: { claimType: true, elements: true } },
+          facts: { select: { statement: true, date: true, category: true } },
+          evidence: { select: { title: true, type: true } },
+          timeline: {
+            orderBy: { date: "asc" },
+            select: { date: true, title: true, description: true },
+          },
+          witnesses: { select: { name: true, statement: true } },
+          damages: { select: { category: true, amount: true, description: true } },
+        },
+      }),
+      prisma.firmTemplate.findMany({
+        where: {
+          organizationId: session.orgId,
+          draftType: draftType as DraftType,
+        },
+        orderBy: [{ isDefault: "desc" }, { updatedAt: "desc" }],
+        select: { jurisdiction: true, boilerplate: true, sections: true },
+      }),
+      prisma.draft.count({ where: { case: caseByIdWhere(session, id) } }),
+      resolveOrgAiProvider(session.orgId),
+    ]);
+
+    if (!caseData) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+    const firmTemplate = firmTemplates.find(
+      (t) => t.jurisdiction === caseData.jurisdiction || t.jurisdiction === null,
+    );
+
+    const ctx = buildCaseContext(
+      {
+        title: caseData.title,
+        courtType: caseData.courtType,
+        jurisdiction: caseData.jurisdiction,
+        plaintiff: caseData.plaintiff,
+        defendant: caseData.defendant,
+      },
+      caseData.claims,
+      CLAIM_TEMPLATES,
+      caseData.facts,
+      caseData.timeline,
+      caseData.witnesses,
+      caseData.damages,
+      caseData.evidence,
+    );
+
+    let systemPrompt = buildDraftingSystemPrompt();
+    let userPrompt = buildDraftingUserPrompt(ctx);
+    if (draftType === "ANSWER") {
+      systemPrompt = buildAnswerSystemPrompt();
+      userPrompt = buildAnswerUserPrompt(ctx);
+    } else if (draftType === "MOTION") {
+      const kind = (motionKind ?? "MTD_RESPONSE") as MotionKind;
+      systemPrompt = buildMotionSystemPrompt(kind);
+      userPrompt = buildMotionUserPrompt(ctx, kind);
+    } else if (draftType === "AMENDMENT") {
+      systemPrompt = buildMotionSystemPrompt("AMENDED_COMPLAINT");
+      userPrompt = buildMotionUserPrompt(ctx, "AMENDED_COMPLAINT");
+    }
+
+    if (firmTemplate?.boilerplate) {
+      userPrompt += `\n\nFirm template boilerplate (incorporate where appropriate):\n${firmTemplate.boilerplate}`;
+    }
+    if (firmTemplate?.sections) {
+      userPrompt += `\n\nPreferred section structure:\n${JSON.stringify(firmTemplate.sections)}`;
+    }
 
     const result = await provider.generateCompletion(
       [
@@ -112,38 +128,45 @@ export async function POST(
       citations?: unknown;
     };
 
-    const existingDrafts = await prisma.draft.count({ where: { caseId: id } });
     const fullContent =
       draft.sections
         ?.map((s) => `${s.heading}\n\n${s.body}`)
         .join("\n\n---\n\n") ?? "";
 
-    const saved = await prisma.draft.create({
-      data: {
+    const saved = await prisma.$transaction(async (tx) => {
+      const draftRow = await tx.draft.create({
+        data: {
+          caseId: id,
+          type: draftType as DraftType,
+          motionKind: draftType === "MOTION" ? motionKind ?? "MTD_RESPONSE" : null,
+          title:
+            draft.title ??
+            `${draftType} — ${caseData.title}`,
+          content: fullContent,
+          sections: draft.sections ?? [],
+          citations: draft.citations ?? [],
+          version: existingDrafts + 1,
+          status: "DRAFT",
+        },
+      });
+      await tx.case.update({
+        where: { id },
+        data: { status: "DRAFTING" },
+      });
+      return draftRow;
+    });
+
+    const logRun = () =>
+      logAnalyticsEvent(session.orgId, session.id, "draft.generated", {
         caseId: id,
-        type: draftType as DraftType,
-        motionKind: draftType === "MOTION" ? motionKind ?? "MTD_RESPONSE" : null,
-        title:
-          draft.title ??
-          `${draftType} — ${caseData.title}`,
-        content: fullContent,
-        sections: draft.sections ?? [],
-        citations: draft.citations ?? [],
-        version: existingDrafts + 1,
-        status: "DRAFT",
-      },
-    });
-
-    await prisma.case.update({
-      where: { id },
-      data: { status: "DRAFTING" },
-    });
-
-    await logAnalyticsEvent(session.orgId, session.id, "draft.generated", {
-      caseId: id,
-      draftType,
-      motionKind,
-    });
+        draftType,
+        motionKind,
+      });
+    try {
+      after(logRun);
+    } catch {
+      void logRun();
+    }
 
     return NextResponse.json({ draft: saved });
   } catch (error) {

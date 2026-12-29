@@ -4,67 +4,66 @@ import { prisma } from "@/lib/prisma";
 export async function applyFactsIntakeSuggestion(
   caseId: string,
   suggestion: FactsIntakeSuggestion,
+  options?: { defaultFactSource?: string | null },
 ) {
+  const defaultSource = options?.defaultFactSource ?? null;
+
   return prisma.$transaction(async (tx) => {
-    const facts = await Promise.all(
-      suggestion.facts.map((f) =>
-        tx.fact.create({
-          data: {
-            caseId,
-            statement: f.statement,
-            date: f.date ? new Date(f.date) : null,
-            category: f.category as
-              | "INCIDENT"
-              | "BACKGROUND"
-              | "DAMAGES"
-              | "PROCEDURAL"
-              | "WITNESS"
-              | "DOCUMENT"
-              | "OTHER",
-            source: f.source ?? null,
-          },
-        }),
-      ),
-    );
+    const factsRes =
+      suggestion.facts.length > 0
+        ? await tx.fact.createMany({
+            data: suggestion.facts.map((f) => ({
+              caseId,
+              statement: f.statement,
+              date: f.date ? new Date(f.date) : null,
+              category: f.category as
+                | "INCIDENT"
+                | "BACKGROUND"
+                | "DAMAGES"
+                | "PROCEDURAL"
+                | "WITNESS"
+                | "DOCUMENT"
+                | "OTHER",
+              source: f.source ?? defaultSource,
+            })),
+          })
+        : { count: 0 };
 
-    const timeline = await Promise.all(
-      suggestion.timeline.map((t) =>
-        tx.timelineEntry.create({
-          data: {
-            caseId,
-            date: new Date(t.date),
-            title: t.title,
-            description: t.description ?? null,
-          },
-        }),
-      ),
-    );
+    const timelineRes =
+      suggestion.timeline.length > 0
+        ? await tx.timelineEntry.createMany({
+            data: suggestion.timeline.map((t) => ({
+              caseId,
+              date: new Date(t.date),
+              title: t.title,
+              description: t.description ?? null,
+            })),
+          })
+        : { count: 0 };
 
-    const witnesses = await Promise.all(
-      suggestion.witnesses.map((w) =>
-        tx.witness.create({
-          data: {
-            caseId,
-            name: w.name,
-            contact: w.contact ?? null,
-            statement: w.statement ?? null,
-          },
-        }),
-      ),
-    );
+    const witnessesRes =
+      suggestion.witnesses.length > 0
+        ? await tx.witness.createMany({
+            data: suggestion.witnesses.map((w) => ({
+              caseId,
+              name: w.name,
+              contact: w.contact ?? null,
+              statement: w.statement ?? null,
+            })),
+          })
+        : { count: 0 };
 
-    const damages = await Promise.all(
-      suggestion.damages.map((d) =>
-        tx.damages.create({
-          data: {
-            caseId,
-            category: d.category,
-            amount: d.amount,
-            description: d.description ?? null,
-          },
-        }),
-      ),
-    );
+    const damagesRes =
+      suggestion.damages.length > 0
+        ? await tx.damages.createMany({
+            data: suggestion.damages.map((d) => ({
+              caseId,
+              category: d.category,
+              amount: d.amount,
+              description: d.description ?? null,
+            })),
+          })
+        : { count: 0 };
 
     await tx.case.update({
       where: { id: caseId },
@@ -72,10 +71,10 @@ export async function applyFactsIntakeSuggestion(
     });
 
     return {
-      facts: facts.length,
-      timeline: timeline.length,
-      witnesses: witnesses.length,
-      damages: damages.length,
+      facts: factsRes.count,
+      timeline: timelineRes.count,
+      witnesses: witnessesRes.count,
+      damages: damagesRes.count,
     };
   });
 }

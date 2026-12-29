@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -66,20 +66,39 @@ export default function NewCasePage() {
     caseData.courtType,
     caseData.jurisdiction,
   );
-  const jurisdictionGroups = getJurisdictionGroups(caseData.courtType);
-  const availableClaims = getClaimTemplatesForCourtType(effectiveCourtType);
-  const claimSearchQuery = claimSearch.trim().toLowerCase();
-  const filteredClaims = !claimSearchQuery
-    ? availableClaims
-    : availableClaims.filter(
-        (c) =>
-          c.label.toLowerCase().includes(claimSearchQuery) ||
-          c.category.toLowerCase().includes(claimSearchQuery) ||
-          c.description.toLowerCase().includes(claimSearchQuery) ||
-          c.elements.some((e) =>
-            e.element.toLowerCase().includes(claimSearchQuery),
-          ),
+  const jurisdictionGroups = useMemo(
+    () => getJurisdictionGroups(caseData.courtType),
+    [caseData.courtType],
+  );
+  const availableClaims = useMemo(
+    () => getClaimTemplatesForCourtType(effectiveCourtType),
+    [effectiveCourtType],
+  );
+  const filteredClaims = useMemo(() => {
+    const query = claimSearch.trim().toLowerCase();
+    if (!query) return availableClaims;
+    return availableClaims.filter(
+      (c) =>
+        c.label.toLowerCase().includes(query) ||
+        c.category.toLowerCase().includes(query) ||
+        c.description.toLowerCase().includes(query) ||
+        c.elements.some((e) => e.element.toLowerCase().includes(query)),
+    );
+  }, [availableClaims, claimSearch]);
+  const selectedClaimTypes = useMemo(
+    () => new Set(selectedClaims.map((s) => s.type)),
+    [selectedClaims],
+  );
+  const selectedJurisdictionLabel = useMemo(() => {
+    if (!caseData.jurisdiction) return "";
+    for (const group of jurisdictionGroups) {
+      const match = group.options.find(
+        (j) => j.value === caseData.jurisdiction,
       );
+      if (match) return match.label;
+    }
+    return caseData.jurisdiction;
+  }, [jurisdictionGroups, caseData.jurisdiction]);
 
   const enableSmallClaims = () => {
     setCaseData({
@@ -203,7 +222,6 @@ export default function NewCasePage() {
       const { caseId } = await res.json();
       toast.success("Case created successfully");
       router.push(`/cases/${caseId}/setup`);
-      router.refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to create case");
     } finally {
@@ -470,10 +488,7 @@ export default function NewCasePage() {
               </Badge>
               {caseData.jurisdiction && (
                 <Badge variant="secondary" className="max-w-full truncate">
-                  {jurisdictionGroups
-                    .flatMap((g) => g.options)
-                    .find((j) => j.value === caseData.jurisdiction)?.label ??
-                    caseData.jurisdiction}
+                  {selectedJurisdictionLabel}
                 </Badge>
               )}
             </div>
@@ -554,9 +569,7 @@ export default function NewCasePage() {
                   </p>
                 )}
                 {filteredClaims.map((c) => {
-                  const isSelected = selectedClaims.some(
-                    (s) => s.type === c.type,
-                  );
+                  const isSelected = selectedClaimTypes.has(c.type);
                   return (
                     <div
                       key={c.type}
