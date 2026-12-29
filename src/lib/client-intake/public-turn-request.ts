@@ -8,6 +8,11 @@ export function parsePublicIntakeVoiceSttPath(raw: unknown): IntakeVoiceSttPath 
 
 export function resolveIntakeVoiceSttPathForTelemetry(input: {
   voiceSttPath?: IntakeVoiceSttPath;
+  fromVoice?: boolean;
 }): IntakeVoiceSttPath {
-  return input.voiceSttPath ?? "typed";
+  if (input.voiceSttPath === "browser" || input.voiceSttPath === "whisper") {
+    return input.voiceSttPath;
+  }
+  if (input.fromVoice) return "browser";
+  return "typed";
 }

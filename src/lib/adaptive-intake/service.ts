@@ -12,10 +12,10 @@ import { catalogFallbackQuestions } from "@/lib/adaptive-intake/fallback-questio
 import { normalizeNextQuestions } from "@/lib/adaptive-intake/normalize-next-questions";
 import { persistSuggestedFacts } from "@/lib/adaptive-intake/persist-suggested-facts";
 import { persistSuggestedTimelineEntries } from "@/lib/adaptive-intake/persist-suggested-timeline";
-import { resolveOrgAiProvider } from "@/lib/drafting/resolve-ai-provider";
+import { parseAiJson, resolveOrgAiProvider } from "@/lib/drafting/resolve-ai-provider";
 import type { IAiProvider } from "@/lib/ai/provider";
+import { resolveAssistantMessages } from "@/lib/client-intake/assistant-message";
 import { parseAdaptiveTurnJson } from "@/lib/adaptive-intake/parse-adaptive-turn";
-import { resolveIntakeAssistantMessage } from "@/lib/client-intake/resolve-assistant-message";
 
 type SessionMessage = { role: "user" | "assistant" | "system"; content: string };
 
@@ -150,7 +150,12 @@ export async function runAdaptiveIntakeTurn(
   }
 
   const complete = Boolean(parsed.complete);
-  const assistantMessage = resolveIntakeAssistantMessage(parsed, nextQuestions, complete);
+  const { assistantMessage, spokenMessage } = resolveAssistantMessages({
+    assistantMessage: parsed.assistantMessage,
+    spokenMessage: parsed.spokenMessage,
+    complete,
+    nextQuestions,
+  });
 
   messages.push({ role: "assistant", content: assistantMessage });
 
@@ -171,5 +176,6 @@ export async function runAdaptiveIntakeTurn(
     nextQuestions,
     evidenceRequests: parsed.evidenceRequests ?? [],
     assistantMessage,
+    spokenMessage,
   };
 }

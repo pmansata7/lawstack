@@ -89,9 +89,15 @@ export async function POST(
         }
       : undefined;
 
+  const fromVoice = Boolean(body.fromVoice);
   const voiceSttPath = parsePublicIntakeVoiceSttPath(body.voiceSttPath);
 
-  const result = await executePublicIntakeTurn(link, { narrative, answer, voiceSttPath });
+  const result = await executePublicIntakeTurn(link, {
+    narrative,
+    answer,
+    fromVoice,
+    voiceSttPath,
+  });
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status });
   }

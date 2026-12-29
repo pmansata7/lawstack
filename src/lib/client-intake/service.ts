@@ -40,7 +40,7 @@ import {
 import { clientIntakeLinkAllowsDocumentUpload } from "@/lib/client-intake/document-upload-policy";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/admin";
 import { buildIntakeTranscript } from "@/lib/client-intake/transcript";
-import { resolveIntakeAssistantMessage } from "@/lib/client-intake/resolve-assistant-message";
+import { resolveAssistantMessages } from "@/lib/client-intake/assistant-message";
 import { parseAdaptiveTurnJson } from "@/lib/adaptive-intake/parse-adaptive-turn";
 
 function mergeAccumulated(
@@ -105,6 +105,7 @@ export async function runClientIntakeTurn(
         Boolean(result.complete),
       ),
       assistantMessage: result.assistantMessage ?? null,
+      spokenMessage: result.spokenMessage ?? null,
       transcript: buildIntakeTranscript(sessionMessages),
     };
   }
@@ -291,11 +292,12 @@ async function runStandaloneClientIntakeTurn(
   const phase = complete ? "complete" : "active";
   const evidenceNeeds = parsed.evidenceRequests ?? [];
 
-  const assistantMessage = resolveIntakeAssistantMessage(
-    parsed,
-    nextQuestionsResolved,
+  const { assistantMessage, spokenMessage } = resolveAssistantMessages({
+    assistantMessage: parsed.assistantMessage,
+    spokenMessage: parsed.spokenMessage,
     complete,
-  );
+    nextQuestions: nextQuestionsResolved,
+  });
 
   messages.push({ role: "assistant", content: assistantMessage });
 
@@ -327,6 +329,7 @@ async function runStandaloneClientIntakeTurn(
     needsCaseSetup: false,
     progress: computeProgress(nextCoverage, nextQuestionsResolved.length, complete),
     assistantMessage,
+    spokenMessage,
     transcript: buildIntakeTranscript(messages),
   };
 }

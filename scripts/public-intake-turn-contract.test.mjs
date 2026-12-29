@@ -19,6 +19,7 @@ describe("public intake turn contract", () => {
       evidenceRequests: [],
       progress: 40,
       assistantMessage: "Thanks for explaining that.",
+      spokenMessage: "Thanks for explaining that.",
       transcript: [
         { role: "assistant", text: "Welcome." },
         { role: "user", text: "They never paid." },
@@ -60,6 +61,11 @@ describe("public intake turn contract", () => {
     assert.equal(
       resolveIntakeVoiceSttPathForTelemetry({ voiceSttPath: "browser" }),
       "browser",
+    );
+    assert.equal(resolveIntakeVoiceSttPathForTelemetry({ fromVoice: true }), "browser");
+    assert.equal(
+      resolveIntakeVoiceSttPathForTelemetry({ fromVoice: true, voiceSttPath: "whisper" }),
+      "whisper",
     );
   });
 

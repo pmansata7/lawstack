@@ -6,6 +6,7 @@ export type PublicIntakeTurnOkBody = {
   evidenceRequests: Array<{ title: string; reason: string }>;
   progress: number;
   assistantMessage: string | null;
+  spokenMessage: string | null;
   transcript: IntakeTranscriptEntry[];
 };
 
@@ -17,6 +18,7 @@ export function buildPublicIntakeTurnResponse(result: PublicIntakeTurnOkBody) {
     evidenceRequests: result.evidenceRequests,
     progress: result.progress,
     assistantMessage: result.assistantMessage,
+    spokenMessage: result.spokenMessage,
     transcript: result.transcript,
   };
 }

@@ -3,6 +3,7 @@ import { parseCompletionJson } from "../ai/parse-completion-json.ts";
 export type AdaptiveTurnParsed = {
   complete?: boolean;
   assistantMessage?: string;
+  spokenMessage?: string;
   coverage?: { answeredQuestionIds?: string[]; missingCategories?: string[] };
   nextQuestions?: Array<{ id: string; prompt: string; whyItMatters?: string }>;
   suggestedFacts?: Array<{ statement: string; category: string }>;
