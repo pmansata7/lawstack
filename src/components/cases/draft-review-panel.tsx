@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
-import { useRouter } from "next/navigation";
 
 export function DraftReviewPanel({
   caseId,
@@ -21,7 +20,6 @@ export function DraftReviewPanel({
     issues?: Array<{ severity: string; section: string; issue: string }>;
   } | null;
 }) {
-  const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [report, setReport] = useState(initialReport);
 
@@ -36,7 +34,6 @@ export function DraftReviewPanel({
       if (!res.ok) throw new Error(data.error ?? "Review failed");
       setReport(data.report);
       toast.success("Review agent finished");
-      router.refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Review failed");
     } finally {

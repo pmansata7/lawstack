@@ -2,10 +2,7 @@ import { getSession } from "@/lib/auth/session";
 import { getCaseForSession } from "@/lib/cases/get-case-for-org";
 import { notFound } from "next/navigation";
 import { ReviewViewLazy } from "@/components/cases/review-view-lazy";
-import {
-  caseAnalysisInclude,
-  caseDraftInclude,
-} from "@/lib/cases/case-workflow-includes";
+import { caseReviewInclude } from "@/lib/cases/case-workflow-includes";
 
 export default async function ReviewPage({
   params,
@@ -16,10 +13,7 @@ export default async function ReviewPage({
   if (!session) return null;
   const { id } = await params;
 
-  const caseData = await getCaseForSession(session, id, {
-    ...caseDraftInclude,
-    ...caseAnalysisInclude,
-  });
+  const caseData = await getCaseForSession(session, id, caseReviewInclude);
 
   if (!caseData) notFound();
 

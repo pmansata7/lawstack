@@ -72,9 +72,14 @@ export function CaseTasksPanel({
         }),
       });
       if (!res.ok) throw new Error("Failed");
+      const data = (await res.json().catch(() => ({}))) as { task?: Task };
       setTitle("");
       setAssigneeEmail("");
-      await load();
+      if (data.task) {
+        setTasks((prev) => [data.task!, ...prev]);
+      } else {
+        await load();
+      }
       if (trimmedAssignee) {
         toast.success(`Task created and emailed to ${trimmedAssignee}`);
       }
@@ -87,12 +92,17 @@ export function CaseTasksPanel({
 
   const toggleDone = async (task: Task) => {
     const status = task.status === "DONE" ? "OPEN" : "DONE";
-    await fetch(`/api/cases/${caseId}/tasks/${task.id}`, {
+    setTasks((prev) =>
+      prev.map((item) => (item.id === task.id ? { ...item, status } : item)),
+    );
+    const res = await fetch(`/api/cases/${caseId}/tasks/${task.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status }),
     });
-    await load();
+    if (!res.ok) {
+      await load();
+    }
   };
 
   return (

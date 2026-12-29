@@ -26,21 +26,23 @@ import {
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 
+interface AnalysisItem {
+  id: string;
+  elementMapping: unknown;
+  strengths: unknown;
+  vulnerabilities: unknown;
+  dismissalRisk: string;
+  riskReasoning: string | null;
+  citedCases: unknown;
+  proceduralChecklist: unknown;
+  claimStrength: string;
+  createdAt: Date | string;
+}
+
 interface AnalysisViewProps {
   caseId: string;
   caseData: {
-    analyses: Array<{
-      id: string;
-      elementMapping: unknown;
-      strengths: unknown;
-      vulnerabilities: unknown;
-      dismissalRisk: string;
-      riskReasoning: string | null;
-      citedCases: unknown;
-      proceduralChecklist: unknown;
-      claimStrength: string;
-      createdAt: Date;
-    }>;
+    analyses: AnalysisItem[];
   };
 }
 
@@ -59,7 +61,9 @@ const STRENGTH_CONFIG = {
 export function AnalysisView({ caseId, caseData }: AnalysisViewProps) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
-  const latestAnalysis = caseData.analyses[0];
+  const [latestAnalysis, setLatestAnalysis] = useState<
+    AnalysisItem | undefined
+  >(caseData.analyses[0]);
 
   const handleAnalyze = async () => {
     setLoading(true);
@@ -67,12 +71,16 @@ export function AnalysisView({ caseId, caseData }: AnalysisViewProps) {
       const res = await fetch(`/api/cases/${caseId}/analyze`, {
         method: "POST",
       });
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error ?? "Analysis failed");
+        throw new Error(data.error ?? "Analysis failed");
+      }
+      if (data.analysis) {
+        setLatestAnalysis(data.analysis as AnalysisItem);
+      } else {
+        router.refresh();
       }
       toast.success("Legal analysis complete");
-      router.refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Analysis failed");
     } finally {

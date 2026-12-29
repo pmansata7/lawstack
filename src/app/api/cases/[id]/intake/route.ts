@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { caseByIdWhere } from "@/lib/cases/case-access";
@@ -16,6 +16,11 @@ export async function GET(
 
   const sessionRow = await prisma.intakeSession.findFirst({
     where: { case: caseByIdWhere(session, id) },
+    select: {
+      id: true,
+      phase: true,
+      pendingQuestions: true,
+    },
   });
 
   return NextResponse.json({ session: sessionRow });
@@ -36,17 +41,26 @@ export async function POST(
       answer: body.answer as { questionId: string; answer: string } | undefined,
     });
 
-    await logAnalyticsEvent(
-      session.orgId,
-      session.id,
-      body.answer ? "intake.question_answered" : "intake.session_started",
-      { caseId: id },
-    );
-
-    if (result.complete) {
-      await logAnalyticsEvent(session.orgId, session.id, "intake.session_completed", {
-        caseId: id,
-      });
+    const recordAnalytics = async () => {
+      await logAnalyticsEvent(
+        session.orgId,
+        session.id,
+        body.answer ? "intake.question_answered" : "intake.session_started",
+        { caseId: id },
+      );
+      if (result.complete) {
+        await logAnalyticsEvent(
+          session.orgId,
+          session.id,
+          "intake.session_completed",
+          { caseId: id },
+        );
+      }
+    };
+    try {
+      after(recordAnalytics);
+    } catch {
+      void recordAnalytics();
     }
 
     return NextResponse.json(result);

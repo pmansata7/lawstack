@@ -44,25 +44,35 @@ export function EvidenceUploadZone({
       setProgress({ done: 0, total: toUpload.length });
 
       let succeeded = 0;
+      let completed = 0;
       const failures: string[] = [];
+      const concurrency = Math.min(3, toUpload.length);
+      let nextIndex = 0;
 
-      for (let i = 0; i < toUpload.length; i++) {
-        const file = toUpload[i];
-        try {
-          await uploadCaseEvidence(caseId, file);
-          succeeded++;
-        } catch (err) {
-          const label =
-            ("webkitRelativePath" in file &&
-              file.webkitRelativePath &&
-              String(file.webkitRelativePath)) ||
-            file.name;
-          failures.push(
-            `${label}: ${err instanceof Error ? err.message : "Upload failed"}`,
-          );
+      const worker = async () => {
+        while (true) {
+          const current = nextIndex++;
+          if (current >= toUpload.length) break;
+          const file = toUpload[current];
+          try {
+            await uploadCaseEvidence(caseId, file);
+            succeeded++;
+          } catch (err) {
+            const label =
+              ("webkitRelativePath" in file &&
+                file.webkitRelativePath &&
+                String(file.webkitRelativePath)) ||
+              file.name;
+            failures.push(
+              `${label}: ${err instanceof Error ? err.message : "Upload failed"}`,
+            );
+          }
+          completed++;
+          setProgress({ done: completed, total: toUpload.length });
         }
-        setProgress({ done: i + 1, total: toUpload.length });
-      }
+      };
+
+      await Promise.all(Array.from({ length: concurrency }, () => worker()));
 
       setUploading(false);
       setProgress(null);

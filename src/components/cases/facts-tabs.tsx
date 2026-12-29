@@ -63,7 +63,13 @@ const EvidenceUploadZone = dynamic(
     })),
   { loading: () => null },
 );
-import { FactsIntakeReviewDialog } from "@/components/cases/facts-intake-review-dialog";
+const FactsIntakeReviewDialog = dynamic(
+  () =>
+    import("@/components/cases/facts-intake-review-dialog").then((mod) => ({
+      default: mod.FactsIntakeReviewDialog,
+    })),
+  { ssr: false },
+);
 import { FACTS_INTAKE_SAMPLE_PROMPTS } from "@/lib/ai/facts-intake-sample-prompts";
 import type { FactsIntakeSuggestion } from "@/lib/ai/intake-schemas";
 import { toast } from "sonner";
@@ -159,11 +165,17 @@ export function FactsTabs({
   const [activeTab, setActiveTab] = useState("facts");
   const [factsRows, setFactsRows] = useState(initialData.facts);
   const [evidenceRows, setEvidenceRows] = useState(initialData.evidence);
+  const [primaryVersion, setPrimaryVersion] = useState(0);
   const [primaryLoading, setPrimaryLoading] = useState(false);
   const [primaryExpanded, setPrimaryExpanded] = useState(false);
   const [secondary, setSecondary] = useState<FactsSecondaryPayload | null>(
     null,
   );
+  const [secondaryCounts, setSecondaryCounts] = useState<{
+    timeline?: number;
+    witnesses?: number;
+    damages?: number;
+  }>({});
   const [secondaryLoading, setSecondaryLoading] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [applying, setApplying] = useState(false);
@@ -206,6 +218,7 @@ export function FactsTabs({
         })),
       );
       setEvidenceRows(data.evidence);
+      setPrimaryVersion((v) => v + 1);
       setPrimaryExpanded(true);
       if (data.truncated?.facts || data.truncated?.evidence) {
         toast.message("Large matter", {
@@ -223,10 +236,11 @@ export function FactsTabs({
   }, [caseId]);
   const transcriptCount = initialData.transcripts.length;
   const witnessCount =
-    tabCounts?.witnesses ?? initialData.witnesses.length;
+    secondaryCounts.witnesses ?? tabCounts?.witnesses ?? initialData.witnesses.length;
   const timelineCount =
-    tabCounts?.timeline ?? initialData.timeline.length;
-  const damagesCount = tabCounts?.damages ?? initialData.damages.length;
+    secondaryCounts.timeline ?? tabCounts?.timeline ?? initialData.timeline.length;
+  const damagesCount =
+    secondaryCounts.damages ?? tabCounts?.damages ?? initialData.damages.length;
 
   const ensureSecondary = useCallback(async () => {
     if (secondary) return secondary;
@@ -412,14 +426,16 @@ export function FactsTabs({
         }}
       />
 
-      <FactsIntakeReviewDialog
-        open={reviewOpen}
-        onOpenChange={setReviewOpen}
-        suggestion={pendingSuggestion}
-        documents={pendingDocuments ?? undefined}
-        applying={applying}
-        onConfirm={handleApplyFromReview}
-      />
+      {reviewOpen ? (
+        <FactsIntakeReviewDialog
+          open={reviewOpen}
+          onOpenChange={setReviewOpen}
+          suggestion={pendingSuggestion}
+          documents={pendingDocuments ?? undefined}
+          applying={applying}
+          onConfirm={handleApplyFromReview}
+        />
+      ) : null}
 
       <Tabs
         value={activeTab}
@@ -474,7 +490,7 @@ export function FactsTabs({
             </p>
           ) : null}
           <FactsTab
-            key={factsRows.map((f) => f.id).join(",")}
+            key={primaryVersion}
             caseId={caseId}
             initialFacts={factsRows}
           />
@@ -485,7 +501,13 @@ export function FactsTabs({
               Loading timeline…
             </p>
           ) : (
-            <TimelineTab caseId={caseId} initialTimeline={timelineRows} />
+            <TimelineTab
+              caseId={caseId}
+              initialTimeline={timelineRows}
+              onCountChange={(count) =>
+                setSecondaryCounts((prev) => ({ ...prev, timeline: count }))
+              }
+            />
           )}
         </TabsContent>
         <TabsContent value="transcripts">
@@ -519,7 +541,7 @@ export function FactsTabs({
             </p>
           ) : null}
           <DocumentsTab
-            key={evidenceRows.map((item) => item.id).join(",")}
+            key={primaryVersion}
             caseId={caseId}
             initialEvidence={evidenceRows}
           />
@@ -530,7 +552,13 @@ export function FactsTabs({
               Loading witnesses…
             </p>
           ) : (
-            <WitnessesTab caseId={caseId} initialWitnesses={witnessRows} />
+            <WitnessesTab
+              caseId={caseId}
+              initialWitnesses={witnessRows}
+              onCountChange={(count) =>
+                setSecondaryCounts((prev) => ({ ...prev, witnesses: count }))
+              }
+            />
           )}
         </TabsContent>
         <TabsContent value="damages">
@@ -539,7 +567,13 @@ export function FactsTabs({
               Loading damages…
             </p>
           ) : (
-            <DamagesTab caseId={caseId} initialDamages={damagesRows} />
+            <DamagesTab
+              caseId={caseId}
+              initialDamages={damagesRows}
+              onCountChange={(count) =>
+                setSecondaryCounts((prev) => ({ ...prev, damages: count }))
+              }
+            />
           )}
         </TabsContent>
         <TabsContent value="elements">

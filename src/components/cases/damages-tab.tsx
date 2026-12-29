@@ -16,7 +16,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Plus, Trash2, Loader2, DollarSign } from "lucide-react";
 import { toast } from "sonner";
-import { useRouter } from "next/navigation";
 import { DAMAGE_CATEGORIES } from "@/lib/legal/claim-templates";
 
 interface Damages {
@@ -29,11 +28,12 @@ interface Damages {
 export function DamagesTab({
   caseId,
   initialDamages,
+  onCountChange,
 }: {
   caseId: string;
   initialDamages: Damages[];
+  onCountChange?: (count: number) => void;
 }) {
-  const router = useRouter();
   const [damages, setDamages] = useState(initialDamages);
   const [adding, setAdding] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -63,11 +63,12 @@ export function DamagesTab({
       });
       if (!res.ok) throw new Error("Failed to add damages");
       const { damages: newD } = await res.json();
-      setDamages([...damages, newD]);
+      const next = [...damages, newD];
+      setDamages(next);
+      onCountChange?.(next.length);
       setNewDamage({ category: "medical", amount: "", description: "" });
       setAdding(false);
       toast.success("Damages added");
-      router.refresh();
     } catch {
       toast.error("Failed to add damages");
     } finally {
@@ -81,9 +82,10 @@ export function DamagesTab({
         method: "DELETE",
       });
       if (!res.ok) throw new Error("Failed to delete");
-      setDamages(damages.filter((d) => d.id !== damageId));
+      const next = damages.filter((d) => d.id !== damageId);
+      setDamages(next);
+      onCountChange?.(next.length);
       toast.success("Damages deleted");
-      router.refresh();
     } catch {
       toast.error("Failed to delete damages");
     }

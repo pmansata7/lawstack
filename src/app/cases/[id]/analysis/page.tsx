@@ -43,7 +43,7 @@ export default async function AnalysisPage({
         )}
       </div>
 
-      <AnalysisViewLazy caseId={id} caseData={caseData} />
+      <AnalysisViewLazy caseId={id} caseData={{ analyses: caseData.analyses }} />
     </div>
   );
 }

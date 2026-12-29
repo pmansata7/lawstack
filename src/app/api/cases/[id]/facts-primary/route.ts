@@ -24,18 +24,32 @@ export async function GET(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  const relationWhere = { case: caseWhere };
+  const relationWhere = { caseId: id };
 
   const [facts, evidence, factTotal, evidenceTotal] = await Promise.all([
     prisma.fact.findMany({
       where: relationWhere,
       orderBy: { createdAt: "desc" },
       take: FACTS_PRIMARY_FETCH_LIMIT,
+      select: {
+        id: true,
+        statement: true,
+        date: true,
+        category: true,
+        source: true,
+      },
     }),
     prisma.evidence.findMany({
       where: relationWhere,
       orderBy: { createdAt: "desc" },
       take: FACTS_PRIMARY_FETCH_LIMIT,
+      select: {
+        id: true,
+        title: true,
+        type: true,
+        fileName: true,
+        fileUrl: true,
+      },
     }),
     prisma.fact.count({ where: relationWhere }),
     prisma.evidence.count({ where: relationWhere }),

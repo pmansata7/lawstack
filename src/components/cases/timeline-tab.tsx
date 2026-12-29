@@ -8,7 +8,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
 import { Plus, Trash2, Loader2, Calendar } from "lucide-react";
 import { toast } from "sonner";
-import { useRouter } from "next/navigation";
 
 interface TimelineEntry {
   id: string;
@@ -20,11 +19,12 @@ interface TimelineEntry {
 export function TimelineTab({
   caseId,
   initialTimeline,
+  onCountChange,
 }: {
   caseId: string;
   initialTimeline: TimelineEntry[];
+  onCountChange?: (count: number) => void;
 }) {
-  const router = useRouter();
   const [entries, setEntries] = useState(initialTimeline);
   const [adding, setAdding] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -51,11 +51,14 @@ export function TimelineTab({
       });
       if (!res.ok) throw new Error("Failed to add timeline entry");
       const { entry } = await res.json();
-      setEntries([...entries, entry].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()));
+      const next = [...entries, entry].sort(
+        (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
+      );
+      setEntries(next);
+      onCountChange?.(next.length);
       setNewEntry({ date: "", title: "", description: "" });
       setAdding(false);
       toast.success("Timeline entry added");
-      router.refresh();
     } catch {
       toast.error("Failed to add timeline entry");
     } finally {
@@ -69,9 +72,10 @@ export function TimelineTab({
         method: "DELETE",
       });
       if (!res.ok) throw new Error("Failed to delete");
-      setEntries(entries.filter((e) => e.id !== entryId));
+      const next = entries.filter((e) => e.id !== entryId);
+      setEntries(next);
+      onCountChange?.(next.length);
       toast.success("Timeline entry deleted");
-      router.refresh();
     } catch {
       toast.error("Failed to delete timeline entry");
     }
