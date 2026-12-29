@@ -4,6 +4,7 @@ export type AdaptiveTurnParsed = {
   complete?: boolean;
   assistantMessage?: string;
   spokenMessage?: string;
+  spokenVariant?: string | null;
   coverage?: { answeredQuestionIds?: string[]; missingCategories?: string[] };
   nextQuestions?: Array<{ id: string; prompt: string; whyItMatters?: string }>;
   suggestedFacts?: Array<{ statement: string; category: string }>;

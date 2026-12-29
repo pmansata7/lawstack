@@ -13,4 +13,15 @@ describe("intake transcript", () => {
     assert.match(entries[1].text, /never paid/);
     assert.equal(entries[2].role, "assistant");
   });
+
+  it("extracts multiline answers from stored Q/A lines", () => {
+    const entries = buildIntakeTranscript([
+      {
+        role: "user",
+        content: "Q (itemized_statement): Did the landlord send an itemized statement?\nA: No.\nThey never mailed anything.",
+      },
+    ]);
+    assert.equal(entries[1].role, "user");
+    assert.match(entries[1].text, /never mailed/);
+  });
 });

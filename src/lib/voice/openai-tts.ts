@@ -1,7 +1,11 @@
 import "server-only";
 
 import OpenAI from "openai";
+import { Readable } from "node:stream";
 import { getEffectivePlatformEnv } from "@/lib/ai/platform-config";
+import { getIntakeTtsModel, getIntakeTtsVoice } from "@/lib/voice/intake-tts-config";
+
+export { getIntakeTtsModel, getIntakeTtsVoice } from "@/lib/voice/intake-tts-config";
 
 export class TextToSpeechNotConfiguredError extends Error {
   constructor() {
@@ -12,42 +16,34 @@ export class TextToSpeechNotConfiguredError extends Error {
   }
 }
 
-function intakeTtsModel(): string {
-  return process.env.INTAKE_TTS_MODEL?.trim() || "tts-1-hd";
+async function createOpenAiTtsClient(): Promise<OpenAI> {
+  const env = await getEffectivePlatformEnv();
+  const apiKey = env.OPENAI_API_KEY?.trim();
+  if (!apiKey) {
+    throw new TextToSpeechNotConfiguredError();
+  }
+  return new OpenAI({ apiKey });
 }
 
-function intakeTtsVoice(): "alloy" | "ash" | "coral" | "echo" | "fable" | "nova" | "onyx" | "sage" | "shimmer" {
-  const v = process.env.INTAKE_TTS_VOICE?.trim() as
-    | "alloy"
-    | "ash"
-    | "coral"
-    | "echo"
-    | "fable"
-    | "nova"
-    | "onyx"
-    | "sage"
-    | "shimmer"
-    | undefined;
-  return v ?? "nova";
+function speechInput(text: string): string {
+  return text.slice(0, 4096);
+}
+
+function baseSpeechParams(text: string): OpenAI.Audio.SpeechCreateParams {
+  return {
+    model: getIntakeTtsModel(),
+    voice: getIntakeTtsVoice(),
+    input: speechInput(text),
+    response_format: "mp3",
+  };
 }
 
 export async function synthesizeSpeechMp3(
   _organizationId: string,
   text: string,
 ): Promise<Buffer> {
-  const env = await getEffectivePlatformEnv();
-  const apiKey = env.OPENAI_API_KEY?.trim();
-  if (!apiKey) {
-    throw new TextToSpeechNotConfiguredError();
-  }
-
-  const client = new OpenAI({ apiKey });
-  const response = await client.audio.speech.create({
-    model: intakeTtsModel(),
-    voice: intakeTtsVoice(),
-    input: text.slice(0, 4096),
-  });
-
+  const client = await createOpenAiTtsClient();
+  const response = await client.audio.speech.create(baseSpeechParams(text));
   const arrayBuffer = await response.arrayBuffer();
   return Buffer.from(arrayBuffer);
 }
@@ -57,19 +53,8 @@ export async function synthesizeSpeechMp3Stream(
   _organizationId: string,
   text: string,
 ): Promise<ReadableStream<Uint8Array>> {
-  const env = await getEffectivePlatformEnv();
-  const apiKey = env.OPENAI_API_KEY?.trim();
-  if (!apiKey) {
-    throw new TextToSpeechNotConfiguredError();
-  }
-
-  const client = new OpenAI({ apiKey });
-  const response = await client.audio.speech.create({
-    model: intakeTtsModel(),
-    voice: intakeTtsVoice(),
-    input: text.slice(0, 4096),
-  });
-
+  const client = await createOpenAiTtsClient();
+  const response = await client.audio.speech.create(baseSpeechParams(text));
   const body = response.body;
   if (!body) {
     const buf = await synthesizeSpeechMp3(_organizationId, text);
@@ -80,5 +65,11 @@ export async function synthesizeSpeechMp3Stream(
       },
     });
   }
-  return body as ReadableStream<Uint8Array>;
+  if (typeof (body as ReadableStream<Uint8Array>).getReader === "function") {
+    return body as ReadableStream<Uint8Array>;
+  }
+  return Readable.toWeb(body as unknown as Readable) as ReadableStream<Uint8Array>;
 }
+
+/** @deprecated Use synthesizeSpeechMp3Stream */
+export const synthesizeSpeechMp3ReadableStream = synthesizeSpeechMp3Stream;

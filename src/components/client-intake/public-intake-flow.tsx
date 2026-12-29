@@ -8,10 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Loader2, CheckCircle2, MessageSquare, Mic } from "lucide-react";
 import { toast } from "sonner";
 import { Logo } from "@/components/brand/logo";
-import {
-  usePublicIntake,
-  type IntakeQuestion,
-} from "@/components/client-intake/use-public-intake";
+import { usePublicIntake } from "@/components/client-intake/use-public-intake";
 import { PublicIntakeVoicePanel } from "@/components/client-intake/public-intake-voice-panel";
 import { PublicIntakeEvidenceUpload } from "@/components/client-intake/public-intake-evidence-upload";
 import { PublicIntakeTranscript } from "@/components/client-intake/public-intake-transcript";
@@ -109,14 +106,9 @@ export function PublicIntakeFlow({ token }: { token: string }) {
         {!complete && transcript.length > 0 && (
           <PublicIntakeTranscript
             entries={transcript}
+            submitting={submitting}
             className="mt-7 sm:mt-8"
           />
-        )}
-        {!complete && submitting && transcript.length > 0 && (
-          <p className="mt-3 flex items-center gap-2 text-sm text-ink-600" aria-live="polite">
-            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-navy-800" />
-            Saving your answer…
-          </p>
         )}
 
         {!complete && (
@@ -205,7 +197,6 @@ export function PublicIntakeFlow({ token }: { token: string }) {
           <div id="intake-type-panel" className="mt-8 space-y-6 sm:mt-10" role="tabpanel" aria-label="Type intake">
             {transcript.length > 0 && questions[0] ? (
               <TranscriptTypeReply
-                question={questions[0]}
                 value={answers[questions[0].id] ?? ""}
                 onChange={(value) =>
                   setAnswers((prev) => ({ ...prev, [questions[0].id]: value }))
@@ -289,35 +280,37 @@ export function PublicIntakeFlow({ token }: { token: string }) {
 }
 
 function TranscriptTypeReply({
-  question,
   value,
   onChange,
   submitting,
   submitError,
   onSubmit,
 }: {
-  question: IntakeQuestion;
   value: string;
   onChange: (value: string) => void;
   submitting: boolean;
   submitError: string | null;
   onSubmit: () => void;
 }) {
+  const trimmed = value.trim();
   return (
     <div className="space-y-3">
-      <Label htmlFor="intake-type-reply" className="text-sm font-medium text-navy-950">
+      <Label htmlFor="intake-type-reply" className="sr-only">
         Your reply
       </Label>
-      {question.whyItMatters && (
-        <p className="text-xs leading-relaxed text-ink-600">{question.whyItMatters}</p>
-      )}
       <Textarea
         id="intake-type-reply"
         rows={4}
         className="resize-y border-navy-950/15 bg-white text-base shadow-none md:text-[15px]"
-        placeholder="Type your answer…"
+        placeholder="Your reply…"
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && trimmed && !submitting) {
+            e.preventDefault();
+            onSubmit();
+          }
+        }}
       />
       {submitError && (
         <p role="alert" className="text-sm text-red-700">
@@ -327,11 +320,11 @@ function TranscriptTypeReply({
       <Button
         type="button"
         className="h-11 w-full bg-navy-950 hover:bg-navy-900 sm:h-10 sm:w-auto"
-        disabled={submitting || !value.trim()}
+        disabled={submitting || !trimmed}
         onClick={onSubmit}
       >
         {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-        Continue
+        Send
       </Button>
     </div>
   );

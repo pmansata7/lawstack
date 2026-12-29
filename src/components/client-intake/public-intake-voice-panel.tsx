@@ -18,6 +18,11 @@ import {
   intakeOpeningSpeech,
 } from "@/lib/client-intake/voice-speech";
 import {
+  playIntakeTts,
+  prefetchIntakeTtsPlayback,
+  type IntakeTtsPrefetch,
+} from "@/lib/client-intake/intake-tts-playback";
+import {
   registerIntakeListenStarter,
   unregisterIntakeListenStarter,
 } from "@/lib/client-intake/intake-talk-gesture";
@@ -57,44 +62,14 @@ function canUseMediaRecorder(): boolean {
   return typeof window !== "undefined" && typeof MediaRecorder !== "undefined";
 }
 
-async function playTtsFromServer(
-  token: string,
-  text: string,
+function stopSpokenPlayback(
   playbackRef: MutableRefObject<HTMLAudioElement | null>,
-): Promise<boolean> {
-  let res = await fetch(`/api/public/intake/${token}/voice/tts/stream`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text }),
-  });
-  if (!res.ok) {
-    res = await fetch(`/api/public/intake/${token}/voice/tts`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
-    });
-    if (!res.ok) return false;
+  playbackEndRef?: MutableRefObject<(() => void) | null>,
+) {
+  playbackEndRef?.current?.();
+  if (playbackEndRef) {
+    playbackEndRef.current = null;
   }
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  try {
-    const audio = new Audio(url);
-    playbackRef.current = audio;
-    await audio.play();
-    await new Promise<void>((resolve, reject) => {
-      audio.onended = () => resolve();
-      audio.onerror = () => reject(new Error("playback failed"));
-    });
-    return true;
-  } finally {
-    URL.revokeObjectURL(url);
-    if (playbackRef.current?.src === url) {
-      playbackRef.current = null;
-    }
-  }
-}
-
-function stopSpokenPlayback(playbackRef: MutableRefObject<HTMLAudioElement | null>) {
   if (typeof window !== "undefined") {
     window.speechSynthesis?.cancel();
   }
@@ -172,24 +147,42 @@ export function PublicIntakeVoicePanel({
   const recorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const playbackRef = useRef<HTMLAudioElement | null>(null);
+  const playbackEndRef = useRef<(() => void) | null>(null);
+  const speakingGenerationRef = useRef(0);
   const runListenRef = useRef<() => void>(() => {});
   const pendingVoiceSttPathRef = useRef<"browser" | "whisper">("browser");
+  const ttsPrefetchRef = useRef<IntakeTtsPrefetch | null>(null);
 
   const speak = useCallback(
-    async (text: string, options?: { serverTts?: boolean }) => {
+    async (
+      text: string,
+      options?: { serverTts?: boolean; prefetched?: IntakeTtsPrefetch | null },
+    ) => {
       const useServerTts = options?.serverTts ?? Boolean(meta.voice?.ttsAvailable);
+      const generation = speakingGenerationRef.current + 1;
+      speakingGenerationRef.current = generation;
+      if (options?.prefetched !== ttsPrefetchRef.current) {
+        ttsPrefetchRef.current?.abort();
+      }
+      ttsPrefetchRef.current = null;
       setSpeaking(true);
       try {
         if (useServerTts) {
-          const usedTts = await playTtsFromServer(token, text, playbackRef);
+          const usedTts = await playIntakeTts(token, text, options?.prefetched ?? null);
+          if (generation !== speakingGenerationRef.current) return;
           if (usedTts) return;
         }
+        if (generation !== speakingGenerationRef.current) return;
         await speakBrowser(text);
       } catch {
-        toast.message("Could not play spoken reply. Read the text on screen.");
+        if (generation === speakingGenerationRef.current) {
+          toast.message("Could not play spoken reply. Read the text on screen.");
+        }
       } finally {
-        setSpeaking(false);
-        playbackRef.current = null;
+        if (generation === speakingGenerationRef.current) {
+          setSpeaking(false);
+          playbackRef.current = null;
+        }
       }
     },
     [meta.voice?.ttsAvailable, token],
@@ -334,7 +327,11 @@ export function PublicIntakeVoicePanel({
 
   const runListen = useCallback(() => {
     if (listening || transcribing || submitting || complete) return;
-    stopSpokenPlayback(playbackRef);
+    speakingGenerationRef.current += 1;
+    setSpeaking(false);
+    ttsPrefetchRef.current?.abort();
+    ttsPrefetchRef.current = null;
+    stopSpokenPlayback(playbackRef, playbackEndRef);
     if (preferWhisper) {
       void runWhisperListen();
     } else {
@@ -391,7 +388,16 @@ export function PublicIntakeVoicePanel({
           await speak(intakeCompleteSpeech());
         } else {
           const line = speechForTurn(result);
-          if (line) await speak(line, { serverTts: true });
+          const prefetch =
+            line && meta.voice?.ttsAvailable
+              ? prefetchIntakeTtsPlayback(token, line)
+              : null;
+          ttsPrefetchRef.current?.abort();
+          ttsPrefetchRef.current = prefetch;
+          if (line) {
+            await speak(line, { prefetched: prefetch });
+            ttsPrefetchRef.current = null;
+          }
         }
         setHeard("");
         if (!result.complete) {
@@ -401,7 +407,17 @@ export function PublicIntakeVoicePanel({
         setHeard("");
       }
     })();
-  }, [heard, onSubmitTurn, questions, runListen, speak, submitting, transcribing]);
+  }, [
+    heard,
+    meta.voice?.ttsAvailable,
+    onSubmitTurn,
+    questions,
+    runListen,
+    speak,
+    submitting,
+    transcribing,
+    token,
+  ]);
 
   if (!voiceInputAvailable) {
     return (
@@ -445,14 +461,16 @@ export function PublicIntakeVoicePanel({
         onListen={runListen}
         onStopListen={stopListening}
         onRepeat={() => {
-          stopSpokenPlayback(playbackRef);
+          speakingGenerationRef.current += 1;
+          setSpeaking(false);
+          stopSpokenPlayback(playbackRef, playbackEndRef);
           const text = questions[0]
             ? formatQuestionForSpeech(questions[0])
             : intakeOpeningSpeech(
                 meta.firmName,
                 (meta.pendingQuestions?.length ?? 0) > 0,
               );
-          void speak(text, { serverTts: true });
+          void speak(text);
         }}
       />
 
@@ -484,7 +502,7 @@ function VoiceStatus({
 }) {
   let label = "Ready when you are — tap the mic";
   if (submitting) label = transcribing ? "Understanding what you said…" : "Saving your answer…";
-  else if (speaking) label = "Speaking…";
+  else if (speaking) label = "Speaking… Tap mic to reply.";
   else if (listening) label = "Listening…";
 
   return (
@@ -519,12 +537,18 @@ function VoiceControls({
       <Button
         type="button"
         className="h-11 w-full bg-navy-950 hover:bg-navy-900 sm:h-10 sm:w-auto"
-        disabled={complete || submitting || (speaking && !listening)}
+        disabled={complete || submitting || listening}
         onClick={onListen}
-        aria-label={listening ? "Listening" : "Start speaking your answer"}
+        aria-label={
+          listening
+            ? "Listening"
+            : speaking
+              ? "Stop speaking and listen for your reply"
+              : "Start speaking your answer"
+        }
       >
         <Mic className="mr-2 h-4 w-4" />
-        {listening ? "Listening…" : speaking ? "Speak (interrupt)" : "Tap to speak"}
+        {listening ? "Listening…" : speaking ? "Tap to reply" : "Tap to speak"}
       </Button>
       {listening && (
         <Button

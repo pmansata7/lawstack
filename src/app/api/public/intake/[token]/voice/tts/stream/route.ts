@@ -23,7 +23,7 @@ export async function POST(
 ) {
   const { token } = await params;
   const ip = clientIp(req);
-  const limit = checkRateLimit(`public-intake-tts-stream:${token}:${ip}`, 40, 60_000);
+  const limit = checkRateLimit(`public-intake-tts:${token}:${ip}`, 40, 60_000);
   if (!limit.allowed) {
     return NextResponse.json({ error: "Too many requests." }, { status: 429 });
   }
@@ -47,7 +47,6 @@ export async function POST(
       headers: {
         "Content-Type": "audio/mpeg",
         "Cache-Control": "no-store",
-        "Transfer-Encoding": "chunked",
       },
     });
   } catch (error) {

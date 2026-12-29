@@ -294,7 +294,7 @@ async function runStandaloneClientIntakeTurn(
 
   const { assistantMessage, spokenMessage } = resolveAssistantMessages({
     assistantMessage: parsed.assistantMessage,
-    spokenMessage: parsed.spokenMessage,
+    spokenMessage: parsed.spokenMessage ?? parsed.spokenVariant ?? null,
     complete,
     nextQuestions: nextQuestionsResolved,
   });
