@@ -87,7 +87,8 @@ export async function POST(
         }
       : undefined;
 
-  const result = await executePublicIntakeTurn(link, { narrative, answer });
+  const fromVoice = Boolean(body.fromVoice);
+  const result = await executePublicIntakeTurn(link, { narrative, answer, fromVoice });
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status });
   }
@@ -98,6 +99,7 @@ export async function POST(
     evidenceRequests: result.evidenceRequests,
     progress: result.progress,
     assistantMessage: result.assistantMessage,
+    spokenMessage: result.spokenMessage,
     transcript: result.transcript,
   });
 }

@@ -40,6 +40,7 @@ import {
 import { clientIntakeLinkAllowsDocumentUpload } from "@/lib/client-intake/document-upload-policy";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/admin";
 import { buildIntakeTranscript } from "@/lib/client-intake/transcript";
+import { resolveAssistantMessages } from "@/lib/client-intake/assistant-message";
 
 function mergeAccumulated(
   base: AccumulatedClientIntake,
@@ -103,6 +104,7 @@ export async function runClientIntakeTurn(
         Boolean(result.complete),
       ),
       assistantMessage: result.assistantMessage ?? null,
+      spokenMessage: result.spokenMessage ?? null,
       transcript: buildIntakeTranscript(sessionMessages),
     };
   }
@@ -263,6 +265,7 @@ async function runStandaloneClientIntakeTurn(
   let parsed: {
     complete?: boolean;
     assistantMessage?: string;
+    spokenMessage?: string;
     coverage?: { answeredQuestionIds?: string[]; missingCategories?: string[] };
     nextQuestions?: ClientIntakeQuestion[];
     suggestedFacts?: Array<{ statement: string; category: string }>;
@@ -301,13 +304,12 @@ async function runStandaloneClientIntakeTurn(
   const phase = complete ? "complete" : "active";
   const evidenceNeeds = parsed.evidenceRequests ?? [];
 
-  const assistantMessage =
-    parsed.assistantMessage?.trim() ||
-    (complete
-      ? "Thank you. Your legal team will review what you shared and follow up if anything else is needed."
-      : nextQuestionsResolved[0]
-        ? `Thanks for sharing that. ${nextQuestionsResolved[0].prompt}`
-        : "Thanks — when you're ready, share a bit more detail.");
+  const { assistantMessage, spokenMessage } = resolveAssistantMessages({
+    assistantMessage: parsed.assistantMessage,
+    spokenMessage: parsed.spokenMessage,
+    complete,
+    nextQuestions: nextQuestionsResolved,
+  });
 
   messages.push({ role: "assistant", content: assistantMessage });
 
@@ -339,6 +341,7 @@ async function runStandaloneClientIntakeTurn(
     needsCaseSetup: false,
     progress: computeProgress(nextCoverage, nextQuestionsResolved.length, complete),
     assistantMessage,
+    spokenMessage,
     transcript: buildIntakeTranscript(messages),
   };
 }
