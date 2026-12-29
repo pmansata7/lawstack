@@ -9,11 +9,16 @@ import {
   CLIENT_INTAKE_UNAVAILABLE_MESSAGE,
   PlatformClientIntakeNotConfiguredError,
 } from "@/lib/client-intake/resolve-ai-provider";
+import { publicIntakeTurnValidationError } from "@/lib/client-intake/public-turn-validation";
 
 export type PublicIntakeTurnInput = {
   narrative?: string;
   answer?: { questionId: string; answer: string };
+  /** When true, allow shorter first narrative (voice transcription). */
+  fromVoice?: boolean;
 };
+
+export { publicIntakeTurnValidationError } from "@/lib/client-intake/public-turn-validation";
 
 export type PublicIntakeTurnResult =
   | {
@@ -23,6 +28,7 @@ export type PublicIntakeTurnResult =
       evidenceRequests: Array<{ title: string; reason: string }>;
       progress: number;
       assistantMessage: string | null;
+      spokenMessage: string | null;
       transcript: Array<{ role: "user" | "assistant"; text: string }>;
     }
   | { ok: false; status: number; error: string };
@@ -39,16 +45,9 @@ export async function executePublicIntakeTurn(
       }
     : undefined;
 
-  if (!narrative && !answer) {
-    return { ok: false, status: 400, error: "Send a narrative or an answer to continue." };
-  }
-
-  if (narrative && narrative.length < 20 && !answer) {
-    return {
-      ok: false,
-      status: 400,
-      error: "Please share a bit more detail (at least 20 characters).",
-    };
+  const validationError = publicIntakeTurnValidationError(input);
+  if (validationError) {
+    return { ok: false, status: 400, error: validationError };
   }
 
   try {
@@ -85,6 +84,7 @@ export async function executePublicIntakeTurn(
       evidenceRequests: result.evidenceRequests ?? [],
       progress: result.progress ?? (result.complete ? 100 : 0),
       assistantMessage: result.assistantMessage ?? null,
+      spokenMessage: result.spokenMessage ?? null,
       transcript: result.transcript ?? [],
     };
   } catch (error) {
