@@ -7,7 +7,6 @@ import { prisma } from "@/lib/prisma";
 import {
   clientIntakeAbsoluteUrl,
 } from "@/lib/client-intake/create-link";
-import { ensureClientIntakeVoicePin } from "@/lib/client-intake/ensure-voice-pin";
 import {
   getTwilioPhoneNumber,
   isTwilioVoiceConfigured,
@@ -29,10 +28,25 @@ export type SerializedInboxLink = {
   caseTitle: string | null;
 };
 
+type InboxLinkRow = {
+  id: string;
+  token: string;
+  label: string | null;
+  clientEmail: string | null;
+  status: ClientIntakeLinkStatus;
+  source: ClientIntakeLinkSource;
+  revokedAt: Date | null;
+  expiresAt: Date | null;
+  completedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+  caseId: string | null;
+  case: { title: string } | null;
+};
+
 function serializeInboxLink(
-  link: Awaited<ReturnType<typeof ensureClientIntakeVoicePin>>,
+  link: InboxLinkRow,
   origin: string,
-  caseTitle?: string | null,
 ): SerializedInboxLink {
   return {
     id: link.id,
@@ -47,7 +61,7 @@ function serializeInboxLink(
     createdAt: link.createdAt.toISOString(),
     updatedAt: link.updatedAt.toISOString(),
     caseId: link.caseId,
-    caseTitle: caseTitle ?? null,
+    caseTitle: link.case?.title ?? null,
   };
 }
 
@@ -68,17 +82,24 @@ export async function listClientIntakeInboxLinks(
       { updatedAt: "desc" },
     ],
     take: 100,
-    include: { case: { select: { id: true, title: true } } },
+    select: {
+      id: true,
+      token: true,
+      label: true,
+      clientEmail: true,
+      status: true,
+      source: true,
+      revokedAt: true,
+      expiresAt: true,
+      completedAt: true,
+      createdAt: true,
+      updatedAt: true,
+      caseId: true,
+      case: { select: { title: true } },
+    },
   });
 
-  const voiceConfigured = isTwilioVoiceConfigured();
-  const links = voiceConfigured
-    ? await Promise.all(rows.map((row) => ensureClientIntakeVoicePin(row)))
-    : rows;
-
-  return links.map((link, index) =>
-    serializeInboxLink(link, origin, rows[index]?.case?.title ?? null),
-  );
+  return rows.map((row) => serializeInboxLink(row, origin));
 }
 
 export function clientIntakeInboxVoicePayload() {

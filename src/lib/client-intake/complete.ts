@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import type { ClientIntakeLink } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { createCaseWithClaims } from "@/lib/cases/create-case";
@@ -91,6 +92,17 @@ async function notifyAttorneyIntakeCompleted(params: {
   }
 }
 
+function scheduleAttorneyIntakeCompleted(
+  params: Parameters<typeof notifyAttorneyIntakeCompleted>[0],
+) {
+  const send = () => notifyAttorneyIntakeCompleted(params);
+  try {
+    after(send);
+  } catch {
+    void send();
+  }
+}
+
 export async function finalizeClientIntakeLink(
   link: ClientIntakeLink,
   evidenceNeeds: EvidenceNeed[],
@@ -99,22 +111,24 @@ export async function finalizeClientIntakeLink(
   const accumulated = asAccumulated(link.accumulatedIntake);
 
   if (link.caseId) {
-    await prisma.clientIntakeLink.update({
-      where: { id: link.id },
-      data: {
-        status: "COMPLETED",
-        completedAt: now,
-        intakePhase: "complete",
-        evidenceNeeds: evidenceNeeds as object,
-      },
-    });
+    const [, existingCase] = await Promise.all([
+      prisma.clientIntakeLink.update({
+        where: { id: link.id },
+        data: {
+          status: "COMPLETED",
+          completedAt: now,
+          intakePhase: "complete",
+          evidenceNeeds: evidenceNeeds as object,
+        },
+        select: { id: true },
+      }),
+      prisma.case.findUnique({
+        where: { id: link.caseId },
+        select: { title: true },
+      }),
+    ]);
 
-    const existingCase = await prisma.case.findUnique({
-      where: { id: link.caseId },
-      select: { title: true },
-    });
-
-    await notifyAttorneyIntakeCompleted({
+    scheduleAttorneyIntakeCompleted({
       link,
       caseId: link.caseId,
       caseTitle: existingCase?.title ?? link.label ?? "Client Matter",
@@ -151,19 +165,17 @@ export async function finalizeClientIntakeLink(
     claims,
   });
 
-  if (
+  const hasAccumulated =
     accumulated.facts.length > 0 ||
     accumulated.timeline.length > 0 ||
     accumulated.witnesses.length > 0 ||
-    accumulated.damages.length > 0
-  ) {
-    await applyFactsIntakeSuggestion(
-      newCase.id,
-      toFactsSuggestion(accumulated),
-    );
-  }
+    accumulated.damages.length > 0;
 
   const messages = (link.intakeMessages as ClientIntakeSessionMessage[]) ?? [];
+
+  if (hasAccumulated) {
+    await applyFactsIntakeSuggestion(newCase.id, toFactsSuggestion(accumulated));
+  }
   await prisma.intakeSession.upsert({
     where: { caseId: newCase.id },
     create: {
@@ -179,8 +191,8 @@ export async function finalizeClientIntakeLink(
       coverage: link.intakeCoverage ?? {},
       phase: "complete",
     },
+    select: { id: true },
   });
-
   await prisma.clientIntakeLink.update({
     where: { id: link.id },
     data: {
@@ -190,9 +202,10 @@ export async function finalizeClientIntakeLink(
       intakePhase: "complete",
       evidenceNeeds: evidenceNeeds as object,
     },
+    select: { id: true },
   });
 
-  await notifyAttorneyIntakeCompleted({
+  scheduleAttorneyIntakeCompleted({
     link,
     caseId: newCase.id,
     caseTitle: newCase.title,

@@ -360,7 +360,7 @@ async function runStandaloneClientIntakeTurn(
 
   messages.push({ role: "assistant", content: assistantMessage });
 
-  await prisma.clientIntakeLink.update({
+  const updatedLink = await prisma.clientIntakeLink.update({
     where: { id: link.id },
     data: {
       prefill: prefill as object,
@@ -375,10 +375,7 @@ async function runStandaloneClientIntakeTurn(
   });
 
   if (complete) {
-    const refreshed = await prisma.clientIntakeLink.findUniqueOrThrow({
-      where: { id: link.id },
-    });
-    await finalizeClientIntakeLink(refreshed, evidenceNeeds);
+    await finalizeClientIntakeLink(updatedLink, evidenceNeeds);
   }
 
   return {
@@ -395,37 +392,37 @@ async function runStandaloneClientIntakeTurn(
 }
 
 export async function getPublicIntakeMeta(link: ClientIntakeLink) {
-  const [withPin, voice, intakeAvailable] = await Promise.all([
-    ensureClientIntakeVoicePin(link),
-    getPublicVoiceIntakeConfig(),
-    isPlatformClientIntakeAiConfigured(),
-  ]);
+  const [withPin, voice, intakeAvailable, org, matter, intakeSession] =
+    await Promise.all([
+      ensureClientIntakeVoicePin(link),
+      getPublicVoiceIntakeConfig(),
+      isPlatformClientIntakeAiConfigured(),
+      prisma.organization.findUnique({
+        where: { id: link.organizationId },
+        select: { name: true },
+      }),
+      link.caseId
+        ? prisma.case.findUnique({
+            where: { id: link.caseId },
+            select: { title: true },
+          })
+        : Promise.resolve(null),
+      link.caseId
+        ? prisma.intakeSession.findUnique({
+            where: { caseId: link.caseId },
+            select: { messages: true },
+          })
+        : Promise.resolve(null),
+    ]);
 
-  const org = await prisma.organization.findUnique({
-    where: { id: link.organizationId },
-    select: { name: true },
-  });
-  const caseTitle = link.caseId
-    ? (
-        await prisma.case.findUnique({
-          where: { id: link.caseId },
-          select: { title: true },
-        })
-      )?.title
-    : null;
+  const caseTitle = matter?.title ?? null;
 
   const documentUploadEnabled =
     clientIntakeLinkAllowsDocumentUpload(withPin) && isSupabaseAdminConfigured();
 
   let transcriptMessages = (withPin.intakeMessages as ClientIntakeSessionMessage[]) ?? [];
-  if (withPin.caseId) {
-    const session = await prisma.intakeSession.findUnique({
-      where: { caseId: withPin.caseId },
-      select: { messages: true },
-    });
-    if (session?.messages) {
-      transcriptMessages = session.messages as ClientIntakeSessionMessage[];
-    }
+  if (intakeSession?.messages) {
+    transcriptMessages = intakeSession.messages as ClientIntakeSessionMessage[];
   }
 
   return {

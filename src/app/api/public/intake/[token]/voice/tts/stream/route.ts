@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
-  getClientIntakeLinkByToken,
+  getClientIntakeLinkMetaByToken,
   clientIntakeLinkError,
 } from "@/lib/client-intake/validate-link";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -28,13 +28,15 @@ export async function POST(
     return NextResponse.json({ error: "Too many requests." }, { status: 429 });
   }
 
-  const link = await getClientIntakeLinkByToken(token);
+  const [link, body] = await Promise.all([
+    getClientIntakeLinkMetaByToken(token),
+    req.json().catch(() => ({})),
+  ]);
   const err = clientIntakeLinkError(link);
   if (err === "not_found" || err === "revoked" || err === "expired" || !link) {
     return NextResponse.json({ error: "Unavailable." }, { status: 404 });
   }
 
-  const body = await req.json().catch(() => ({}));
   const text = typeof body.text === "string" ? body.text.trim() : "";
   if (!text || text.length > 4096) {
     return NextResponse.json({ error: "Invalid text." }, { status: 400 });

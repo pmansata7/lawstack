@@ -15,6 +15,7 @@ export async function PATCH(
 
   const link = await prisma.clientIntakeLink.findFirst({
     where: { id: linkId, organizationId: session.orgId },
+    select: { id: true },
   });
   if (!link) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
@@ -29,6 +30,14 @@ export async function PATCH(
   const updated = await prisma.clientIntakeLink.update({
     where: { id: linkId },
     data,
+    select: {
+      id: true,
+      label: true,
+      status: true,
+      revokedAt: true,
+      expiresAt: true,
+      updatedAt: true,
+    },
   });
   return NextResponse.json({ link: updated });
 }
@@ -45,6 +54,7 @@ export async function DELETE(
 
   const link = await prisma.clientIntakeLink.findFirst({
     where: { id: linkId, organizationId: session.orgId },
+    select: { id: true, status: true },
   });
   if (!link) return NextResponse.json({ error: "Not found" }, { status: 404 });
 

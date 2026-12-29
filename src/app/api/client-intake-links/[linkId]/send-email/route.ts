@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getSessionFromRequest } from "@/lib/auth/session-from-request";
 import { prisma } from "@/lib/prisma";
@@ -37,7 +37,15 @@ export async function POST(
 
   const link = await prisma.clientIntakeLink.findFirst({
     where: { id: linkId, organizationId: session.orgId },
-    include: {
+    select: {
+      id: true,
+      token: true,
+      voicePin: true,
+      label: true,
+      caseId: true,
+      status: true,
+      revokedAt: true,
+      expiresAt: true,
       organization: { select: { name: true } },
       case: { select: { title: true } },
     },
@@ -83,10 +91,16 @@ export async function POST(
     );
   }
 
-  await logAnalyticsEvent(session.orgId, session.id, "intake.client_link_emailed", {
-    linkId: link.id,
-    caseId: link.caseId,
-  });
+  const logEmailed = () =>
+    logAnalyticsEvent(session.orgId, session.id, "intake.client_link_emailed", {
+      linkId: link.id,
+      caseId: link.caseId,
+    });
+  try {
+    after(logEmailed);
+  } catch {
+    void logEmailed();
+  }
 
   return NextResponse.json({ ok: true, id: result.id });
 }

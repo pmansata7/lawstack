@@ -55,7 +55,7 @@ async function getOrCreateSession(linkId: string, callSid: string) {
     where: { twilioCallSid: callSid },
     create: { clientIntakeLinkId: linkId, twilioCallSid: callSid, state: {} },
     update: {},
-    include: { clientIntakeLink: true },
+    select: { id: true, state: true },
   });
 }
 
@@ -135,11 +135,7 @@ export async function handleTwilioIntakeWebhook(input: {
     return twimlXml(response);
   }
 
-  const session = await getOrCreateSession(link.id, input.callSid);
-  const state = (session.state ?? {}) as VoiceSessionState;
-  const meta = await getPublicIntakeMeta(link);
   const speechUrl = gatherUrl(link.token, "speech");
-
   if (!speechUrl || !isTwilioVoiceConfigured()) {
     response.say("Phone intake is not configured. Goodbye.");
     response.hangup();
@@ -154,7 +150,11 @@ export async function handleTwilioIntakeWebhook(input: {
       return twimlXml(response);
     }
 
-    const pending = meta.pendingQuestions ?? [];
+    const session = await getOrCreateSession(link.id, input.callSid);
+    const state = (session.state ?? {}) as VoiceSessionState;
+    const pending =
+      (link.intakePendingQuestions as Array<{ id: string; prompt: string }> | null) ??
+      [];
     let turnResult;
     if (pending.length === 0) {
       turnResult = await executePublicIntakeTurn(link, { narrative: utterance });
@@ -194,6 +194,7 @@ export async function handleTwilioIntakeWebhook(input: {
     await prisma.clientIntakeVoiceSession.update({
       where: { id: session.id },
       data: { state: nextState as object },
+      select: { id: true },
     });
 
     const prompt = clampForSpeech(
@@ -201,7 +202,7 @@ export async function handleTwilioIntakeWebhook(input: {
         resolveIntakeTurnSpeechForTwilio({
           assistantMessage: turnResult.assistantMessage,
           nextQuestion: next ?? null,
-          openingFallback: intakeOpeningSpeech(meta.firmName, false),
+          openingFallback: intakeOpeningSpeech("your law firm", false),
         }),
       1500,
     );
@@ -219,6 +220,10 @@ export async function handleTwilioIntakeWebhook(input: {
     return twimlXml(response);
   }
 
+  const [session, meta] = await Promise.all([
+    getOrCreateSession(link.id, input.callSid),
+    getPublicIntakeMeta(link),
+  ]);
   const pending = meta.pendingQuestions ?? [];
   const opening = intakeOpeningSpeech(meta.firmName, pending.length > 0);
   const firstQuestion =
@@ -231,6 +236,7 @@ export async function handleTwilioIntakeWebhook(input: {
         currentQuestionId: pending[0]?.id ?? null,
       } satisfies VoiceSessionState as object,
     },
+    select: { id: true },
   });
 
   response.say(firstQuestion);

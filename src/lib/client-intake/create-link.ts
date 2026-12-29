@@ -1,8 +1,8 @@
-import type { ClientIntakeLinkSource, PartyRole } from "@prisma/client";
+import { Prisma, type ClientIntakeLinkSource, type PartyRole } from "@prisma/client";
 import { caseByIdWhere, type CaseAccessSession } from "@/lib/cases/case-access";
 import { prisma } from "@/lib/prisma";
 import { generateClientIntakeToken } from "@/lib/client-intake/token";
-import { allocateClientIntakeVoicePin } from "@/lib/client-intake/voice-pin";
+import { generateCandidateVoicePin } from "@/lib/client-intake/voice-pin";
 
 export type CreateClientIntakeLinkInput = {
   organizationId: string;
@@ -25,30 +25,51 @@ export async function createClientIntakeLink(input: CreateClientIntakeLinkInput)
     }
     const matter = await prisma.case.findFirst({
       where: caseByIdWhere(input.access, input.caseId),
-      select: { id: true, partyRole: true },
+      select: { id: true },
     });
     if (!matter) throw new Error("Case not found");
   }
 
   const token = generateClientIntakeToken();
-  const voicePin = await allocateClientIntakeVoicePin();
-  return prisma.clientIntakeLink.create({
-    data: {
-      organizationId: input.organizationId,
-      caseId: input.caseId ?? null,
-      token,
-      voicePin,
-      label: input.label?.trim() || null,
-      clientEmail: input.clientEmail?.trim()
-        ? input.clientEmail.trim().toLowerCase()
-        : null,
-      partyRole: input.partyRole ?? "PLAINTIFF",
-      expiresAt: input.expiresAt ?? null,
-      createdByUserId: input.createdByUserId,
-      createdByEmail: input.createdByEmail,
-      source: input.source ?? "LAWYER",
-    },
-  });
+  const baseData = {
+    organizationId: input.organizationId,
+    caseId: input.caseId ?? null,
+    token,
+    label: input.label?.trim() || null,
+    clientEmail: input.clientEmail?.trim()
+      ? input.clientEmail.trim().toLowerCase()
+      : null,
+    partyRole: input.partyRole ?? "PLAINTIFF",
+    expiresAt: input.expiresAt ?? null,
+    createdByUserId: input.createdByUserId,
+    createdByEmail: input.createdByEmail,
+    source: input.source ?? "LAWYER",
+  };
+
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const voicePin = generateCandidateVoicePin();
+    try {
+      return await prisma.clientIntakeLink.create({
+        data: { ...baseData, voicePin },
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      ) {
+        const target = error.meta?.target;
+        const isPinCollision = Array.isArray(target)
+          ? target.some((f) => String(f).includes("voice_pin") || String(f).includes("voicePin"))
+          : typeof target === "string"
+            ? target.includes("voice_pin") || target.includes("voicePin")
+            : false;
+        if (isPinCollision) continue;
+      }
+      throw error;
+    }
+  }
+
+  throw new Error("Could not allocate voice intake pin");
 }
 
 export function clientIntakePublicPath(token: string): string {

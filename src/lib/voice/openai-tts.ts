@@ -16,13 +16,24 @@ export class TextToSpeechNotConfiguredError extends Error {
   }
 }
 
+let cachedTtsClient: { apiKey: string; client: OpenAI } | null = null;
+
+function getOpenAiTtsClient(apiKey: string): OpenAI {
+  if (cachedTtsClient && cachedTtsClient.apiKey === apiKey) {
+    return cachedTtsClient.client;
+  }
+  const client = new OpenAI({ apiKey });
+  cachedTtsClient = { apiKey, client };
+  return client;
+}
+
 async function createOpenAiTtsClient(): Promise<OpenAI> {
   const env = await getEffectivePlatformEnv();
   const apiKey = env.OPENAI_API_KEY?.trim();
   if (!apiKey) {
     throw new TextToSpeechNotConfiguredError();
   }
-  return new OpenAI({ apiKey });
+  return getOpenAiTtsClient(apiKey);
 }
 
 function speechInput(text: string): string {
@@ -57,10 +68,11 @@ export async function synthesizeSpeechMp3Stream(
   const response = await client.audio.speech.create(baseSpeechParams(text));
   const body = response.body;
   if (!body) {
-    const buf = await synthesizeSpeechMp3(_organizationId, text);
+    const arrayBuffer = await response.arrayBuffer();
+    const bytes = new Uint8Array(arrayBuffer);
     return new ReadableStream({
       start(controller) {
-        controller.enqueue(new Uint8Array(buf));
+        controller.enqueue(bytes);
         controller.close();
       },
     });
