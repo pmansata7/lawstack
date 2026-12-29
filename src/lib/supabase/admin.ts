@@ -6,6 +6,11 @@ export function isSupabaseAdminConfigured(): boolean {
   return Boolean(getSupabaseConfig() && process.env.SUPABASE_SERVICE_ROLE_KEY?.trim());
 }
 
+let cachedAdminClient: {
+  cacheKey: string;
+  client: ReturnType<typeof createClient<Database>>;
+} | null = null;
+
 export function createSupabaseAdminClient() {
   const config = getSupabaseConfig();
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
@@ -15,7 +20,14 @@ export function createSupabaseAdminClient() {
     );
   }
 
-  return createClient<Database>(config.url, serviceRoleKey, {
+  const cacheKey = `${config.url}\0${serviceRoleKey}`;
+  if (cachedAdminClient?.cacheKey === cacheKey) {
+    return cachedAdminClient.client;
+  }
+
+  const client = createClient<Database>(config.url, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  cachedAdminClient = { cacheKey, client };
+  return client;
 }

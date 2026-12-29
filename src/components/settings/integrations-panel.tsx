@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
   Eye,
@@ -37,7 +36,6 @@ export function IntegrationsPanel({
   initialGranolaUpdatedAt,
   userEmail = null,
 }: IntegrationsPanelProps) {
-  const router = useRouter();
   const fetchInitialStatus =
     initialGranolaConfigured === undefined &&
     initialGranolaUpdatedAt === undefined;
@@ -107,7 +105,6 @@ export function IntegrationsPanel({
       setGranolaApiKey("");
       setShowKey(false);
       toast.success("Personal Granola API key saved");
-      router.refresh();
     } catch (error) {
       toast.error(
         error instanceof Error
@@ -138,7 +135,6 @@ export function IntegrationsPanel({
       setGranolaApiKey("");
       setShowKey(false);
       toast.success("Granola API key removed");
-      router.refresh();
     } catch (error) {
       toast.error(
         error instanceof Error

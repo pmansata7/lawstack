@@ -92,9 +92,16 @@ export function FirmTemplatesForm({
         const err = await res.json().catch(() => ({}));
         throw new Error(err.error ?? "Failed");
       }
+      const created = (await res.json().catch(() => ({}))) as {
+        template?: Template;
+      };
       setName("");
       setBoilerplate("");
-      await load();
+      if (created.template) {
+        setTemplates((prev) => [created.template!, ...prev]);
+      } else {
+        await load();
+      }
       toast.success("Template saved");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not save template");
@@ -116,7 +123,7 @@ export function FirmTemplatesForm({
       toast.error(err.error ?? "Could not delete template");
       return;
     }
-    await load();
+    setTemplates((prev) => prev.filter((item) => item.id !== id));
   };
 
   if (loading) return null;

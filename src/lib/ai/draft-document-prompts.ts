@@ -27,7 +27,7 @@ JURISDICTION: ${ctx.jurisdiction}
 PARTIES: ${ctx.plaintiff ?? "Plaintiff"} v. ${ctx.defendant ?? "Defendant"}
 
 Use this record:
-${JSON.stringify(ctx, null, 2)}
+${JSON.stringify(ctx)}
 
 JSON schema:
 {
@@ -51,7 +51,7 @@ JURISDICTION: ${ctx.jurisdiction}
 DEFENDANT: ${ctx.defendant ?? "[Defendant]"}
 
 Case record:
-${JSON.stringify(ctx, null, 2)}
+${JSON.stringify(ctx)}
 
 Return JSON: { "title", "sections", "citations" }`;
 }
