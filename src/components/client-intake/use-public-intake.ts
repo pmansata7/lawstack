@@ -93,6 +93,7 @@ export function usePublicIntake(token: string) {
           complete: boolean;
           nextQuestions: IntakeQuestion[];
           progress: number;
+          assistantMessage?: string;
         };
       } catch (e) {
         const message = e instanceof Error ? e.message : "Something went wrong";

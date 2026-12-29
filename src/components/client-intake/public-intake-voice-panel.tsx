@@ -10,6 +10,11 @@ import {
   intakeCompleteSpeech,
   intakeOpeningSpeech,
 } from "@/lib/client-intake/voice-speech";
+import {
+  playIntakeTts,
+  prefetchIntakeTtsPlayback,
+  type IntakeTtsPrefetch,
+} from "@/lib/client-intake/intake-tts-playback";
 
 type BrowserSpeechRecognitionResult = {
   results: ArrayLike<{ 0?: { transcript?: string } }>;
@@ -38,26 +43,16 @@ function getSpeechRecognition(): SpeechRecognitionCtor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-async function playTts(token: string, text: string): Promise<boolean> {
-  const res = await fetch(`/api/public/intake/${token}/voice/tts`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text }),
-  });
-  if (!res.ok) return false;
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  try {
-    const audio = new Audio(url);
-    await audio.play();
-    await new Promise<void>((resolve, reject) => {
-      audio.onended = () => resolve();
-      audio.onerror = () => reject(new Error("playback failed"));
-    });
-    return true;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+function speechTextForTurn(result: {
+  complete: boolean;
+  assistantMessage?: string;
+  nextQuestions: IntakeQuestion[];
+}): string | null {
+  if (result.complete) return intakeCompleteSpeech();
+  const assistant = result.assistantMessage?.trim();
+  if (assistant) return assistant;
+  if (result.nextQuestions[0]) return formatQuestionForSpeech(result.nextQuestions[0]);
+  return null;
 }
 
 function speakBrowser(text: string): Promise<void> {
@@ -90,7 +85,11 @@ export function PublicIntakeVoicePanel({
   onSubmitTurn: (payload: {
     narrative?: string;
     answer?: { questionId: string; answer: string };
-  }) => Promise<{ complete: boolean; nextQuestions: IntakeQuestion[] }>;
+  }) => Promise<{
+    complete: boolean;
+    nextQuestions: IntakeQuestion[];
+    assistantMessage?: string;
+  }>;
 }) {
   const Recognition = getSpeechRecognition();
   const [listening, setListening] = useState(false);
@@ -98,12 +97,17 @@ export function PublicIntakeVoicePanel({
   const [heard, setHeard] = useState("");
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const startedRef = useRef(false);
+  const ttsPrefetchRef = useRef<IntakeTtsPrefetch | null>(null);
 
   const speak = useCallback(
-    async (text: string) => {
+    async (text: string, prefetched?: IntakeTtsPrefetch | null) => {
+      if (prefetched !== ttsPrefetchRef.current) {
+        ttsPrefetchRef.current?.abort();
+      }
+      ttsPrefetchRef.current = null;
       setSpeaking(true);
       try {
-        const usedTts = await playTts(token, text);
+        const usedTts = await playIntakeTts(token, text, prefetched ?? null);
         if (!usedTts) {
           await speakBrowser(text);
         }
@@ -165,10 +169,13 @@ export function PublicIntakeVoicePanel({
             answer: { questionId: q.id, answer: trimmed },
           });
         }
-        if (result.complete) {
-          await speak(intakeCompleteSpeech());
-        } else if (result.nextQuestions[0]) {
-          await speak(formatQuestionForSpeech(result.nextQuestions[0]));
+        const toSpeak = speechTextForTurn(result);
+        const prefetch = toSpeak ? prefetchIntakeTtsPlayback(token, toSpeak) : null;
+        ttsPrefetchRef.current?.abort();
+        ttsPrefetchRef.current = prefetch;
+        if (toSpeak) {
+          await speak(toSpeak, prefetch);
+          ttsPrefetchRef.current = null;
         }
         setHeard("");
       } catch {

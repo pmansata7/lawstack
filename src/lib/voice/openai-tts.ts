@@ -1,7 +1,11 @@
 import "server-only";
 
 import OpenAI from "openai";
+import { Readable } from "node:stream";
 import { getEffectivePlatformEnv } from "@/lib/ai/platform-config";
+import { getIntakeTtsModel, getIntakeTtsVoice } from "@/lib/voice/intake-tts-config";
+
+export { getIntakeTtsModel, getIntakeTtsVoice } from "@/lib/voice/intake-tts-config";
 
 export class TextToSpeechNotConfiguredError extends Error {
   constructor() {
@@ -12,23 +16,50 @@ export class TextToSpeechNotConfiguredError extends Error {
   }
 }
 
-export async function synthesizeSpeechMp3(
-  _organizationId: string,
-  text: string,
-): Promise<Buffer> {
+async function createOpenAiTtsClient(): Promise<OpenAI> {
   const env = await getEffectivePlatformEnv();
   const apiKey = env.OPENAI_API_KEY?.trim();
   if (!apiKey) {
     throw new TextToSpeechNotConfiguredError();
   }
+  return new OpenAI({ apiKey });
+}
 
-  const client = new OpenAI({ apiKey });
-  const response = await client.audio.speech.create({
-    model: "tts-1",
-    voice: "nova",
-    input: text.slice(0, 4096),
-  });
+function speechInput(text: string): string {
+  return text.slice(0, 4096);
+}
 
+function baseSpeechParams(text: string): OpenAI.Audio.SpeechCreateParams {
+  return {
+    model: getIntakeTtsModel(),
+    voice: getIntakeTtsVoice(),
+    input: speechInput(text),
+    response_format: "mp3",
+  };
+}
+
+export async function synthesizeSpeechMp3(
+  _organizationId: string,
+  text: string,
+): Promise<Buffer> {
+  const client = await createOpenAiTtsClient();
+  const response = await client.audio.speech.create(baseSpeechParams(text));
   const arrayBuffer = await response.arrayBuffer();
   return Buffer.from(arrayBuffer);
+}
+
+export async function synthesizeSpeechMp3ReadableStream(
+  _organizationId: string,
+  text: string,
+): Promise<ReadableStream<Uint8Array>> {
+  const client = await createOpenAiTtsClient();
+  const response = await client.audio.speech.create(baseSpeechParams(text));
+  const body = response.body;
+  if (!body) {
+    throw new Error("TTS response had no body");
+  }
+  if (typeof (body as ReadableStream<Uint8Array>).getReader === "function") {
+    return body as ReadableStream<Uint8Array>;
+  }
+  return Readable.toWeb(body as unknown as Readable) as ReadableStream<Uint8Array>;
 }
