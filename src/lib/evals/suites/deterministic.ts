@@ -1001,8 +1001,8 @@ export const DETERMINISTIC_EVAL_SUITES: EvalSuiteDefinition[] = [
                 userPrompt.includes("Already answered question ids: move_out_date"),
             ),
             makeAssertion(
-              "User prompt schema includes assistantMessage and optional spokenVariant",
-              userPrompt.includes('"spokenVariant"') &&
+              "User prompt schema includes assistantMessage and optional spokenMessage",
+              userPrompt.includes('"spokenMessage"') &&
                 userPrompt.includes('"assistantMessage"'),
             ),
             makeAssertion(

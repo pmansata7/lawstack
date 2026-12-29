@@ -381,8 +381,18 @@ export function PublicIntakeVoicePanel({
         if (result.complete) {
           await speak(intakeCompleteSpeech());
         } else {
+<<<<<<< HEAD
           const line = speechForTurn(result);
           if (line) await speak(line, { serverTts: true });
+=======
+          const toSpeak =
+            result.spokenMessage?.trim() || result.assistantMessage?.trim() || "";
+          if (toSpeak) {
+            await speak(toSpeak, { serverTts: true });
+          } else if (result.nextQuestions[0]) {
+            await speak(formatQuestionForSpeech(result.nextQuestions[0]));
+          }
+>>>>>>> 93c956d (fix(intake): TTS trim fallback, multiline transcript, spoken helper tests)
         }
         setHeard("");
         if (!result.complete) {

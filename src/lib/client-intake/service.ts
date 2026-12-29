@@ -12,7 +12,6 @@ import {
   buildAdaptiveAnswerMergePrompt,
   buildAdaptiveIntakeSystemPrompt,
   buildAdaptiveIntakeUserPrompt,
-  resolveIntakeSpokenMessage,
 } from "@/lib/ai/adaptive-intake-prompts";
 import {
   getDefendantIntakeQuestions,
