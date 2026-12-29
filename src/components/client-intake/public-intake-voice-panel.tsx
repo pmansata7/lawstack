@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Loader2, Mic, MicOff, Volume2 } from "lucide-react";
 import { toast } from "sonner";
@@ -10,7 +10,10 @@ import {
   intakeCompleteSpeech,
   intakeOpeningSpeech,
 } from "@/lib/client-intake/voice-speech";
-import { consumeIntakeTalkFromUserGesture } from "@/lib/client-intake/intake-talk-gesture";
+import {
+  registerIntakeListenStarter,
+  unregisterIntakeListenStarter,
+} from "@/lib/client-intake/intake-talk-gesture";
 
 type BrowserSpeechRecognitionResult = {
   results: ArrayLike<{ 0?: { transcript?: string } }>;
@@ -102,7 +105,7 @@ export function PublicIntakeVoicePanel({
   const [speaking, setSpeaking] = useState(false);
   const [heard, setHeard] = useState("");
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
-  const startedRef = useRef(false);
+  const runListenRef = useRef<() => void>(() => {});
 
   const speak = useCallback(
     async (text: string, options?: { serverTts?: boolean }) => {
@@ -164,6 +167,17 @@ export function PublicIntakeVoicePanel({
     recognition.start();
   }, [Recognition, complete, listening, submitting]);
 
+  useLayoutEffect(() => {
+    runListenRef.current = runListen;
+  }, [runListen]);
+
+  useLayoutEffect(() => {
+    registerIntakeListenStarter(() => {
+      runListenRef.current();
+    });
+    return () => unregisterIntakeListenStarter();
+  }, []);
+
   useEffect(() => {
     if (!heard || submitting) return;
     void (async () => {
@@ -193,26 +207,6 @@ export function PublicIntakeVoicePanel({
       }
     })();
   }, [heard, onSubmitTurn, questions, speak, submitting]);
-
-  useEffect(() => {
-    if (complete || startedRef.current || !Recognition) return;
-    startedRef.current = true;
-    let cancelled = false;
-    const start = () => {
-      if (!cancelled) runListen();
-    };
-    if (consumeIntakeTalkFromUserGesture()) {
-      queueMicrotask(start);
-      return () => {
-        cancelled = true;
-      };
-    }
-    const id = window.requestAnimationFrame(start);
-    return () => {
-      cancelled = true;
-      window.cancelAnimationFrame(id);
-    };
-  }, [Recognition, complete, runListen]);
 
   if (!Recognition) {
     return (
