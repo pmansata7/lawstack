@@ -98,7 +98,11 @@ export function PublicIntakeVoicePanel({
   onSubmitTurn: (payload: {
     narrative?: string;
     answer?: { questionId: string; answer: string };
-  }) => Promise<{ complete: boolean; nextQuestions: IntakeQuestion[] }>;
+  }) => Promise<{
+    complete: boolean;
+    nextQuestions: IntakeQuestion[];
+    assistantMessage?: string | null;
+  }>;
 }) {
   const Recognition = getSpeechRecognition();
   const [listening, setListening] = useState(false);
@@ -172,11 +176,12 @@ export function PublicIntakeVoicePanel({
   }, [runListen]);
 
   useLayoutEffect(() => {
+    if (!Recognition) return;
     registerIntakeListenStarter(() => {
       runListenRef.current();
     });
     return () => unregisterIntakeListenStarter();
-  }, []);
+  }, [Recognition]);
 
   useEffect(() => {
     if (!heard || submitting) return;
@@ -198,15 +203,20 @@ export function PublicIntakeVoicePanel({
         }
         if (result.complete) {
           await speak(intakeCompleteSpeech());
+        } else if (result.assistantMessage?.trim()) {
+          await speak(result.assistantMessage.trim(), { serverTts: true });
         } else if (result.nextQuestions[0]) {
           await speak(formatQuestionForSpeech(result.nextQuestions[0]));
         }
         setHeard("");
+        if (!result.complete) {
+          runListen();
+        }
       } catch {
         setHeard("");
       }
     })();
-  }, [heard, onSubmitTurn, questions, speak, submitting]);
+  }, [heard, onSubmitTurn, questions, runListen, speak, submitting]);
 
   if (!Recognition) {
     return (

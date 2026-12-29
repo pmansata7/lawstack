@@ -17,6 +17,7 @@ import type { IAiProvider } from "@/lib/ai/provider";
 
 type AdaptiveTurnParsed = {
   complete?: boolean;
+  assistantMessage?: string;
   coverage?: { answeredQuestionIds?: string[]; missingCategories?: string[] };
   nextQuestions?: Array<{ id: string; prompt: string; whyItMatters?: string }>;
   suggestedFacts?: Array<{ statement: string; category: string }>;
@@ -164,7 +165,18 @@ export async function runAdaptiveIntakeTurn(
     await persistSuggestedFacts(caseId, parsed.suggestedFacts);
   }
 
-  const phase = parsed.complete ? "complete" : "active";
+  const complete = Boolean(parsed.complete);
+  const assistantMessage =
+    parsed.assistantMessage?.trim() ||
+    (complete
+      ? "Thank you. Your legal team will review what you shared and follow up if anything else is needed."
+      : nextQuestions[0]
+        ? `Thanks for sharing that. ${nextQuestions[0].prompt}`
+        : "Thanks — when you're ready, share a bit more detail.");
+
+  messages.push({ role: "assistant", content: assistantMessage });
+
+  const phase = complete ? "complete" : "active";
   const updated = await prisma.intakeSession.update({
     where: { caseId },
     data: {
@@ -177,8 +189,9 @@ export async function runAdaptiveIntakeTurn(
 
   return {
     session: updated,
-    complete: Boolean(parsed.complete),
+    complete,
     nextQuestions,
     evidenceRequests: parsed.evidenceRequests ?? [],
+    assistantMessage,
   };
 }

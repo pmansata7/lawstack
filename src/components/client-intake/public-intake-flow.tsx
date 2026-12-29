@@ -11,6 +11,7 @@ import { Logo } from "@/components/brand/logo";
 import { usePublicIntake } from "@/components/client-intake/use-public-intake";
 import { PublicIntakeVoicePanel } from "@/components/client-intake/public-intake-voice-panel";
 import { PublicIntakeEvidenceUpload } from "@/components/client-intake/public-intake-evidence-upload";
+import { PublicIntakeTranscript } from "@/components/client-intake/public-intake-transcript";
 import { unlockIntakeAudioFromGesture } from "@/lib/client-intake/intake-audio-unlock";
 import {
   markIntakeTalkFromUserGesture,
@@ -30,6 +31,7 @@ export function PublicIntakeFlow({ token }: { token: string }) {
     evidenceNeeds,
     unavailable,
     submitError,
+    transcript,
     submitTurn,
   } = usePublicIntake(token);
 
@@ -101,9 +103,15 @@ export function PublicIntakeFlow({ token }: { token: string }) {
           </div>
         </div>
 
+        {!complete && transcript.length > 0 && (
+          <PublicIntakeTranscript entries={transcript} className="mt-7 sm:mt-8" />
+        )}
+
         {!complete && (
           <div
-            className="mt-7 grid w-full grid-cols-2 rounded-xl border border-navy-950/12 bg-white p-1 sm:mt-8 sm:inline-flex sm:w-auto"
+            className={`grid w-full grid-cols-2 rounded-xl border border-navy-950/12 bg-white p-1 sm:inline-flex sm:w-auto ${
+              transcript.length > 0 ? "mt-5 sm:mt-6" : "mt-7 sm:mt-8"
+            }`}
             role="tablist"
             aria-label="Intake input mode"
           >
