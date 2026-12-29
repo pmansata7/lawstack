@@ -37,7 +37,7 @@ const SLIDES = [
   {
     file: "lawstack-intake-step-03.png",
     step: "03",
-    title: "Follow-up & uploads",
+    title: "Follow-ups & uploads",
     body: "Guided questions, progress bar, documents when your firm allows.",
     mock: "progress",
   },
