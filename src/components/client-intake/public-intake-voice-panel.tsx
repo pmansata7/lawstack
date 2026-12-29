@@ -38,6 +38,14 @@ function getSpeechRecognition(): SpeechRecognitionCtor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
+function canUseMediaRecorder(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof navigator.mediaDevices?.getUserMedia === "function" &&
+    typeof MediaRecorder !== "undefined"
+  );
+}
+
 async function playTts(token: string, text: string): Promise<boolean> {
   const res = await fetch(`/api/public/intake/${token}/voice/tts`, {
     method: "POST",
@@ -58,6 +66,18 @@ async function playTts(token: string, text: string): Promise<boolean> {
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+async function transcribeRecordingBlob(token: string, blob: Blob): Promise<string | null> {
+  const form = new FormData();
+  form.append("file", blob, "recording.webm");
+  const res = await fetch(`/api/public/intake/${token}/voice/transcribe`, {
+    method: "POST",
+    body: form,
+  });
+  if (!res.ok) return null;
+  const data = (await res.json().catch(() => ({}))) as { text?: unknown };
+  return typeof data.text === "string" ? data.text.trim() : null;
 }
 
 function speakBrowser(text: string): Promise<void> {
@@ -93,11 +113,25 @@ export function PublicIntakeVoicePanel({
   }) => Promise<{ complete: boolean; nextQuestions: IntakeQuestion[] }>;
 }) {
   const Recognition = getSpeechRecognition();
+  const mediaRecorderSupported = canUseMediaRecorder();
+  const voiceInputAvailable = mediaRecorderSupported || Boolean(Recognition);
+
   const [listening, setListening] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [heard, setHeard] = useState("");
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
   const startedRef = useRef(false);
+
+  const stopMediaCapture = useCallback(() => {
+    mediaRecorderRef.current?.stop();
+    mediaRecorderRef.current = null;
+    mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+    mediaStreamRef.current = null;
+  }, []);
 
   const speak = useCallback(
     async (text: string) => {
@@ -116,12 +150,12 @@ export function PublicIntakeVoicePanel({
     [token],
   );
 
-  const runListen = useCallback(() => {
+  const runWebSpeechListen = useCallback(() => {
     if (!Recognition) {
       toast.error("Voice input is not supported in this browser. Use Type instead.");
       return;
     }
-    if (listening || submitting || complete) return;
+    if (listening || transcribing || submitting || complete) return;
 
     const recognition = new Recognition();
     recognition.lang = "en-US";
@@ -145,7 +179,78 @@ export function PublicIntakeVoicePanel({
     setHeard("");
     setListening(true);
     recognition.start();
-  }, [Recognition, complete, listening, submitting]);
+  }, [Recognition, complete, listening, submitting, transcribing]);
+
+  const runWhisperListen = useCallback(async () => {
+    if (listening || transcribing || submitting || complete) return;
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      const recorder = new MediaRecorder(stream);
+      audioChunksRef.current = [];
+
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) audioChunksRef.current.push(event.data);
+      };
+
+      recorder.onstop = () => {
+        void (async () => {
+          setListening(false);
+          const blob = new Blob(audioChunksRef.current, {
+            type: recorder.mimeType || "audio/webm",
+          });
+          audioChunksRef.current = [];
+          stopMediaCapture();
+
+          if (blob.size === 0) {
+            toast.message("No audio captured. Try again.");
+            return;
+          }
+
+          setTranscribing(true);
+          try {
+            const text = await transcribeRecordingBlob(token, blob);
+            if (text) {
+              setHeard(text);
+              return;
+            }
+            toast.message("Could not transcribe that. Trying browser speech…");
+            runWebSpeechListen();
+          } catch {
+            toast.message("Could not transcribe that. Trying browser speech…");
+            runWebSpeechListen();
+          } finally {
+            setTranscribing(false);
+          }
+        })();
+      };
+
+      mediaRecorderRef.current = recorder;
+      setHeard("");
+      setListening(true);
+      recorder.start();
+    } catch {
+      toast.message("Microphone unavailable. Trying browser speech…");
+      runWebSpeechListen();
+    }
+  }, [
+    complete,
+    listening,
+    runWebSpeechListen,
+    stopMediaCapture,
+    submitting,
+    token,
+    transcribing,
+  ]);
+
+  const runListen = useCallback(() => {
+    if (mediaRecorderSupported) {
+      void runWhisperListen();
+      return;
+    }
+    runWebSpeechListen();
+  }, [mediaRecorderSupported, runWebSpeechListen, runWhisperListen]);
 
   useEffect(() => {
     if (!heard || submitting) return;
@@ -189,7 +294,14 @@ export function PublicIntakeVoicePanel({
     });
   }, [complete, meta.firmName, meta.pendingQuestions?.length, questions, speak]);
 
-  if (!Recognition) {
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.stop();
+      stopMediaCapture();
+    };
+  }, [stopMediaCapture]);
+
+  if (!voiceInputAvailable) {
     return (
       <p className="text-sm text-ink-600">
         Voice input is not available in this browser. Use Type, or call the phone number your firm
@@ -201,7 +313,12 @@ export function PublicIntakeVoicePanel({
   return (
     <div className="space-y-5" aria-live="polite">
       <div className="rounded-xl border border-navy-950/12 bg-white p-5">
-        <VoiceStatus listening={listening} speaking={speaking} submitting={submitting} />
+        <VoiceStatus
+          listening={listening}
+          transcribing={transcribing}
+          speaking={speaking}
+          submitting={submitting}
+        />
         {questions[0] && (
           <p className="mt-4 text-[15px] leading-relaxed text-navy-950">{questions[0].prompt}</p>
         )}
@@ -219,6 +336,7 @@ export function PublicIntakeVoicePanel({
 
       <VoiceControls
         listening={listening}
+        transcribing={transcribing}
         speaking={speaking}
         submitting={submitting}
         complete={complete}
@@ -226,6 +344,11 @@ export function PublicIntakeVoicePanel({
         onStopListen={() => {
           recognitionRef.current?.stop();
           setListening(false);
+          if (mediaRecorderRef.current?.state === "recording") {
+            mediaRecorderRef.current.stop();
+          } else {
+            stopMediaCapture();
+          }
         }}
         onRepeat={() => {
           const text = questions[0]
@@ -252,21 +375,24 @@ export function PublicIntakeVoicePanel({
 
 function VoiceStatus({
   listening,
+  transcribing,
   speaking,
   submitting,
 }: {
   listening: boolean;
+  transcribing: boolean;
   speaking: boolean;
   submitting: boolean;
 }) {
   let label = "Ready to listen";
   if (submitting) label = "Saving your answer…";
+  else if (transcribing) label = "Transcribing…";
   else if (speaking) label = "Speaking…";
   else if (listening) label = "Listening…";
 
   return (
     <div className="flex items-center gap-2 text-sm font-medium text-ink-700">
-      {(listening || speaking || submitting) && (
+      {(listening || transcribing || speaking || submitting) && (
         <Loader2 className="h-4 w-4 animate-spin text-navy-800" aria-hidden />
       )}
       <span>{label}</span>
@@ -276,6 +402,7 @@ function VoiceStatus({
 
 function VoiceControls({
   listening,
+  transcribing,
   speaking,
   submitting,
   complete,
@@ -284,6 +411,7 @@ function VoiceControls({
   onRepeat,
 }: {
   listening: boolean;
+  transcribing: boolean;
   speaking: boolean;
   submitting: boolean;
   complete: boolean;
@@ -291,17 +419,19 @@ function VoiceControls({
   onStopListen: () => void;
   onRepeat: () => void;
 }) {
+  const busy = listening || transcribing;
+
   return (
     <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-2">
       <Button
         type="button"
         className="h-11 w-full bg-navy-950 hover:bg-navy-900 sm:h-10 sm:w-auto"
-        disabled={complete || submitting || speaking || listening}
+        disabled={complete || submitting || speaking || busy}
         onClick={onListen}
         aria-label={listening ? "Listening" : "Start speaking your answer"}
       >
         <Mic className="mr-2 h-4 w-4" />
-        {listening ? "Listening…" : "Tap to speak"}
+        {listening ? "Listening…" : transcribing ? "Transcribing…" : "Tap to speak"}
       </Button>
       {listening && (
         <Button
