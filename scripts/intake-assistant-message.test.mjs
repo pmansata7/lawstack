@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   clampForSpeech,
+  intakeAssistantMessageFallback,
   resolveAssistantMessages,
 } from "../src/lib/client-intake/assistant-message.ts";
+import { resolveIntakeAssistantMessage } from "../src/lib/client-intake/resolve-assistant-message.ts";
 import { publicIntakeTurnValidationError } from "../src/lib/client-intake/public-turn-validation.ts";
 
 describe("resolveAssistantMessages", () => {
@@ -16,6 +18,18 @@ describe("resolveAssistantMessages", () => {
     });
     assert.equal(out.spokenMessage, "Got it — one more thing.");
     assert.match(out.assistantMessage, /Long screen copy/);
+  });
+
+  it("does not paste catalog prompt into assistantMessage fallback", () => {
+    const prompt = "When did the key incident or breach occur (exact or approximate date)?";
+    const out = resolveAssistantMessages({
+      complete: false,
+      nextQuestions: [{ id: "incident_date", prompt }],
+    });
+    assert.doesNotMatch(out.assistantMessage, /key incident/);
+    assert.match(out.assistantMessage, /one more question/i);
+    const legacy = resolveIntakeAssistantMessage({}, [{ id: "x", prompt }], false);
+    assert.equal(legacy, intakeAssistantMessageFallback(false, [{ id: "x", prompt }]));
   });
 
   it("falls back to clamped assistantMessage for speech", () => {

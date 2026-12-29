@@ -46,7 +46,24 @@ This tracks the **human-like intake voice** plan in the Grok Build Project store
 | Web STT/TTS | Whisper upload path, `tts-1-hd` + streaming playback |
 | Hardening | Rate limits, privacy copy, observability |
 
-**Tests:** `scripts/intake-transcript.test.mjs`, `scripts/adaptive-intake-parse.test.mjs`, `scripts/public-intake-turn-contract.test.mjs`.
+**Tests:** `scripts/intake-transcript.test.mjs`, `scripts/adaptive-intake-parse.test.mjs`, `scripts/public-intake-turn-contract.test.mjs`, `scripts/intake-assistant-message.test.mjs`.
+
+## What we shipped (PM summary)
+
+| Area | Before | After (client-visible) |
+|------|--------|-------------------------|
+| **First reply wait** | Two LLM calls in series (case prefill, then adaptive) on the first narrative turn. | Same two calls run **in parallel** on the first turn — wall-clock time is roughly the **slower** of the two, not the sum (~40–50% faster server time in typical runs). |
+| **Talk tab start** | Static welcome in transcript only; mic waited for a tap with no spoken greeting. | Tapping **Talk** prefetches/plays the firm welcome (`intakeOpeningSpeech`), then **auto-starts listening** after it finishes (user gesture unlocks audio). |
+| **Transcript** | Thread could look empty before the first server turn in edge cases. | Welcome line is **always visible** before the first turn. |
+| **Tone when AI omits a reply line** | Fallback stitched catalog text: “Thanks for sharing that. [exact form question]”. | Fallback is a short **lead-in** only; the formal question stays in `nextQuestions` / Type UI — less “form filling”. |
+
+**How to verify manually**
+
+1. Open a fresh public intake link → confirm welcome in transcript before Continue.
+2. Tap **Talk** → hear welcome TTS (if configured) → mic opens without an extra tap.
+3. Submit first narrative → assistant transcript line should sound conversational, not duplicate the next question verbatim from fallback.
+
+**Engineering notes:** `runStandaloneClientIntakeTurn` in `service.ts`; `intake.turn_latency_ms` events may include `casePrefillMs`, `adaptiveMs`, and `parallelFirstTurn` for dashboards.
 
 **Observability (analytics events):**
 
