@@ -32,6 +32,18 @@ Five: review and export—comments, revisions, PDF or DOCX, then file with confi
 
 One source of truth per case, from facts through export.
 
+## 4. Client intake — `lawstack-explainer-intake.mp4` (~30s)
+
+Used on public client intake (`/intake/[token]`, `/start/[slug]`).
+
+Before your attorney can move, they need your story—clear, complete, and in one place.
+
+This secure intake is a private line to your legal team. Tell them what happened in your own words. Type, or talk it through at your own pace.
+
+Your answers stay with your firm—not a lead broker. They organize what you share for your matter and follow up only if something is missing.
+
+When you are ready, share dates, names, and documents you already have. Then your team takes it from here.
+
 ## 3. Social hook — `lawstack-explainer-hook.mp4` (~17s)
 
 Your complaint should read like the record—not a template.

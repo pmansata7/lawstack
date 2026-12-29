@@ -80,14 +80,29 @@ export function usePublicIntake(token: string) {
     }) => {
       setSubmitting(true);
       setSubmitError(null);
-      try {
+
+      const postTurn = async (allowRetryOn429: boolean) => {
         const res = await fetch(`/api/public/intake/${token}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
+        if (res.status === 429 && allowRetryOn429) {
+          const retryAfterRaw = res.headers.get("Retry-After");
+          const retryAfterSec = retryAfterRaw ? Number(retryAfterRaw) : NaN;
+          const waitMs = Number.isFinite(retryAfterSec)
+            ? Math.min(Math.max(retryAfterSec, 1), 15) * 1000
+            : 2000;
+          await new Promise((resolve) => setTimeout(resolve, waitMs));
+          return postTurn(false);
+        }
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error ?? "Could not save your answers");
+        return data;
+      };
+
+      try {
+        const data = await postTurn(true);
         setQuestions(data.nextQuestions ?? []);
         setComplete(Boolean(data.complete));
         setProgress(data.progress ?? (data.complete ? 100 : progress));
