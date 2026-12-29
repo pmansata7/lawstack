@@ -1,45 +1,13 @@
-import dynamic from "next/dynamic";
 import { Navbar } from "@/components/landing/navbar";
 import { Hero } from "@/components/landing/hero";
-
-const ProductExplainer = dynamic(
-  () =>
-    import("@/components/landing/product-explainer").then((m) => ({
-      default: m.ProductExplainer,
-    })),
-  { loading: () => null },
-);
-const FilingIntro = dynamic(() =>
-  import("@/components/landing/filing-intro").then((m) => ({
-    default: m.FilingIntro,
-  })),
-);
-const ValueProps = dynamic(() =>
-  import("@/components/landing/value-props").then((m) => ({
-    default: m.ValueProps,
-  })),
-);
-const HowItWorks = dynamic(() =>
-  import("@/components/landing/how-it-works").then((m) => ({
-    default: m.HowItWorks,
-  })),
-);
-const Stats = dynamic(() =>
-  import("@/components/landing/stats").then((m) => ({ default: m.Stats })),
-);
-const Audiences = dynamic(() =>
-  import("@/components/landing/audiences").then((m) => ({
-    default: m.Audiences,
-  })),
-);
-const DesignPartner = dynamic(() =>
-  import("@/components/landing/design-partner").then((m) => ({
-    default: m.DesignPartner,
-  })),
-);
-const Footer = dynamic(() =>
-  import("@/components/landing/footer").then((m) => ({ default: m.Footer })),
-);
+import { ProductExplainer } from "@/components/landing/product-explainer";
+import { FilingIntro } from "@/components/landing/filing-intro";
+import { ValueProps } from "@/components/landing/value-props";
+import { HowItWorks } from "@/components/landing/how-it-works";
+import { Stats } from "@/components/landing/stats";
+import { Audiences } from "@/components/landing/audiences";
+import { DesignPartner } from "@/components/landing/design-partner";
+import { Footer } from "@/components/landing/footer";
 
 export default function Home() {
   return (
