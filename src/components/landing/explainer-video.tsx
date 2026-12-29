@@ -20,7 +20,7 @@ export function ExplainerVideo({
           className="block w-full rounded-[1.15rem] bg-navy-950"
           controls
           playsInline
-          preload="metadata"
+          preload="none"
           poster={poster}
           width={1920}
           height={1080}
