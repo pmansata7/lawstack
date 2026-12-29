@@ -10,6 +10,7 @@ import {
   intakeCompleteSpeech,
   intakeOpeningSpeech,
 } from "@/lib/client-intake/voice-speech";
+import { consumeIntakeTalkFromUserGesture } from "@/lib/client-intake/intake-talk-gesture";
 
 type BrowserSpeechRecognitionResult = {
   results: ArrayLike<{ 0?: { transcript?: string } }>;
@@ -196,10 +197,21 @@ export function PublicIntakeVoicePanel({
   useEffect(() => {
     if (complete || startedRef.current || !Recognition) return;
     startedRef.current = true;
-    const id = window.requestAnimationFrame(() => {
-      runListen();
-    });
-    return () => window.cancelAnimationFrame(id);
+    let cancelled = false;
+    const start = () => {
+      if (!cancelled) runListen();
+    };
+    if (consumeIntakeTalkFromUserGesture()) {
+      queueMicrotask(start);
+      return () => {
+        cancelled = true;
+      };
+    }
+    const id = window.requestAnimationFrame(start);
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(id);
+    };
   }, [Recognition, complete, runListen]);
 
   if (!Recognition) {

@@ -11,6 +11,7 @@ import { usePublicIntake } from "@/components/client-intake/use-public-intake";
 import { PublicIntakeVoicePanel } from "@/components/client-intake/public-intake-voice-panel";
 import { PublicIntakeEvidenceUpload } from "@/components/client-intake/public-intake-evidence-upload";
 import { unlockIntakeAudioFromGesture } from "@/lib/client-intake/intake-audio-unlock";
+import { markIntakeTalkFromUserGesture } from "@/lib/client-intake/intake-talk-gesture";
 
 type IntakeMode = "type" | "talk";
 
@@ -106,6 +107,7 @@ export function PublicIntakeFlow({ token }: { token: string }) {
               active={mode === "talk"}
               onClick={() => {
                 unlockIntakeAudioFromGesture();
+                markIntakeTalkFromUserGesture();
                 setMode("talk");
               }}
               icon={<Mic className="h-4 w-4" />}
