@@ -33,11 +33,14 @@ Already answered question ids: ${input.answeredIds.join(", ") || "none"}
 Respond with JSON:
 {
   "complete": boolean,
+  "assistantMessage": string,
   "coverage": { "answeredQuestionIds": string[], "missingCategories": string[] },
   "nextQuestions": [{ "id": string, "prompt": string, "whyItMatters": string }],
   "suggestedFacts": [{ "statement": string, "category": "INCIDENT"|"BACKGROUND"|"DAMAGES"|"PROCEDURAL"|"OTHER" }],
   "evidenceRequests": [{ "title": string, "reason": string }]
-}`;
+}
+
+assistantMessage: one or two short, natural sentences (conversational tone). Acknowledge what the client just shared when possible, then lead into the next question or closing thanks. No legal advice. When complete is true, thank them and say their team will review.`;
 }
 
 export function buildAdaptiveAnswerMergePrompt(input: {

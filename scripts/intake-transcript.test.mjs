@@ -1,0 +1,16 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { buildIntakeTranscript, INTAKE_WELCOME_MESSAGE } from "../src/lib/client-intake/transcript.ts";
+
+describe("intake transcript", () => {
+  it("starts with welcome and formats stored user lines", () => {
+    const entries = buildIntakeTranscript([
+      { role: "user", content: "Narrative: They never paid the invoice." },
+      { role: "assistant", content: "Thanks for sharing that. When did this occur?" },
+    ]);
+    assert.equal(entries[0].text, INTAKE_WELCOME_MESSAGE);
+    assert.equal(entries[1].role, "user");
+    assert.match(entries[1].text, /never paid/);
+    assert.equal(entries[2].role, "assistant");
+  });
+});

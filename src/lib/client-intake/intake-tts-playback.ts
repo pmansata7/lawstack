@@ -37,7 +37,11 @@ export async function playIntakeTts(
   const streamOk = await playIntakeTtsStream(token, trimmed, prefetched);
   if (streamOk) return true;
 
-  return playIntakeTtsBuffered(token, trimmed);
+  try {
+    return await playIntakeTtsBuffered(token, trimmed);
+  } catch {
+    return false;
+  }
 }
 
 async function playIntakeTtsStream(

@@ -27,6 +27,12 @@ describe("intake TTS env config", () => {
     assert.equal(getIntakeTtsVoice(), "shimmer");
   });
 
+  it("falls back when model env is invalid", () => {
+    delete process.env.INTAKE_TTS_MODEL;
+    process.env.INTAKE_TTS_MODEL = "unknown-model";
+    assert.equal(getIntakeTtsModel(), "tts-1-hd");
+  });
+
   it("falls back when voice env is invalid", () => {
     delete process.env.INTAKE_TTS_MODEL;
     process.env.INTAKE_TTS_VOICE = "not-a-voice";

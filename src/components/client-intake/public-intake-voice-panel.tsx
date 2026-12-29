@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Loader2, Mic, MicOff, Volume2 } from "lucide-react";
 import { toast } from "sonner";
@@ -15,9 +15,17 @@ import {
   prefetchIntakeTtsPlayback,
   type IntakeTtsPrefetch,
 } from "@/lib/client-intake/intake-tts-playback";
+import {
+  registerIntakeListenStarter,
+  unregisterIntakeListenStarter,
+} from "@/lib/client-intake/intake-talk-gesture";
 
 type BrowserSpeechRecognitionResult = {
   results: ArrayLike<{ 0?: { transcript?: string } }>;
+};
+
+type BrowserSpeechRecognitionErrorEvent = {
+  error?: string;
 };
 
 type BrowserSpeechRecognition = {
@@ -28,7 +36,7 @@ type BrowserSpeechRecognition = {
   start: () => void;
   stop: () => void;
   onresult: ((event: BrowserSpeechRecognitionResult) => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((event: BrowserSpeechRecognitionErrorEvent) => void) | null;
   onend: (() => void) | null;
 };
 
@@ -45,7 +53,7 @@ function getSpeechRecognition(): SpeechRecognitionCtor | null {
 
 function speechTextForTurn(result: {
   complete: boolean;
-  assistantMessage?: string;
+  assistantMessage?: string | null;
   nextQuestions: IntakeQuestion[];
 }): string | null {
   if (result.complete) return intakeCompleteSpeech();
@@ -88,7 +96,7 @@ export function PublicIntakeVoicePanel({
   }) => Promise<{
     complete: boolean;
     nextQuestions: IntakeQuestion[];
-    assistantMessage?: string;
+    assistantMessage?: string | null;
   }>;
 }) {
   const Recognition = getSpeechRecognition();
@@ -96,28 +104,33 @@ export function PublicIntakeVoicePanel({
   const [speaking, setSpeaking] = useState(false);
   const [heard, setHeard] = useState("");
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
-  const startedRef = useRef(false);
+  const runListenRef = useRef<() => void>(() => {});
   const ttsPrefetchRef = useRef<IntakeTtsPrefetch | null>(null);
 
   const speak = useCallback(
-    async (text: string, prefetched?: IntakeTtsPrefetch | null) => {
-      if (prefetched !== ttsPrefetchRef.current) {
+    async (
+      text: string,
+      options?: { serverTts?: boolean; prefetched?: IntakeTtsPrefetch | null },
+    ) => {
+      const useServerTts = options?.serverTts ?? Boolean(meta.voice?.ttsAvailable);
+      if (options?.prefetched !== ttsPrefetchRef.current) {
         ttsPrefetchRef.current?.abort();
       }
       ttsPrefetchRef.current = null;
       setSpeaking(true);
       try {
-        const usedTts = await playIntakeTts(token, text, prefetched ?? null);
-        if (!usedTts) {
-          await speakBrowser(text);
+        if (useServerTts) {
+          const usedTts = await playIntakeTts(token, text, options?.prefetched ?? null);
+          if (usedTts) return;
         }
+        await speakBrowser(text);
       } catch {
         toast.message("Could not play spoken reply. Read the text on screen.");
       } finally {
         setSpeaking(false);
       }
     },
-    [token],
+    [meta.voice?.ttsAvailable, token],
   );
 
   const runListen = useCallback(() => {
@@ -138,9 +151,19 @@ export function PublicIntakeVoicePanel({
       const transcript = event.results[0]?.[0]?.transcript?.trim() ?? "";
       setHeard(transcript);
     };
-    recognition.onerror = () => {
+    recognition.onerror = (event) => {
       setListening(false);
-      toast.message("Could not hear you. Try again or switch to Type.");
+      const code = event.error ?? "";
+      if (code === "no-speech" || code === "aborted") {
+        return;
+      }
+      if (code === "not-allowed" || code === "service-not-allowed") {
+        toast.error(
+          "Microphone access is blocked. Allow the mic in your browser, or use Type.",
+        );
+        return;
+      }
+      toast.message("Could not hear you. Tap to speak again or switch to Type.");
     };
     recognition.onend = () => {
       setListening(false);
@@ -150,6 +173,18 @@ export function PublicIntakeVoicePanel({
     setListening(true);
     recognition.start();
   }, [Recognition, complete, listening, submitting]);
+
+  useLayoutEffect(() => {
+    runListenRef.current = runListen;
+  }, [runListen]);
+
+  useLayoutEffect(() => {
+    if (!Recognition) return;
+    registerIntakeListenStarter(() => {
+      runListenRef.current();
+    });
+    return () => unregisterIntakeListenStarter();
+  }, [Recognition]);
 
   useEffect(() => {
     if (!heard || submitting) return;
@@ -170,31 +205,25 @@ export function PublicIntakeVoicePanel({
           });
         }
         const toSpeak = speechTextForTurn(result);
-        const prefetch = toSpeak ? prefetchIntakeTtsPlayback(token, toSpeak) : null;
+        const prefetch =
+          toSpeak && meta.voice?.ttsAvailable
+            ? prefetchIntakeTtsPlayback(token, toSpeak)
+            : null;
         ttsPrefetchRef.current?.abort();
         ttsPrefetchRef.current = prefetch;
         if (toSpeak) {
-          await speak(toSpeak, prefetch);
+          await speak(toSpeak, { serverTts: true, prefetched: prefetch });
           ttsPrefetchRef.current = null;
         }
         setHeard("");
+        if (!result.complete) {
+          runListen();
+        }
       } catch {
         setHeard("");
       }
     })();
-  }, [heard, onSubmitTurn, questions, speak, submitting]);
-
-  useEffect(() => {
-    if (complete || startedRef.current) return;
-    startedRef.current = true;
-    void speak(
-      intakeOpeningSpeech(meta.firmName, (meta.pendingQuestions?.length ?? 0) > 0),
-    ).then(() => {
-      if (questions[0]) {
-        void speak(formatQuestionForSpeech(questions[0]));
-      }
-    });
-  }, [complete, meta.firmName, meta.pendingQuestions?.length, questions, speak]);
+  }, [heard, meta.voice?.ttsAvailable, onSubmitTurn, questions, runListen, speak, submitting, token]);
 
   if (!Recognition) {
     return (
@@ -214,7 +243,9 @@ export function PublicIntakeVoicePanel({
         )}
         {questions.length === 0 && !complete && (
           <p className="mt-4 text-sm text-ink-600">
-            Tap the microphone and describe what happened. Speak clearly in a quiet place.
+            {listening
+              ? "Describe what happened. Speak clearly in a quiet place."
+              : "Tap the microphone and describe what happened. Speak clearly in a quiet place."}
           </p>
         )}
         {heard && (
@@ -237,8 +268,11 @@ export function PublicIntakeVoicePanel({
         onRepeat={() => {
           const text = questions[0]
             ? formatQuestionForSpeech(questions[0])
-            : intakeOpeningSpeech(meta.firmName, false);
-          void speak(text);
+            : intakeOpeningSpeech(
+                meta.firmName,
+                (meta.pendingQuestions?.length ?? 0) > 0,
+              );
+          void speak(text, { serverTts: true });
         }}
       />
 
@@ -266,7 +300,7 @@ function VoiceStatus({
   speaking: boolean;
   submitting: boolean;
 }) {
-  let label = "Ready to listen";
+  let label = "Ready when you are — tap the mic";
   if (submitting) label = "Saving your answer…";
   else if (speaking) label = "Speaking…";
   else if (listening) label = "Listening…";

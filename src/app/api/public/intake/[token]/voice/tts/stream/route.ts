@@ -47,7 +47,6 @@ export async function POST(
       headers: {
         "Content-Type": "audio/mpeg",
         "Cache-Control": "no-store",
-        "Transfer-Encoding": "chunked",
       },
     });
   } catch (error) {
