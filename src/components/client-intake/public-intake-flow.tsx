@@ -17,6 +17,7 @@ import {
   markIntakeTalkFromUserGesture,
   startIntakeListenIfGestured,
 } from "@/lib/client-intake/intake-talk-gesture";
+import { PublicIntakeIntroPanel } from "@/components/client-intake/public-intake-intro-panel";
 
 type IntakeMode = "type" | "talk";
 
@@ -69,10 +70,13 @@ export function PublicIntakeFlow({ token }: { token: string }) {
     );
   }
 
+  const intakeStarted = transcript.length > 0;
+  const showIntro = !complete;
+
   return (
     <div className="min-h-dvh bg-surface pb-[env(safe-area-inset-bottom)]">
       <header className="border-b border-navy-950/10 bg-paper pt-[env(safe-area-inset-top)]">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-4 sm:px-6 sm:py-5">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:px-6 sm:py-5">
           <Logo />
           <span className="shrink-0 text-[11px] font-medium uppercase tracking-[0.14em] text-ink-500 sm:text-xs">
             Secure intake
@@ -80,15 +84,32 @@ export function PublicIntakeFlow({ token }: { token: string }) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-14">
-        <p className="text-sm font-medium text-ink-600">{meta.firmName}</p>
-        <h1 className="mt-2 break-words font-heading text-[24px] font-semibold leading-tight tracking-[-0.03em] text-navy-950 sm:text-[32px]">
-          {meta.caseTitle ? `Tell us about ${meta.caseTitle}` : "Tell us what happened"}
-        </h1>
-        {meta.label && <p className="mt-2 text-sm text-ink-600">For {meta.label}</p>}
-        <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-ink-700 sm:mt-4">
-          Answer at your own pace. Your responses go directly to your legal team—no account needed.
-        </p>
+      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 lg:py-14">
+        <div
+          className={
+            showIntro
+              ? "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-start lg:gap-12 xl:gap-16"
+              : "mx-auto max-w-3xl"
+          }
+        >
+          {showIntro ? (
+            <PublicIntakeIntroPanel
+              firmName={meta.firmName}
+              collapsed={intakeStarted}
+              className="mb-10 lg:mb-0"
+            />
+          ) : null}
+
+          <div className="min-w-0 rounded-2xl border border-navy-950/10 bg-paper p-5 sm:p-7 lg:p-8">
+            <p className="text-sm font-medium text-ink-600">{meta.firmName}</p>
+            <h1 className="mt-2 break-words font-heading text-[24px] font-semibold leading-tight tracking-[-0.03em] text-navy-950 sm:text-[32px]">
+              {meta.caseTitle ? `Tell us about ${meta.caseTitle}` : "Tell us what happened"}
+            </h1>
+            {meta.label && <p className="mt-2 text-sm text-ink-600">For {meta.label}</p>}
+            <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-ink-700 sm:mt-4">
+              Answer at your own pace—type or use Talk. Everything you share goes only to your legal
+              team.
+            </p>
 
         <div className="mt-7 sm:mt-8">
           <div className="flex items-center justify-between text-xs font-medium text-ink-600">
@@ -274,6 +295,8 @@ export function PublicIntakeFlow({ token }: { token: string }) {
             <PublicIntakeEvidenceUpload token={token} />
           </div>
         )}
+          </div>
+        </div>
       </main>
     </div>
   );
