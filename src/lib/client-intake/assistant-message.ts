@@ -1,5 +1,20 @@
 import type { ClientIntakeQuestion } from "@/lib/client-intake/types";
 
+const DEFAULT_COMPLETE_MESSAGE =
+  "Thank you. Your legal team will review what you shared and follow up if anything else is needed.";
+
+/** Short transcript line when the model omits assistantMessage — avoids duplicating catalog prompts. */
+export function intakeAssistantMessageFallback(
+  complete: boolean,
+  nextQuestions: ClientIntakeQuestion[],
+): string {
+  if (complete) return DEFAULT_COMPLETE_MESSAGE;
+  if (nextQuestions.length > 0) {
+    return "Got it — that helps. I have one more question for you below.";
+  }
+  return "When you're ready, share a bit more detail.";
+}
+
 export function resolveAssistantMessages(input: {
   assistantMessage?: string | null;
   spokenMessage?: string | null;
@@ -8,11 +23,7 @@ export function resolveAssistantMessages(input: {
 }): { assistantMessage: string; spokenMessage: string } {
   const assistantMessage =
     input.assistantMessage?.trim() ||
-    (input.complete
-      ? "Thank you. Your legal team will review what you shared and follow up if anything else is needed."
-      : input.nextQuestions[0]
-        ? `Thanks for sharing that. ${input.nextQuestions[0].prompt}`
-        : "Thanks — when you're ready, share a bit more detail.");
+    intakeAssistantMessageFallback(input.complete, input.nextQuestions);
 
   const spokenMessage =
     input.spokenMessage?.trim() ||
