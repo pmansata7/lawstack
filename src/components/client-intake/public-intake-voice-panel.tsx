@@ -18,6 +18,11 @@ import {
   intakeOpeningSpeech,
 } from "@/lib/client-intake/voice-speech";
 import {
+  playIntakeTts,
+  prefetchIntakeTtsPlayback,
+  type IntakeTtsPrefetch,
+} from "@/lib/client-intake/intake-tts-playback";
+import {
   registerIntakeListenStarter,
   unregisterIntakeListenStarter,
 } from "@/lib/client-intake/intake-talk-gesture";
@@ -55,63 +60,6 @@ function getSpeechRecognition(): SpeechRecognitionCtor | null {
 
 function canUseMediaRecorder(): boolean {
   return typeof window !== "undefined" && typeof MediaRecorder !== "undefined";
-}
-
-async function playTtsFromServer(
-  token: string,
-  text: string,
-  playbackRef: MutableRefObject<HTMLAudioElement | null>,
-  playbackEndRef: MutableRefObject<(() => void) | null>,
-  isCancelled: () => boolean,
-): Promise<boolean> {
-  let res = await fetch(`/api/public/intake/${token}/voice/tts/stream`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text }),
-  });
-  if (!res.ok) {
-    res = await fetch(`/api/public/intake/${token}/voice/tts`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
-    });
-    if (!res.ok || isCancelled()) return false;
-  }
-  if (isCancelled()) return false;
-  const blob = await res.blob();
-  if (isCancelled()) return false;
-  const url = URL.createObjectURL(blob);
-  if (isCancelled()) {
-    URL.revokeObjectURL(url);
-    return false;
-  }
-  try {
-    const audio = new Audio(url);
-    playbackRef.current = audio;
-    await audio.play();
-    if (isCancelled()) {
-      stopSpokenPlayback(playbackRef, playbackEndRef);
-      return false;
-    }
-    await new Promise<void>((resolve, reject) => {
-      const finish = () => {
-        playbackEndRef.current = null;
-        resolve();
-      };
-      playbackEndRef.current = finish;
-      audio.onended = finish;
-      audio.onerror = () => {
-        playbackEndRef.current = null;
-        reject(new Error("playback failed"));
-      };
-    });
-    return !isCancelled();
-  } finally {
-    URL.revokeObjectURL(url);
-    if (playbackRef.current?.src === url) {
-      playbackRef.current = null;
-    }
-  }
 }
 
 function stopSpokenPlayback(
@@ -201,22 +149,24 @@ export function PublicIntakeVoicePanel({
   const playbackEndRef = useRef<(() => void) | null>(null);
   const speakingGenerationRef = useRef(0);
   const runListenRef = useRef<() => void>(() => {});
+  const ttsPrefetchRef = useRef<IntakeTtsPrefetch | null>(null);
 
   const speak = useCallback(
-    async (text: string, options?: { serverTts?: boolean }) => {
+    async (
+      text: string,
+      options?: { serverTts?: boolean; prefetched?: IntakeTtsPrefetch | null },
+    ) => {
       const useServerTts = options?.serverTts ?? Boolean(meta.voice?.ttsAvailable);
       const generation = speakingGenerationRef.current + 1;
       speakingGenerationRef.current = generation;
+      if (options?.prefetched !== ttsPrefetchRef.current) {
+        ttsPrefetchRef.current?.abort();
+      }
+      ttsPrefetchRef.current = null;
       setSpeaking(true);
       try {
         if (useServerTts) {
-          const usedTts = await playTtsFromServer(
-            token,
-            text,
-            playbackRef,
-            playbackEndRef,
-            () => generation !== speakingGenerationRef.current,
-          );
+          const usedTts = await playIntakeTts(token, text, options?.prefetched ?? null);
           if (generation !== speakingGenerationRef.current) return;
           if (usedTts) return;
         }
@@ -375,6 +325,8 @@ export function PublicIntakeVoicePanel({
     if (listening || transcribing || submitting || complete) return;
     speakingGenerationRef.current += 1;
     setSpeaking(false);
+    ttsPrefetchRef.current?.abort();
+    ttsPrefetchRef.current = null;
     stopSpokenPlayback(playbackRef, playbackEndRef);
     if (preferWhisper) {
       void runWhisperListen();
@@ -426,18 +378,17 @@ export function PublicIntakeVoicePanel({
         if (result.complete) {
           await speak(intakeCompleteSpeech());
         } else {
-<<<<<<< HEAD
           const line = speechForTurn(result);
-          if (line) await speak(line, { serverTts: true });
-=======
-          const toSpeak =
-            result.spokenMessage?.trim() || result.assistantMessage?.trim() || "";
-          if (toSpeak) {
-            await speak(toSpeak, { serverTts: true });
-          } else if (result.nextQuestions[0]) {
-            await speak(formatQuestionForSpeech(result.nextQuestions[0]));
+          const prefetch =
+            line && meta.voice?.ttsAvailable
+              ? prefetchIntakeTtsPlayback(token, line)
+              : null;
+          ttsPrefetchRef.current?.abort();
+          ttsPrefetchRef.current = prefetch;
+          if (line) {
+            await speak(line, { prefetched: prefetch });
+            ttsPrefetchRef.current = null;
           }
->>>>>>> 93c956d (fix(intake): TTS trim fallback, multiline transcript, spoken helper tests)
         }
         setHeard("");
         if (!result.complete) {
@@ -447,7 +398,17 @@ export function PublicIntakeVoicePanel({
         setHeard("");
       }
     })();
-  }, [heard, onSubmitTurn, questions, runListen, speak, submitting, transcribing]);
+  }, [
+    heard,
+    meta.voice?.ttsAvailable,
+    onSubmitTurn,
+    questions,
+    runListen,
+    speak,
+    submitting,
+    transcribing,
+    token,
+  ]);
 
   if (!voiceInputAvailable) {
     return (
@@ -500,7 +461,7 @@ export function PublicIntakeVoicePanel({
                 meta.firmName,
                 (meta.pendingQuestions?.length ?? 0) > 0,
               );
-          void speak(text, { serverTts: true });
+          void speak(text);
         }}
       />
 
