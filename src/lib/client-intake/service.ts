@@ -39,6 +39,9 @@ import {
 } from "@/lib/client-intake/voice-config";
 import { clientIntakeLinkAllowsDocumentUpload } from "@/lib/client-intake/document-upload-policy";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/admin";
+import { buildIntakeTranscript } from "@/lib/client-intake/transcript";
+import { resolveAssistantMessages } from "@/lib/client-intake/assistant-message";
+import { parseAdaptiveTurnJson } from "@/lib/adaptive-intake/parse-adaptive-turn";
 
 function mergeAccumulated(
   base: AccumulatedClientIntake,
@@ -89,6 +92,8 @@ export async function runClientIntakeTurn(
         },
       });
     }
+    const sessionMessages =
+      (result.session.messages as ClientIntakeSessionMessage[]) ?? [];
     return {
       complete: result.complete,
       nextQuestions: result.nextQuestions as ClientIntakeQuestion[],
@@ -99,11 +104,20 @@ export async function runClientIntakeTurn(
         result.nextQuestions?.length ?? 0,
         Boolean(result.complete),
       ),
+      assistantMessage: result.assistantMessage ?? null,
+      spokenMessage: result.spokenMessage ?? null,
+      transcript: buildIntakeTranscript(sessionMessages),
     };
   }
 
   return runStandaloneClientIntakeTurn(link, input);
 }
+
+export type ClientIntakeTurnTiming = {
+  casePrefillMs?: number;
+  adaptiveMs?: number;
+  parallelFirstTurn?: boolean;
+};
 
 function computeProgress(
   coverage: { answeredQuestionIds?: string[] } | null,
@@ -114,6 +128,14 @@ function computeProgress(
   const answered = coverage?.answeredQuestionIds?.length ?? 0;
   const total = answered + pendingCount + 1;
   return Math.min(92, Math.round((answered / Math.max(total, 1)) * 100));
+}
+
+function catalogForPrefill(prefill: ClientIntakePrefill, linkPartyRole: ClientIntakeLink["partyRole"]) {
+  const role = prefill.partyRole ?? linkPartyRole;
+  const claimTypes = prefill.claimTypes ?? [];
+  return role === "DEFENDANT"
+    ? getDefendantIntakeQuestions()
+    : getIntakeQuestionsForClaims(claimTypes);
 }
 
 async function runStandaloneClientIntakeTurn(
@@ -127,26 +149,64 @@ async function runStandaloneClientIntakeTurn(
   const answeredIds = [...(coverage.answeredQuestionIds ?? [])];
   let prefill = link.prefill as ClientIntakePrefill | null;
   let accumulated = readAccumulated(link);
+  let parallelParsed: ReturnType<typeof parseAdaptiveTurnJson> | null = null;
+  const intakeTiming: ClientIntakeTurnTiming = {};
+
+  const provider = await resolvePlatformClientIntakeProvider();
 
   if (input.narrative?.trim()) {
-    messages.push({ role: "user", content: `Narrative: ${input.narrative.trim()}` });
+    const narrativeTrim = input.narrative.trim();
+    messages.push({ role: "user", content: `Narrative: ${narrativeTrim}` });
 
-    const provider = await resolvePlatformClientIntakeProvider();
-    const caseResult = await provider.generateCompletion(
+    const partyRole = link.partyRole;
+    const interimPrefill: ClientIntakePrefill = {
+      title: "New client intake",
+      jurisdiction: "unspecified",
+      partyRole,
+      claimTypes: [],
+    };
+    const interimCatalog = catalogForPrefill(interimPrefill, partyRole);
+
+    const caseStarted = Date.now();
+    const casePromise = provider.generateCompletion(
       [
         { role: "system", content: buildCaseIntakeSystemPrompt() },
+        { role: "user", content: buildCaseIntakeUserPrompt(narrativeTrim) },
+      ],
+      { temperature: 0.2, maxTokens: 1536 },
+    );
+
+    const adaptiveStarted = Date.now();
+    const adaptivePromise = provider.generateCompletion(
+      [
+        {
+          role: "system",
+          content: buildAdaptiveIntakeSystemPrompt(partyRole),
+        },
         {
           role: "user",
-          content: buildCaseIntakeUserPrompt(input.narrative.trim()),
+          content: buildAdaptiveIntakeUserPrompt({
+            caseTitle: interimPrefill.title,
+            jurisdiction: interimPrefill.jurisdiction,
+            claimTypes: [],
+            narrative: narrativeTrim,
+            priorMessages: messages,
+            questionCatalog: interimCatalog,
+            answeredIds,
+          }),
         },
       ],
-      { temperature: 0.2, maxTokens: 2048 },
+      { temperature: 0.25, maxTokens: 2560 },
     );
+
+    intakeTiming.parallelFirstTurn = true;
+    const [caseResult, adaptiveResult] = await Promise.all([casePromise, adaptivePromise]);
+    intakeTiming.casePrefillMs = Date.now() - caseStarted;
+    intakeTiming.adaptiveMs = Date.now() - adaptiveStarted;
+
     let suggestion;
     try {
-      suggestion = normalizeCaseIntake(
-        parseCompletionJson<unknown>(caseResult.content),
-      );
+      suggestion = normalizeCaseIntake(parseCompletionJson<unknown>(caseResult.content));
     } catch {
       console.warn("Client intake case prefill: could not parse model JSON");
       suggestion = normalizeCaseIntake({
@@ -160,6 +220,14 @@ async function runStandaloneClientIntakeTurn(
       jurisdiction: suggestion.jurisdiction || "unspecified",
       partyRole: link.partyRole,
     };
+
+    parallelParsed = parseAdaptiveTurnJson(adaptiveResult.content);
+
+    console.info("client-intake first turn (parallel)", {
+      linkId: link.id,
+      casePrefillMs: intakeTiming.casePrefillMs,
+      adaptiveMs: intakeTiming.adaptiveMs,
+    });
   }
 
   if (!prefill) {
@@ -167,12 +235,7 @@ async function runStandaloneClientIntakeTurn(
   }
 
   const claimTypes = prefill.claimTypes ?? [];
-  const catalog =
-    (prefill.partyRole ?? link.partyRole) === "DEFENDANT"
-      ? getDefendantIntakeQuestions()
-      : getIntakeQuestionsForClaims(claimTypes);
-
-  const provider = await resolvePlatformClientIntakeProvider();
+  const catalog = catalogForPrefill(prefill, link.partyRole);
 
   if (input.answer) {
     const question = catalog.find((q) => q.id === input.answer!.questionId);
@@ -233,39 +296,32 @@ async function runStandaloneClientIntakeTurn(
       ?.content.replace(/^Narrative:\s*/, "") ??
     accumulated.facts.map((f) => f.statement).join(" ");
 
-  const adaptiveResult = await provider.generateCompletion(
-    [
-      {
-        role: "system",
-        content: buildAdaptiveIntakeSystemPrompt(prefill.partyRole ?? link.partyRole),
-      },
-      {
-        role: "user",
-        content: buildAdaptiveIntakeUserPrompt({
-          caseTitle: prefill.title || "New matter",
-          jurisdiction: prefill.jurisdiction,
-          claimTypes,
-          narrative,
-          priorMessages: messages,
-          questionCatalog: catalog,
-          answeredIds,
-        }),
-      },
-    ],
-    { temperature: 0.3, maxTokens: 3072 },
-  );
-
-  let parsed: {
-    complete?: boolean;
-    coverage?: { answeredQuestionIds?: string[]; missingCategories?: string[] };
-    nextQuestions?: ClientIntakeQuestion[];
-    suggestedFacts?: Array<{ statement: string; category: string }>;
-    evidenceRequests?: EvidenceNeed[];
-  } = {};
-  try {
-    parsed = parseAiJson(adaptiveResult.content) as typeof parsed;
-  } catch {
-    console.warn("Client intake adaptive turn: could not parse model JSON");
+  let parsed = parallelParsed;
+  if (!parsed) {
+    const adaptiveStarted = Date.now();
+    const adaptiveResult = await provider.generateCompletion(
+      [
+        {
+          role: "system",
+          content: buildAdaptiveIntakeSystemPrompt(prefill.partyRole ?? link.partyRole),
+        },
+        {
+          role: "user",
+          content: buildAdaptiveIntakeUserPrompt({
+            caseTitle: prefill.title || "New matter",
+            jurisdiction: prefill.jurisdiction,
+            claimTypes,
+            narrative,
+            priorMessages: messages,
+            questionCatalog: catalog,
+            answeredIds,
+          }),
+        },
+      ],
+      { temperature: 0.25, maxTokens: 2560 },
+    );
+    intakeTiming.adaptiveMs = Date.now() - adaptiveStarted;
+    parsed = parseAdaptiveTurnJson(adaptiveResult.content);
   }
 
   const fallbackQuestions = catalogFallbackQuestions(catalog, answeredIds);
@@ -295,6 +351,15 @@ async function runStandaloneClientIntakeTurn(
   const phase = complete ? "complete" : "active";
   const evidenceNeeds = parsed.evidenceRequests ?? [];
 
+  const { assistantMessage, spokenMessage } = resolveAssistantMessages({
+    assistantMessage: parsed.assistantMessage,
+    spokenMessage: parsed.spokenMessage ?? parsed.spokenVariant ?? null,
+    complete,
+    nextQuestions: nextQuestionsResolved,
+  });
+
+  messages.push({ role: "assistant", content: assistantMessage });
+
   await prisma.clientIntakeLink.update({
     where: { id: link.id },
     data: {
@@ -322,6 +387,10 @@ async function runStandaloneClientIntakeTurn(
     evidenceRequests: evidenceNeeds,
     needsCaseSetup: false,
     progress: computeProgress(nextCoverage, nextQuestionsResolved.length, complete),
+    assistantMessage,
+    spokenMessage,
+    transcript: buildIntakeTranscript(messages),
+    intakeTiming: Object.keys(intakeTiming).length ? intakeTiming : undefined,
   };
 }
 
@@ -348,6 +417,17 @@ export async function getPublicIntakeMeta(link: ClientIntakeLink) {
   const documentUploadEnabled =
     clientIntakeLinkAllowsDocumentUpload(withPin) && isSupabaseAdminConfigured();
 
+  let transcriptMessages = (withPin.intakeMessages as ClientIntakeSessionMessage[]) ?? [];
+  if (withPin.caseId) {
+    const session = await prisma.intakeSession.findUnique({
+      where: { caseId: withPin.caseId },
+      select: { messages: true },
+    });
+    if (session?.messages) {
+      transcriptMessages = session.messages as ClientIntakeSessionMessage[];
+    }
+  }
+
   return {
     firmName: org?.name ?? "Your law firm",
     caseTitle,
@@ -369,6 +449,7 @@ export async function getPublicIntakeMeta(link: ClientIntakeLink) {
             false,
           ),
     intakeAvailable,
+    transcript: buildIntakeTranscript(transcriptMessages),
     voice: voice.phoneEnabled
       ? {
           phoneNumber: voice.phoneNumber,

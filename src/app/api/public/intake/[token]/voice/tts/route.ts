@@ -8,6 +8,7 @@ import {
   synthesizeSpeechMp3,
   TextToSpeechNotConfiguredError,
 } from "@/lib/voice/openai-tts";
+import { logIntakeTtsStreamMs } from "@/lib/client-intake/intake-analytics";
 
 function clientIp(req: NextRequest): string {
   return (
@@ -41,7 +42,13 @@ export async function POST(
   }
 
   try {
+    const ttsStarted = Date.now();
     const audio = await synthesizeSpeechMp3(link.organizationId, text);
+    void logIntakeTtsStreamMs(link.organizationId, link.createdByUserId, Date.now() - ttsStarted, {
+      linkId: link.id,
+      streamed: false,
+      textLength: text.length,
+    });
     return new NextResponse(new Uint8Array(audio), {
       status: 200,
       headers: {

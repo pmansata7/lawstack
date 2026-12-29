@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -10,6 +11,14 @@ import { Logo } from "@/components/brand/logo";
 import { usePublicIntake } from "@/components/client-intake/use-public-intake";
 import { PublicIntakeVoicePanel } from "@/components/client-intake/public-intake-voice-panel";
 import { PublicIntakeEvidenceUpload } from "@/components/client-intake/public-intake-evidence-upload";
+import { PublicIntakeTranscript } from "@/components/client-intake/public-intake-transcript";
+import { unlockIntakeAudioFromGesture } from "@/lib/client-intake/intake-audio-unlock";
+import {
+  markIntakeTalkFromUserGesture,
+  startIntakeListenIfGestured,
+} from "@/lib/client-intake/intake-talk-gesture";
+import { PublicIntakeIntroPanel } from "@/components/client-intake/public-intake-intro-panel";
+import { INTAKE_WELCOME_MESSAGE } from "@/lib/client-intake/transcript";
 
 type IntakeMode = "type" | "talk";
 
@@ -24,6 +33,7 @@ export function PublicIntakeFlow({ token }: { token: string }) {
     evidenceNeeds,
     unavailable,
     submitError,
+    transcript,
     submitTurn,
   } = usePublicIntake(token);
 
@@ -61,10 +71,13 @@ export function PublicIntakeFlow({ token }: { token: string }) {
     );
   }
 
+  const intakeStarted = transcript.length > 0;
+  const showIntro = !complete;
+
   return (
     <div className="min-h-dvh bg-surface pb-[env(safe-area-inset-bottom)]">
       <header className="border-b border-navy-950/10 bg-paper pt-[env(safe-area-inset-top)]">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-4 sm:px-6 sm:py-5">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:px-6 sm:py-5">
           <Logo />
           <span className="shrink-0 text-[11px] font-medium uppercase tracking-[0.14em] text-ink-500 sm:text-xs">
             Secure intake
@@ -72,15 +85,32 @@ export function PublicIntakeFlow({ token }: { token: string }) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-14">
-        <p className="text-sm font-medium text-ink-600">{meta.firmName}</p>
-        <h1 className="mt-2 break-words font-heading text-[24px] font-semibold leading-tight tracking-[-0.03em] text-navy-950 sm:text-[32px]">
-          {meta.caseTitle ? `Tell us about ${meta.caseTitle}` : "Tell us what happened"}
-        </h1>
-        {meta.label && <p className="mt-2 text-sm text-ink-600">For {meta.label}</p>}
-        <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-ink-700 sm:mt-4">
-          Answer at your own pace. Your responses go directly to your legal team—no account needed.
-        </p>
+      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 lg:py-14">
+        <div
+          className={
+            showIntro
+              ? "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-start lg:gap-12 xl:gap-16"
+              : "mx-auto max-w-3xl"
+          }
+        >
+          {showIntro ? (
+            <PublicIntakeIntroPanel
+              firmName={meta.firmName}
+              collapsed={intakeStarted}
+              className="mb-10 lg:mb-0"
+            />
+          ) : null}
+
+          <div className="min-w-0 rounded-2xl border border-navy-950/10 bg-paper p-5 sm:p-7 lg:p-8">
+            <p className="text-sm font-medium text-ink-600">{meta.firmName}</p>
+            <h1 className="mt-2 break-words font-heading text-[24px] font-semibold leading-tight tracking-[-0.03em] text-navy-950 sm:text-[32px]">
+              {meta.caseTitle ? `Tell us about ${meta.caseTitle}` : "Tell us what happened"}
+            </h1>
+            {meta.label && <p className="mt-2 text-sm text-ink-600">For {meta.label}</p>}
+            <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-ink-700 sm:mt-4">
+              Answer at your own pace—type or use Talk. Everything you share goes only to your legal
+              team.
+            </p>
 
         <div className="mt-7 sm:mt-8">
           <div className="flex items-center justify-between text-xs font-medium text-ink-600">
@@ -96,14 +126,33 @@ export function PublicIntakeFlow({ token }: { token: string }) {
         </div>
 
         {!complete && (
+          <PublicIntakeTranscript
+            entries={
+              transcript.length > 0
+                ? transcript
+                : [{ role: "assistant", text: INTAKE_WELCOME_MESSAGE }]
+            }
+            submitting={submitting}
+            className="mt-7 sm:mt-8"
+          />
+        )}
+
+        {!complete && (
           <div
-            className="mt-7 grid w-full grid-cols-2 rounded-xl border border-navy-950/12 bg-white p-1 sm:mt-8 sm:inline-flex sm:w-auto"
+            className={`grid w-full grid-cols-2 rounded-xl border border-navy-950/12 bg-white p-1 sm:inline-flex sm:w-auto ${
+              !complete ? "mt-5 sm:mt-6" : "mt-7 sm:mt-8"
+            }`}
             role="tablist"
             aria-label="Intake input mode"
           >
             <ModeTab
               active={mode === "talk"}
-              onClick={() => setMode("talk")}
+              onClick={() => {
+                unlockIntakeAudioFromGesture();
+                markIntakeTalkFromUserGesture();
+                flushSync(() => setMode("talk"));
+                startIntakeListenIfGestured();
+              }}
               icon={<Mic className="h-4 w-4" />}
               label="Talk"
               ariaControls="intake-talk-panel"
@@ -172,45 +221,77 @@ export function PublicIntakeFlow({ token }: { token: string }) {
           </div>
         ) : (
           <div id="intake-type-panel" className="mt-8 space-y-6 sm:mt-10" role="tabpanel" aria-label="Type intake">
-            {questions.map((q) => (
-              <div key={q.id} className="space-y-2">
-                <Label className="text-sm font-medium text-navy-950">{q.prompt}</Label>
-                {q.whyItMatters && (
-                  <p className="text-xs leading-relaxed text-ink-600">{q.whyItMatters}</p>
-                )}
-                <Textarea
-                  rows={3}
-                  className="border-navy-950/15 bg-white shadow-none"
-                  value={answers[q.id] ?? ""}
-                  onChange={(e) =>
-                    setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
-                  }
-                />
-              </div>
-            ))}
-            {submitError && (
-              <p role="alert" className="text-sm text-red-700">
-                {submitError}
-              </p>
-            )}
-            <Button
-              type="button"
-              className="h-11 w-full bg-navy-950 hover:bg-navy-900 sm:h-10 sm:w-auto"
-              disabled={submitting}
-              onClick={() => {
-                const first = questions.find((q) => (answers[q.id] ?? "").trim());
-                if (!first) {
-                  toast.message("Answer at least one question to continue");
-                  return;
+            {transcript.length > 0 && questions[0] ? (
+              <TranscriptTypeReply
+                value={answers[questions[0].id] ?? ""}
+                onChange={(value) =>
+                  setAnswers((prev) => ({ ...prev, [questions[0].id]: value }))
                 }
-                void submitTurn({
-                  answer: { questionId: first.id, answer: answers[first.id] },
-                }).catch(() => {});
-              }}
-            >
-              {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Submit answers
-            </Button>
+                submitting={submitting}
+                submitError={submitError}
+                onSubmit={() => {
+                  const q = questions[0];
+                  const text = (answers[q.id] ?? "").trim();
+                  if (!text) {
+                    toast.message("Type your reply to continue");
+                    return;
+                  }
+                  void submitTurn({
+                    answer: { questionId: q.id, answer: text },
+                  })
+                    .then(() => {
+                      setAnswers((prev) => {
+                        const next = { ...prev };
+                        delete next[q.id];
+                        return next;
+                      });
+                    })
+                    .catch(() => {});
+                }}
+              />
+            ) : (
+              <>
+                {questions.map((q) => (
+                  <div key={q.id} className="space-y-2">
+                    <Label className="text-sm font-medium text-navy-950">{q.prompt}</Label>
+                    {q.whyItMatters && (
+                      <p className="text-xs leading-relaxed text-ink-600">{q.whyItMatters}</p>
+                    )}
+                    <Textarea
+                      rows={3}
+                      className="border-navy-950/15 bg-white shadow-none"
+                      value={answers[q.id] ?? ""}
+                      onChange={(e) =>
+                        setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
+                      }
+                    />
+                  </div>
+                ))}
+                {submitError && (
+                  <p role="alert" className="text-sm text-red-700">
+                    {submitError}
+                  </p>
+                )}
+                <Button
+                  type="button"
+                  className="h-11 w-full bg-navy-950 hover:bg-navy-900 sm:h-10 sm:w-auto"
+                  disabled={submitting}
+                  onClick={() => {
+                    const first = questions.find((q) => (answers[q.id] ?? "").trim());
+                    if (!first) {
+                      toast.message("Answer at least one question to continue");
+                      return;
+                    }
+                    void submitTurn({
+                      answer: { questionId: first.id, answer: answers[first.id] },
+                    }).catch(() => {});
+                  }}
+                >
+                  {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  Submit answers
+                </Button>
+              </>
+            )}
           </div>
         )}
 
@@ -219,7 +300,60 @@ export function PublicIntakeFlow({ token }: { token: string }) {
             <PublicIntakeEvidenceUpload token={token} />
           </div>
         )}
+          </div>
+        </div>
       </main>
+    </div>
+  );
+}
+
+function TranscriptTypeReply({
+  value,
+  onChange,
+  submitting,
+  submitError,
+  onSubmit,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  submitting: boolean;
+  submitError: string | null;
+  onSubmit: () => void;
+}) {
+  const trimmed = value.trim();
+  return (
+    <div className="space-y-3">
+      <Label htmlFor="intake-type-reply" className="sr-only">
+        Your reply
+      </Label>
+      <Textarea
+        id="intake-type-reply"
+        rows={4}
+        className="resize-y border-navy-950/15 bg-white text-base shadow-none md:text-[15px]"
+        placeholder="Your reply…"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && trimmed && !submitting) {
+            e.preventDefault();
+            onSubmit();
+          }
+        }}
+      />
+      {submitError && (
+        <p role="alert" className="text-sm text-red-700">
+          {submitError}
+        </p>
+      )}
+      <Button
+        type="button"
+        className="h-11 w-full bg-navy-950 hover:bg-navy-900 sm:h-10 sm:w-auto"
+        disabled={submitting || !trimmed}
+        onClick={onSubmit}
+      >
+        {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+        Send
+      </Button>
     </div>
   );
 }

@@ -32,6 +32,22 @@ Five: review and export—comments, revisions, PDF or DOCX, then file with confi
 
 One source of truth per case, from facts through export.
 
+## 4. Client intake — `lawstack-explainer-intake.mp4` (~55s)
+
+Used on public client intake (`/intake/[token]`, `/start/[slug]`). Visuals: `lawstack-intake-step-01..04.png` (regenerate with `node docs/marketing/explainer-videos/render-intake-slides.mjs`).
+
+Here is how secure client intake works, in four steps.
+
+Step one: open the private link your attorney sent you. You do not need an account. The page is encrypted, and only your legal team can open your answers.
+
+Step two: tell your story. Tap Talk to speak in your own words, or choose Type to write. You will see a short welcome, then you start when you are ready.
+
+Step three: answer guided follow-up questions. A progress bar shows how far you have come. If your firm allows uploads, attach contracts, emails, or photos as you go.
+
+Step four: submit. Your answers go straight into your matter in your firm's Lawstack workspace. Counsel reviews what you sent and reaches out only if something else is needed.
+
+That is the full intake process—from your first message to your attorney's review.
+
 ## 3. Social hook — `lawstack-explainer-hook.mp4` (~17s)
 
 Your complaint should read like the record—not a template.
