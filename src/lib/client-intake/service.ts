@@ -40,6 +40,8 @@ import {
 import { clientIntakeLinkAllowsDocumentUpload } from "@/lib/client-intake/document-upload-policy";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/admin";
 import { buildIntakeTranscript } from "@/lib/client-intake/transcript";
+import { resolveAssistantMessages } from "@/lib/client-intake/assistant-message";
+import { parseAdaptiveTurnJson } from "@/lib/adaptive-intake/parse-adaptive-turn";
 
 function mergeAccumulated(
   base: AccumulatedClientIntake,
@@ -103,6 +105,7 @@ export async function runClientIntakeTurn(
         Boolean(result.complete),
       ),
       assistantMessage: result.assistantMessage ?? null,
+      spokenMessage: result.spokenMessage ?? null,
       transcript: buildIntakeTranscript(sessionMessages),
     };
   }
@@ -260,19 +263,7 @@ async function runStandaloneClientIntakeTurn(
     { temperature: 0.3, maxTokens: 3072 },
   );
 
-  let parsed: {
-    complete?: boolean;
-    assistantMessage?: string;
-    coverage?: { answeredQuestionIds?: string[]; missingCategories?: string[] };
-    nextQuestions?: ClientIntakeQuestion[];
-    suggestedFacts?: Array<{ statement: string; category: string }>;
-    evidenceRequests?: EvidenceNeed[];
-  } = {};
-  try {
-    parsed = parseAiJson(adaptiveResult.content) as typeof parsed;
-  } catch {
-    console.warn("Client intake adaptive turn: could not parse model JSON");
-  }
+  const parsed = parseAdaptiveTurnJson(adaptiveResult.content);
 
   const fallbackQuestions = catalogFallbackQuestions(catalog, answeredIds);
   const nextQuestionsResolved = normalizeNextQuestions(
@@ -301,13 +292,12 @@ async function runStandaloneClientIntakeTurn(
   const phase = complete ? "complete" : "active";
   const evidenceNeeds = parsed.evidenceRequests ?? [];
 
-  const assistantMessage =
-    parsed.assistantMessage?.trim() ||
-    (complete
-      ? "Thank you. Your legal team will review what you shared and follow up if anything else is needed."
-      : nextQuestionsResolved[0]
-        ? `Thanks for sharing that. ${nextQuestionsResolved[0].prompt}`
-        : "Thanks — when you're ready, share a bit more detail.");
+  const { assistantMessage, spokenMessage } = resolveAssistantMessages({
+    assistantMessage: parsed.assistantMessage,
+    spokenMessage: parsed.spokenMessage ?? parsed.spokenVariant ?? null,
+    complete,
+    nextQuestions: nextQuestionsResolved,
+  });
 
   messages.push({ role: "assistant", content: assistantMessage });
 
@@ -339,6 +329,7 @@ async function runStandaloneClientIntakeTurn(
     needsCaseSetup: false,
     progress: computeProgress(nextCoverage, nextQuestionsResolved.length, complete),
     assistantMessage,
+    spokenMessage,
     transcript: buildIntakeTranscript(messages),
   };
 }

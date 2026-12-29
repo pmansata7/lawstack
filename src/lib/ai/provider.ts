@@ -9,6 +9,7 @@ import {
   InvokeModelCommand,
 } from "@aws-sdk/client-bedrock-runtime";
 import { fromEnv } from "@aws-sdk/credential-providers";
+import { withAiCompletionRetry } from "./completion-retry.ts";
 
 export type AiProvider = "openai" | "openrouter" | "anthropic" | "bedrock";
 
@@ -577,25 +578,43 @@ export function createAiProvider(
     awsRegion?: string;
   },
 ): IAiProvider {
+  let base: IAiProvider;
   switch (provider) {
     case "openai":
-      return new OpenAIProvider(apiKey, model);
+      base = new OpenAIProvider(apiKey, model);
+      break;
     case "openrouter":
-      return new OpenAIProvider(apiKey, model ?? defaultModelForProvider("openrouter"), {
+      base = new OpenAIProvider(apiKey, model ?? defaultModelForProvider("openrouter"), {
         baseURL: OPENROUTER_BASE_URL,
         providerName: "openrouter",
       });
+      break;
     case "anthropic":
-      return new AnthropicProvider(apiKey, model);
+      base = new AnthropicProvider(apiKey, model);
+      break;
     case "bedrock":
-      return new BedrockProvider(apiKey, model, {
+      base = new BedrockProvider(apiKey, model, {
         accessKeyId: apiKey,
         secretAccessKey: options?.awsSecretAccessKey,
         region: options?.awsRegion,
       });
+      break;
     default:
       throw new Error(`Unknown AI provider: ${provider}`);
   }
+  return wrapProviderWithCompletionRetry(base);
+}
+
+function wrapProviderWithCompletionRetry(provider: IAiProvider): IAiProvider {
+  return {
+    name: provider.name,
+    generateCompletion(messages, options) {
+      return withAiCompletionRetry(() => provider.generateCompletion(messages, options));
+    },
+    streamCompletion(messages, options) {
+      return provider.streamCompletion(messages, options);
+    },
+  };
 }
 
 export function getProviderFromEnv(): IAiProvider {

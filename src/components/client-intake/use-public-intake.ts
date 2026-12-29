@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import type { IntakeTranscriptEntry } from "@/lib/client-intake/transcript";
+
+export type { IntakeTranscriptEntry };
 
 export type IntakeQuestion = {
   id: string;
@@ -15,11 +18,6 @@ export type IntakeVoiceMeta = {
   phoneWebhookUrl: string | null;
   browserOnly?: boolean;
   ttsAvailable?: boolean;
-};
-
-export type IntakeTranscriptEntry = {
-  role: "user" | "assistant";
-  text: string;
 };
 
 export type IntakeMeta = {
@@ -77,24 +75,41 @@ export function usePublicIntake(token: string) {
     async (payload: {
       narrative?: string;
       answer?: { questionId: string; answer: string };
+      fromVoice?: boolean;
+      voiceSttPath?: "browser" | "whisper";
     }) => {
       setSubmitting(true);
       setSubmitError(null);
-      try {
+
+      const postTurn = async (allowRetryOn429: boolean) => {
         const res = await fetch(`/api/public/intake/${token}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
+        if (res.status === 429 && allowRetryOn429) {
+          const retryAfterRaw = res.headers.get("Retry-After");
+          const retryAfterSec = retryAfterRaw ? Number(retryAfterRaw) : NaN;
+          const waitMs = Number.isFinite(retryAfterSec)
+            ? Math.min(Math.max(retryAfterSec, 1), 15) * 1000
+            : 2000;
+          await new Promise((resolve) => setTimeout(resolve, waitMs));
+          return postTurn(false);
+        }
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error ?? "Could not save your answers");
+        return data;
+      };
+
+      try {
+        const data = await postTurn(true);
         setQuestions(data.nextQuestions ?? []);
         setComplete(Boolean(data.complete));
         setProgress(data.progress ?? (data.complete ? 100 : progress));
         if (data.evidenceRequests?.length) {
           setEvidenceNeeds(data.evidenceRequests);
         }
-        if (data.transcript?.length) {
+        if (Array.isArray(data.transcript)) {
           setTranscript(data.transcript);
         }
         if (data.complete) {
@@ -105,6 +120,7 @@ export function usePublicIntake(token: string) {
           nextQuestions: IntakeQuestion[];
           progress: number;
           assistantMessage?: string | null;
+          spokenMessage?: string | null;
           transcript?: IntakeTranscriptEntry[];
         };
       } catch (e) {

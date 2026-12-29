@@ -1,13 +1,16 @@
 "use client";
 
+import { Loader2 } from "lucide-react";
 import type { IntakeTranscriptEntry } from "@/lib/client-intake/transcript";
 
 export function PublicIntakeTranscript({
   entries,
   className = "",
+  submitting = false,
 }: {
   entries: IntakeTranscriptEntry[];
   className?: string;
+  submitting?: boolean;
 }) {
   if (entries.length === 0) return null;
 
@@ -33,6 +36,14 @@ export function PublicIntakeTranscript({
           </div>
         </div>
       ))}
+      {submitting && (
+        <div className="flex justify-start" aria-label="Assistant is thinking">
+          <div className="flex items-center gap-2 rounded-2xl bg-navy-950/[0.06] px-3.5 py-2.5 text-sm text-ink-600">
+            <Loader2 className="h-4 w-4 animate-spin text-navy-800" aria-hidden />
+            <span>One moment…</span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
