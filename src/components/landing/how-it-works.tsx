@@ -2,7 +2,7 @@ import { ExplainerVideo } from "@/components/landing/explainer-video";
 
 const WORKFLOW_VIDEO = {
   src: "/marketing/explainer-videos/lawstack-explainer-workflow.mp4",
-  poster: "/marketing/explainer-videos/poster-overview.jpg",
+  poster: "/marketing/explainer-videos/poster-overview.webp",
 } as const;
 
 const STEPS = [
