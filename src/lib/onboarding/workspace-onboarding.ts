@@ -22,15 +22,10 @@ export const getWorkspaceOnboarding = cache(async function getWorkspaceOnboardin
   steps: OnboardingStepView[];
   showPanel: boolean;
 }> {
-  const member = await prisma.orgMember.findFirst({
-    where: { userId: session.id, organizationId: session.orgId },
-    select: { onboarding: true },
-  });
-
-  const progress = parseOnboardingProgress(member?.onboarding);
   const caseWhere = caseListWhere(session);
 
   const [
+    member,
     caseCount,
     latestCase,
     hasFact,
@@ -38,6 +33,10 @@ export const getWorkspaceOnboarding = cache(async function getWorkspaceOnboardin
     hasAnalysisRow,
     effectiveEnv,
   ] = await Promise.all([
+    prisma.orgMember.findFirst({
+      where: { userId: session.id, organizationId: session.orgId },
+      select: { onboarding: true },
+    }),
     getAccessibleCaseCount(session),
     prisma.case.findFirst({
       where: caseWhere,
@@ -58,6 +57,8 @@ export const getWorkspaceOnboarding = cache(async function getWorkspaceOnboardin
     }),
     getEffectivePlatformEnv(),
   ]);
+
+  const progress = parseOnboardingProgress(member?.onboarding);
 
   const aiReady = hasPlatformAiCredentials(effectiveEnv);
   const hasFactsOrEvidence = Boolean(hasFact ?? hasEvidence);
