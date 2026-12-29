@@ -990,9 +990,20 @@ export const DETERMINISTIC_EVAL_SUITES: EvalSuiteDefinition[] = [
               plaintiffSys.includes("plaintiff") && defenseSys.includes("defense"),
             ),
             makeAssertion(
+              "System prompt includes conversational assistantMessage guidance and few-shots",
+              plaintiffSys.includes("good vs bad") &&
+                plaintiffSys.includes("without duplicating nextQuestions[0].prompt") &&
+                plaintiffSys.includes("legal advice"),
+            ),
+            makeAssertion(
               "User prompt restricts follow-ups to catalog (max 3) and lists answeredIds",
               userPrompt.includes("max 3 at a time") &&
                 userPrompt.includes("Already answered question ids: move_out_date"),
+            ),
+            makeAssertion(
+              "User prompt schema includes assistantMessage and optional spokenVariant",
+              userPrompt.includes('"spokenVariant"') &&
+                userPrompt.includes('"assistantMessage"'),
             ),
             makeAssertion(
               "Answer merge prompt outputs factsToAdd and timelineToAdd schema",
