@@ -70,10 +70,14 @@ export async function executePublicIntakeTurn(
       linkId: link.id,
       caseId: link.caseId,
     });
+    const timing = "intakeTiming" in result ? result.intakeTiming : undefined;
     void logIntakeTurnLatency(link.organizationId, link.createdByUserId, latencyMs, {
       linkId: link.id,
       caseId: link.caseId,
       complete: result.complete,
+      casePrefillMs: timing?.casePrefillMs,
+      adaptiveMs: timing?.adaptiveMs,
+      parallelFirstTurn: timing?.parallelFirstTurn,
     });
 
     if (wasPending || result.complete) {

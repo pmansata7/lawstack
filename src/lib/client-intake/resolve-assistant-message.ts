@@ -1,9 +1,7 @@
 import type { AdaptiveTurnParsed } from "../adaptive-intake/parse-adaptive-turn.ts";
 import type { ClientIntakeQuestion, ClientIntakeSessionMessage } from "./types.ts";
+import { intakeAssistantMessageFallback } from "./assistant-message.ts";
 import { buildIntakeTranscript } from "./transcript.ts";
-
-const DEFAULT_COMPLETE_MESSAGE =
-  "Thank you. Your legal team will review what you shared and follow up if anything else is needed.";
 
 export function resolveIntakeAssistantMessage(
   parsed: Pick<AdaptiveTurnParsed, "assistantMessage">,
@@ -12,11 +10,7 @@ export function resolveIntakeAssistantMessage(
 ): string {
   const fromModel = parsed.assistantMessage?.trim();
   if (fromModel) return fromModel;
-  if (complete) return DEFAULT_COMPLETE_MESSAGE;
-  if (nextQuestions[0]?.prompt) {
-    return `Thanks for sharing that. ${nextQuestions[0].prompt}`;
-  }
-  return "Thanks — when you're ready, share a bit more detail.";
+  return intakeAssistantMessageFallback(complete, nextQuestions as ClientIntakeQuestion[]);
 }
 
 /** Pure turn persistence: user line + assistant reply appended for storage and transcript. */
