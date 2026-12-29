@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -11,7 +12,10 @@ import { usePublicIntake } from "@/components/client-intake/use-public-intake";
 import { PublicIntakeVoicePanel } from "@/components/client-intake/public-intake-voice-panel";
 import { PublicIntakeEvidenceUpload } from "@/components/client-intake/public-intake-evidence-upload";
 import { unlockIntakeAudioFromGesture } from "@/lib/client-intake/intake-audio-unlock";
-import { markIntakeTalkFromUserGesture } from "@/lib/client-intake/intake-talk-gesture";
+import {
+  markIntakeTalkFromUserGesture,
+  startIntakeListenIfGestured,
+} from "@/lib/client-intake/intake-talk-gesture";
 
 type IntakeMode = "type" | "talk";
 
@@ -108,7 +112,8 @@ export function PublicIntakeFlow({ token }: { token: string }) {
               onClick={() => {
                 unlockIntakeAudioFromGesture();
                 markIntakeTalkFromUserGesture();
-                setMode("talk");
+                flushSync(() => setMode("talk"));
+                startIntakeListenIfGestured();
               }}
               icon={<Mic className="h-4 w-4" />}
               label="Talk"
