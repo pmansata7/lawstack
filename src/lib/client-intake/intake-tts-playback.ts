@@ -188,14 +188,21 @@ async function appendStreamToSourceBuffer(
   await waitForSourceBufferIdle(sourceBuffer, queue);
 }
 
+const SOURCE_BUFFER_IDLE_MS = 30_000;
+
 function waitForSourceBufferIdle(
   sourceBuffer: SourceBuffer,
   queue: Uint8Array[],
 ): Promise<void> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
+    const deadline = Date.now() + SOURCE_BUFFER_IDLE_MS;
     const check = () => {
       if (!sourceBuffer.updating && queue.length === 0) {
         resolve();
+        return;
+      }
+      if (Date.now() >= deadline) {
+        reject(new Error("SourceBuffer append timed out"));
         return;
       }
       sourceBuffer.addEventListener("updateend", check, { once: true });
