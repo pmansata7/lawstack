@@ -1,10 +1,14 @@
 import { isCompletionJsonParseError } from "../ai/parse-completion-json.ts";
 import {
+  isPlatformAiBillingOrAuthError,
   isProviderRateLimitStyleError,
   PUBLIC_INTAKE_BUSY_MESSAGE,
 } from "../ai/completion-retry.ts";
 
 export { PUBLIC_INTAKE_BUSY_MESSAGE };
+
+export const PUBLIC_INTAKE_PLATFORM_AI_MESSAGE =
+  "Intake can't use platform AI right now (billing or API credentials). Ask your firm to check Lawstack Super Admin → AI settings or add platform credits.";
 
 export type PublicIntakeTurnErrorResponse = {
   status: number;
@@ -32,6 +36,13 @@ export function classifyPublicIntakeTurnError(
     return {
       status: 502,
       error: "We couldn't process that step. Please try again.",
+    };
+  }
+
+  if (isPlatformAiBillingOrAuthError(error)) {
+    return {
+      status: 503,
+      error: PUBLIC_INTAKE_PLATFORM_AI_MESSAGE,
     };
   }
 

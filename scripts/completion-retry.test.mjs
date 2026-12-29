@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   getRetryableAiCompletionError,
+  isPlatformAiBillingOrAuthError,
   isProviderRateLimitStyleError,
   withAiCompletionRetry,
 } from "../src/lib/ai/completion-retry.ts";
@@ -25,6 +26,20 @@ describe("getRetryableAiCompletionError", () => {
 
   it("ignores unrelated errors", () => {
     assert.equal(isProviderRateLimitStyleError(new Error("network down")), false);
+  });
+
+  it("does not treat insufficient_quota 429 as retryable rate limit", () => {
+    const err = {
+      status: 429,
+      error: { type: "insufficient_quota", code: "insufficient_quota" },
+    };
+    assert.equal(isPlatformAiBillingOrAuthError(err), true);
+    assert.equal(getRetryableAiCompletionError(err).retryable, false);
+  });
+
+  it("detects invalid API key (401)", () => {
+    assert.equal(isPlatformAiBillingOrAuthError({ status: 401 }), true);
+    assert.equal(getRetryableAiCompletionError({ status: 401 }).retryable, false);
   });
 });
 

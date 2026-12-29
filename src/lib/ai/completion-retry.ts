@@ -12,6 +12,62 @@ function asRecord(error: unknown): Record<string, unknown> | null {
   return error as Record<string, unknown>;
 }
 
+const PLATFORM_AI_BILLING_AUTH_CODES = new Set([
+  "insufficient_quota",
+  "billing_not_active",
+  "account_deactivated",
+  "invalid_api_key",
+  "authentication_error",
+  "permission_error",
+]);
+
+/**
+ * Billing, auth, or credential failures that should not retry or show generic "busy" copy.
+ */
+export function isPlatformAiBillingOrAuthError(error: unknown): boolean {
+  const rec = asRecord(error);
+  if (!rec) return false;
+
+  const status = rec.status ?? rec.statusCode;
+  const statusNum =
+    typeof status === "number"
+      ? status
+      : typeof status === "string"
+        ? Number(status)
+        : NaN;
+  if (statusNum === 401 || statusNum === 402) {
+    return true;
+  }
+
+  const code = String(rec.code ?? rec.type ?? "").toLowerCase();
+  if (PLATFORM_AI_BILLING_AUTH_CODES.has(code)) {
+    return true;
+  }
+
+  const message = String(
+    rec.message ?? (error instanceof Error ? error.message : ""),
+  ).toLowerCase();
+  if (
+    message.includes("insufficient_quota") ||
+    message.includes("incorrect api key") ||
+    message.includes("invalid api key") ||
+    message.includes("exceeded your current quota")
+  ) {
+    return true;
+  }
+
+  const nested = rec.error;
+  if (nested) {
+    return isPlatformAiBillingOrAuthError(nested);
+  }
+  const cause = rec.cause;
+  if (cause) {
+    return isPlatformAiBillingOrAuthError(cause);
+  }
+
+  return false;
+}
+
 function parseRetryAfterMs(value: unknown): number | undefined {
   if (value === undefined || value === null) return undefined;
   const raw = String(value).trim();
@@ -51,6 +107,10 @@ function headerRetryAfterMs(error: Record<string, unknown>): number | undefined 
 export function getRetryableAiCompletionError(
   error: unknown,
 ): RetryableAiErrorInfo {
+  if (isPlatformAiBillingOrAuthError(error)) {
+    return { retryable: false };
+  }
+
   const rec = asRecord(error);
   if (!rec) {
     return { retryable: false };

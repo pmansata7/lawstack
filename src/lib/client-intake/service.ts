@@ -42,6 +42,8 @@ import { isSupabaseAdminConfigured } from "@/lib/supabase/admin";
 import { buildIntakeTranscript } from "@/lib/client-intake/transcript";
 import { resolveAssistantMessages } from "@/lib/client-intake/assistant-message";
 import { parseAdaptiveTurnJson } from "@/lib/adaptive-intake/parse-adaptive-turn";
+import { isRetryableAiCompletionError } from "@/lib/ai/completion-retry";
+import type { IAiProvider } from "@/lib/ai/provider";
 
 function mergeAccumulated(
   base: AccumulatedClientIntake,
@@ -138,6 +140,84 @@ function catalogForPrefill(prefill: ClientIntakePrefill, linkPartyRole: ClientIn
     : getIntakeQuestionsForClaims(claimTypes);
 }
 
+async function runParallelFirstTurnCompletions(
+  provider: IAiProvider,
+  linkId: string,
+  narrativeTrim: string,
+  partyRole: ClientIntakeLink["partyRole"],
+  messages: ClientIntakeSessionMessage[],
+  interimCatalog: ReturnType<typeof catalogForPrefill>,
+  answeredIds: string[],
+): Promise<{
+  caseContent: string;
+  adaptiveContent: string;
+  casePrefillMs: number;
+  adaptiveMs: number;
+  parallelFirstTurn: boolean;
+}> {
+  const caseMessages = [
+    { role: "system" as const, content: buildCaseIntakeSystemPrompt() },
+    { role: "user" as const, content: buildCaseIntakeUserPrompt(narrativeTrim) },
+  ];
+  const adaptiveMessages = [
+    {
+      role: "system" as const,
+      content: buildAdaptiveIntakeSystemPrompt(partyRole),
+    },
+    {
+      role: "user" as const,
+      content: buildAdaptiveIntakeUserPrompt({
+        caseTitle: "New client intake",
+        jurisdiction: "unspecified",
+        claimTypes: [],
+        narrative: narrativeTrim,
+        priorMessages: messages,
+        questionCatalog: interimCatalog,
+        answeredIds,
+      }),
+    },
+  ];
+  const caseOptions = { temperature: 0.2, maxTokens: 1536 };
+  const adaptiveOptions = { temperature: 0.25, maxTokens: 2560 };
+
+  const runCase = () => provider.generateCompletion(caseMessages, caseOptions);
+  const runAdaptive = () =>
+    provider.generateCompletion(adaptiveMessages, adaptiveOptions);
+
+  const caseStarted = Date.now();
+  const adaptiveStarted = Date.now();
+  try {
+    const [caseResult, adaptiveResult] = await Promise.all([runCase(), runAdaptive()]);
+    return {
+      caseContent: caseResult.content,
+      adaptiveContent: adaptiveResult.content,
+      casePrefillMs: Date.now() - caseStarted,
+      adaptiveMs: Date.now() - adaptiveStarted,
+      parallelFirstTurn: true,
+    };
+  } catch (parallelError) {
+    if (!isRetryableAiCompletionError(parallelError)) {
+      throw parallelError;
+    }
+    console.warn("client-intake first turn: parallel AI failed; retrying sequential", {
+      linkId,
+    });
+    const seqCaseStarted = Date.now();
+    const caseResult = await runCase();
+    const casePrefillMs = Date.now() - seqCaseStarted;
+    const seqAdaptiveStarted = Date.now();
+    const adaptiveResult = await runAdaptive();
+    const adaptiveMs = Date.now() - seqAdaptiveStarted;
+    return {
+      caseContent: caseResult.content,
+      adaptiveContent: adaptiveResult.content,
+      casePrefillMs,
+      adaptiveMs,
+      parallelFirstTurn: false,
+    };
+  }
+}
+
 async function runStandaloneClientIntakeTurn(
   link: ClientIntakeLink,
   input: { narrative?: string; answer?: { questionId: string; answer: string } },
@@ -167,46 +247,24 @@ async function runStandaloneClientIntakeTurn(
     };
     const interimCatalog = catalogForPrefill(interimPrefill, partyRole);
 
-    const caseStarted = Date.now();
-    const casePromise = provider.generateCompletion(
-      [
-        { role: "system", content: buildCaseIntakeSystemPrompt() },
-        { role: "user", content: buildCaseIntakeUserPrompt(narrativeTrim) },
-      ],
-      { temperature: 0.2, maxTokens: 1536 },
+    const firstTurn = await runParallelFirstTurnCompletions(
+      provider,
+      link.id,
+      narrativeTrim,
+      partyRole,
+      messages,
+      interimCatalog,
+      answeredIds,
     );
-
-    const adaptiveStarted = Date.now();
-    const adaptivePromise = provider.generateCompletion(
-      [
-        {
-          role: "system",
-          content: buildAdaptiveIntakeSystemPrompt(partyRole),
-        },
-        {
-          role: "user",
-          content: buildAdaptiveIntakeUserPrompt({
-            caseTitle: interimPrefill.title,
-            jurisdiction: interimPrefill.jurisdiction,
-            claimTypes: [],
-            narrative: narrativeTrim,
-            priorMessages: messages,
-            questionCatalog: interimCatalog,
-            answeredIds,
-          }),
-        },
-      ],
-      { temperature: 0.25, maxTokens: 2560 },
-    );
-
-    intakeTiming.parallelFirstTurn = true;
-    const [caseResult, adaptiveResult] = await Promise.all([casePromise, adaptivePromise]);
-    intakeTiming.casePrefillMs = Date.now() - caseStarted;
-    intakeTiming.adaptiveMs = Date.now() - adaptiveStarted;
+    intakeTiming.parallelFirstTurn = firstTurn.parallelFirstTurn;
+    intakeTiming.casePrefillMs = firstTurn.casePrefillMs;
+    intakeTiming.adaptiveMs = firstTurn.adaptiveMs;
 
     let suggestion;
     try {
-      suggestion = normalizeCaseIntake(parseCompletionJson<unknown>(caseResult.content));
+      suggestion = normalizeCaseIntake(
+        parseCompletionJson<unknown>(firstTurn.caseContent),
+      );
     } catch {
       console.warn("Client intake case prefill: could not parse model JSON");
       suggestion = normalizeCaseIntake({
@@ -221,7 +279,7 @@ async function runStandaloneClientIntakeTurn(
       partyRole: link.partyRole,
     };
 
-    parallelParsed = parseAdaptiveTurnJson(adaptiveResult.content);
+    parallelParsed = parseAdaptiveTurnJson(firstTurn.adaptiveContent);
 
     console.info("client-intake first turn (parallel)", {
       linkId: link.id,
