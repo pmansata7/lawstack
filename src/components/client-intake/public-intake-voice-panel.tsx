@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Loader2, Mic, MicOff, Volume2 } from "lucide-react";
 import { toast } from "sonner";
@@ -10,9 +10,17 @@ import {
   intakeCompleteSpeech,
   intakeOpeningSpeech,
 } from "@/lib/client-intake/voice-speech";
+import {
+  registerIntakeListenStarter,
+  unregisterIntakeListenStarter,
+} from "@/lib/client-intake/intake-talk-gesture";
 
 type BrowserSpeechRecognitionResult = {
   results: ArrayLike<{ 0?: { transcript?: string } }>;
+};
+
+type BrowserSpeechRecognitionErrorEvent = {
+  error?: string;
 };
 
 type BrowserSpeechRecognition = {
@@ -23,7 +31,7 @@ type BrowserSpeechRecognition = {
   start: () => void;
   stop: () => void;
   onresult: ((event: BrowserSpeechRecognitionResult) => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((event: BrowserSpeechRecognitionErrorEvent) => void) | null;
   onend: (() => void) | null;
 };
 
@@ -110,7 +118,11 @@ export function PublicIntakeVoicePanel({
   onSubmitTurn: (payload: {
     narrative?: string;
     answer?: { questionId: string; answer: string };
-  }) => Promise<{ complete: boolean; nextQuestions: IntakeQuestion[] }>;
+  }) => Promise<{
+    complete: boolean;
+    nextQuestions: IntakeQuestion[];
+    assistantMessage?: string | null;
+  }>;
 }) {
   const Recognition = getSpeechRecognition();
   const mediaRecorderSupported = canUseMediaRecorder();
@@ -124,30 +136,39 @@ export function PublicIntakeVoicePanel({
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
-  const startedRef = useRef(false);
+  const runListenRef = useRef<() => void>(() => {});
 
-  const stopMediaCapture = useCallback(() => {
-    mediaRecorderRef.current?.stop();
-    mediaRecorderRef.current = null;
+  const stopMediaStream = useCallback(() => {
     mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
     mediaStreamRef.current = null;
+    mediaRecorderRef.current = null;
   }, []);
 
+  const stopMediaCapture = useCallback(() => {
+    if (mediaRecorderRef.current?.state === "recording") {
+      mediaRecorderRef.current.stop();
+      return;
+    }
+    stopMediaStream();
+  }, [stopMediaStream]);
+
   const speak = useCallback(
-    async (text: string) => {
+    async (text: string, options?: { serverTts?: boolean }) => {
+      const useServerTts = options?.serverTts ?? Boolean(meta.voice?.ttsAvailable);
       setSpeaking(true);
       try {
-        const usedTts = await playTts(token, text);
-        if (!usedTts) {
-          await speakBrowser(text);
+        if (useServerTts) {
+          const usedTts = await playTts(token, text);
+          if (usedTts) return;
         }
+        await speakBrowser(text);
       } catch {
         toast.message("Could not play spoken reply. Read the text on screen.");
       } finally {
         setSpeaking(false);
       }
     },
-    [token],
+    [meta.voice?.ttsAvailable, token],
   );
 
   const runWebSpeechListen = useCallback(() => {
@@ -168,9 +189,19 @@ export function PublicIntakeVoicePanel({
       const transcript = event.results[0]?.[0]?.transcript?.trim() ?? "";
       setHeard(transcript);
     };
-    recognition.onerror = () => {
+    recognition.onerror = (event) => {
       setListening(false);
-      toast.message("Could not hear you. Try again or switch to Type.");
+      const code = event.error ?? "";
+      if (code === "no-speech" || code === "aborted") {
+        return;
+      }
+      if (code === "not-allowed" || code === "service-not-allowed") {
+        toast.error(
+          "Microphone access is blocked. Allow the mic in your browser, or use Type.",
+        );
+        return;
+      }
+      toast.message("Could not hear you. Tap to speak again or switch to Type.");
     };
     recognition.onend = () => {
       setListening(false);
@@ -201,7 +232,7 @@ export function PublicIntakeVoicePanel({
             type: recorder.mimeType || "audio/webm",
           });
           audioChunksRef.current = [];
-          stopMediaCapture();
+          stopMediaStream();
 
           if (blob.size === 0) {
             toast.message("No audio captured. Try again.");
@@ -238,7 +269,7 @@ export function PublicIntakeVoicePanel({
     complete,
     listening,
     runWebSpeechListen,
-    stopMediaCapture,
+    stopMediaStream,
     submitting,
     token,
     transcribing,
@@ -251,6 +282,18 @@ export function PublicIntakeVoicePanel({
     }
     runWebSpeechListen();
   }, [mediaRecorderSupported, runWebSpeechListen, runWhisperListen]);
+
+  useLayoutEffect(() => {
+    runListenRef.current = runListen;
+  }, [runListen]);
+
+  useLayoutEffect(() => {
+    if (!voiceInputAvailable) return;
+    registerIntakeListenStarter(() => {
+      runListenRef.current();
+    });
+    return () => unregisterIntakeListenStarter();
+  }, [voiceInputAvailable]);
 
   useEffect(() => {
     if (!heard || submitting) return;
@@ -272,27 +315,20 @@ export function PublicIntakeVoicePanel({
         }
         if (result.complete) {
           await speak(intakeCompleteSpeech());
+        } else if (result.assistantMessage?.trim()) {
+          await speak(result.assistantMessage.trim(), { serverTts: true });
         } else if (result.nextQuestions[0]) {
           await speak(formatQuestionForSpeech(result.nextQuestions[0]));
         }
         setHeard("");
+        if (!result.complete) {
+          runListen();
+        }
       } catch {
         setHeard("");
       }
     })();
-  }, [heard, onSubmitTurn, questions, speak, submitting]);
-
-  useEffect(() => {
-    if (complete || startedRef.current) return;
-    startedRef.current = true;
-    void speak(
-      intakeOpeningSpeech(meta.firmName, (meta.pendingQuestions?.length ?? 0) > 0),
-    ).then(() => {
-      if (questions[0]) {
-        void speak(formatQuestionForSpeech(questions[0]));
-      }
-    });
-  }, [complete, meta.firmName, meta.pendingQuestions?.length, questions, speak]);
+  }, [heard, onSubmitTurn, questions, runListen, speak, submitting]);
 
   useEffect(() => {
     return () => {
@@ -324,7 +360,9 @@ export function PublicIntakeVoicePanel({
         )}
         {questions.length === 0 && !complete && (
           <p className="mt-4 text-sm text-ink-600">
-            Tap the microphone and describe what happened. Speak clearly in a quiet place.
+            {listening
+              ? "Describe what happened. Speak clearly in a quiet place."
+              : "Tap the microphone and describe what happened. Speak clearly in a quiet place."}
           </p>
         )}
         {heard && (
@@ -344,17 +382,16 @@ export function PublicIntakeVoicePanel({
         onStopListen={() => {
           recognitionRef.current?.stop();
           setListening(false);
-          if (mediaRecorderRef.current?.state === "recording") {
-            mediaRecorderRef.current.stop();
-          } else {
-            stopMediaCapture();
-          }
+          stopMediaCapture();
         }}
         onRepeat={() => {
           const text = questions[0]
             ? formatQuestionForSpeech(questions[0])
-            : intakeOpeningSpeech(meta.firmName, false);
-          void speak(text);
+            : intakeOpeningSpeech(
+                meta.firmName,
+                (meta.pendingQuestions?.length ?? 0) > 0,
+              );
+          void speak(text, { serverTts: true });
         }}
       />
 
@@ -384,7 +421,7 @@ function VoiceStatus({
   speaking: boolean;
   submitting: boolean;
 }) {
-  let label = "Ready to listen";
+  let label = "Ready when you are — tap the mic";
   if (submitting) label = "Saving your answer…";
   else if (transcribing) label = "Transcribing…";
   else if (speaking) label = "Speaking…";

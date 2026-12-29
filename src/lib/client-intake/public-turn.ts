@@ -22,6 +22,8 @@ export type PublicIntakeTurnResult =
       nextQuestions: Array<{ id: string; prompt: string; whyItMatters?: string }>;
       evidenceRequests: Array<{ title: string; reason: string }>;
       progress: number;
+      assistantMessage: string | null;
+      transcript: Array<{ role: "user" | "assistant"; text: string }>;
     }
   | { ok: false; status: number; error: string };
 
@@ -82,6 +84,8 @@ export async function executePublicIntakeTurn(
       nextQuestions: result.nextQuestions ?? [],
       evidenceRequests: result.evidenceRequests ?? [],
       progress: result.progress ?? (result.complete ? 100 : 0),
+      assistantMessage: result.assistantMessage ?? null,
+      transcript: result.transcript ?? [],
     };
   } catch (error) {
     if (error instanceof PlatformClientIntakeNotConfiguredError) {

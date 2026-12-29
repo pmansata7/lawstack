@@ -17,6 +17,11 @@ export type IntakeVoiceMeta = {
   ttsAvailable?: boolean;
 };
 
+export type IntakeTranscriptEntry = {
+  role: "user" | "assistant";
+  text: string;
+};
+
 export type IntakeMeta = {
   firmName: string;
   caseTitle: string | null;
@@ -27,6 +32,7 @@ export type IntakeMeta = {
   pendingQuestions: IntakeQuestion[];
   evidenceNeeds: Array<{ title: string; reason: string }>;
   intakeAvailable?: boolean;
+  transcript?: IntakeTranscriptEntry[];
   voice?: IntakeVoiceMeta;
 };
 
@@ -40,6 +46,7 @@ export function usePublicIntake(token: string) {
   const [evidenceNeeds, setEvidenceNeeds] = useState<IntakeMeta["evidenceNeeds"]>([]);
   const [unavailable, setUnavailable] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [transcript, setTranscript] = useState<IntakeTranscriptEntry[]>([]);
 
   const loadMeta = useCallback(async () => {
     const res = await fetch(`/api/public/intake/${token}`);
@@ -54,6 +61,7 @@ export function usePublicIntake(token: string) {
     setComplete(m.complete);
     setProgress(m.progress ?? 0);
     setEvidenceNeeds(m.evidenceNeeds ?? []);
+    setTranscript(m.transcript ?? []);
     setUnavailable(false);
   }, [token]);
 
@@ -86,6 +94,9 @@ export function usePublicIntake(token: string) {
         if (data.evidenceRequests?.length) {
           setEvidenceNeeds(data.evidenceRequests);
         }
+        if (data.transcript?.length) {
+          setTranscript(data.transcript);
+        }
         if (data.complete) {
           await loadMeta();
         }
@@ -93,6 +104,8 @@ export function usePublicIntake(token: string) {
           complete: boolean;
           nextQuestions: IntakeQuestion[];
           progress: number;
+          assistantMessage?: string | null;
+          transcript?: IntakeTranscriptEntry[];
         };
       } catch (e) {
         const message = e instanceof Error ? e.message : "Something went wrong";
@@ -116,6 +129,7 @@ export function usePublicIntake(token: string) {
     evidenceNeeds,
     unavailable,
     submitError,
+    transcript,
     loadMeta,
     submitTurn,
     setQuestions,
