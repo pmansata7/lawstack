@@ -46,7 +46,12 @@ function getSpeechRecognition(): SpeechRecognitionCtor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-async function playTts(token: string, text: string): Promise<boolean> {
+async function playTts(
+  token: string,
+  text: string,
+  audioRef: { current: HTMLAudioElement | null },
+  objectUrlRef: { current: string | null },
+): Promise<boolean> {
   const res = await fetch(`/api/public/intake/${token}/voice/tts`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -55,16 +60,43 @@ async function playTts(token: string, text: string): Promise<boolean> {
   if (!res.ok) return false;
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
+  objectUrlRef.current = url;
   try {
     const audio = new Audio(url);
+    audioRef.current = audio;
     await audio.play();
     await new Promise<void>((resolve, reject) => {
       audio.onended = () => resolve();
       audio.onerror = () => reject(new Error("playback failed"));
     });
     return true;
+  } catch {
+    return false;
   } finally {
-    URL.revokeObjectURL(url);
+    audioRef.current = null;
+    if (objectUrlRef.current === url) {
+      URL.revokeObjectURL(url);
+      objectUrlRef.current = null;
+    }
+  }
+}
+
+function stopSpeakingPlayback(
+  audioRef: { current: HTMLAudioElement | null },
+  objectUrlRef: { current: string | null },
+): void {
+  const audio = audioRef.current;
+  if (audio) {
+    audio.pause();
+    audio.currentTime = 0;
+    audioRef.current = null;
+  }
+  if (objectUrlRef.current) {
+    URL.revokeObjectURL(objectUrlRef.current);
+    objectUrlRef.current = null;
+  }
+  if (typeof window !== "undefined" && window.speechSynthesis) {
+    window.speechSynthesis.cancel();
   }
 }
 
@@ -88,6 +120,7 @@ export function PublicIntakeVoicePanel({
   questions,
   complete,
   submitting,
+  transcriptActive = false,
   onSubmitTurn,
 }: {
   token: string;
@@ -95,6 +128,7 @@ export function PublicIntakeVoicePanel({
   questions: IntakeQuestion[];
   complete: boolean;
   submitting: boolean;
+  transcriptActive?: boolean;
   onSubmitTurn: (payload: {
     narrative?: string;
     answer?: { questionId: string; answer: string };
@@ -110,21 +144,38 @@ export function PublicIntakeVoicePanel({
   const [heard, setHeard] = useState("");
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const runListenRef = useRef<() => void>(() => {});
+  const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsObjectUrlRef = useRef<string | null>(null);
+  const speakingGenerationRef = useRef(0);
+
+  const cancelSpeaking = useCallback(() => {
+    speakingGenerationRef.current += 1;
+    stopSpeakingPlayback(ttsAudioRef, ttsObjectUrlRef);
+    setSpeaking(false);
+  }, []);
 
   const speak = useCallback(
     async (text: string, options?: { serverTts?: boolean }) => {
       const useServerTts = options?.serverTts ?? Boolean(meta.voice?.ttsAvailable);
+      const generation = speakingGenerationRef.current + 1;
+      speakingGenerationRef.current = generation;
       setSpeaking(true);
       try {
         if (useServerTts) {
-          const usedTts = await playTts(token, text);
+          const usedTts = await playTts(token, text, ttsAudioRef, ttsObjectUrlRef);
+          if (generation !== speakingGenerationRef.current) return;
           if (usedTts) return;
         }
+        if (generation !== speakingGenerationRef.current) return;
         await speakBrowser(text);
       } catch {
-        toast.message("Could not play spoken reply. Read the text on screen.");
+        if (generation === speakingGenerationRef.current) {
+          toast.message("Could not play spoken reply. Read the text on screen.");
+        }
       } finally {
-        setSpeaking(false);
+        if (generation === speakingGenerationRef.current) {
+          setSpeaking(false);
+        }
       }
     },
     [meta.voice?.ttsAvailable, token],
@@ -170,6 +221,15 @@ export function PublicIntakeVoicePanel({
     setListening(true);
     recognition.start();
   }, [Recognition, complete, listening, submitting]);
+
+  const handleMicPress = useCallback(() => {
+    if (speaking) {
+      cancelSpeaking();
+      runListen();
+      return;
+    }
+    runListen();
+  }, [cancelSpeaking, runListen, speaking]);
 
   useLayoutEffect(() => {
     runListenRef.current = runListen;
@@ -231,7 +291,7 @@ export function PublicIntakeVoicePanel({
     <div className="space-y-5" aria-live="polite">
       <div className="rounded-xl border border-navy-950/12 bg-white p-5">
         <VoiceStatus listening={listening} speaking={speaking} submitting={submitting} />
-        {questions[0] && (
+        {questions[0] && !transcriptActive && (
           <p className="mt-4 text-[15px] leading-relaxed text-navy-950">{questions[0].prompt}</p>
         )}
         {questions.length === 0 && !complete && (
@@ -253,7 +313,7 @@ export function PublicIntakeVoicePanel({
         speaking={speaking}
         submitting={submitting}
         complete={complete}
-        onListen={runListen}
+        onListen={handleMicPress}
         onStopListen={() => {
           recognitionRef.current?.stop();
           setListening(false);
@@ -295,7 +355,7 @@ function VoiceStatus({
 }) {
   let label = "Ready when you are — tap the mic";
   if (submitting) label = "Saving your answer…";
-  else if (speaking) label = "Speaking…";
+  else if (speaking) label = "Speaking… Tap mic to reply.";
   else if (listening) label = "Listening…";
 
   return (
@@ -330,12 +390,18 @@ function VoiceControls({
       <Button
         type="button"
         className="h-11 w-full bg-navy-950 hover:bg-navy-900 sm:h-10 sm:w-auto"
-        disabled={complete || submitting || speaking || listening}
+        disabled={complete || submitting || listening}
         onClick={onListen}
-        aria-label={listening ? "Listening" : "Start speaking your answer"}
+        aria-label={
+          listening
+            ? "Listening"
+            : speaking
+              ? "Stop speaking and listen for your reply"
+              : "Start speaking your answer"
+        }
       >
         <Mic className="mr-2 h-4 w-4" />
-        {listening ? "Listening…" : "Tap to speak"}
+        {listening ? "Listening…" : speaking ? "Tap to reply" : "Tap to speak"}
       </Button>
       {listening && (
         <Button

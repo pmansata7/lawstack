@@ -37,7 +37,10 @@ export function PublicIntakeFlow({ token }: { token: string }) {
 
   const [mode, setMode] = useState<IntakeMode>("type");
   const [narrative, setNarrative] = useState("");
+  const [reply, setReply] = useState("");
   const [answers, setAnswers] = useState<Record<string, string>>({});
+
+  const transcriptActive = transcript.length > 0;
 
   if (loading) {
     return (
@@ -103,8 +106,12 @@ export function PublicIntakeFlow({ token }: { token: string }) {
           </div>
         </div>
 
-        {!complete && transcript.length > 0 && (
-          <PublicIntakeTranscript entries={transcript} className="mt-7 sm:mt-8" />
+        {!complete && transcriptActive && (
+          <PublicIntakeTranscript
+            entries={transcript}
+            submitting={submitting}
+            className="mt-7 sm:mt-8"
+          />
         )}
 
         {!complete && (
@@ -151,9 +158,46 @@ export function PublicIntakeFlow({ token }: { token: string }) {
               questions={questions}
               complete={complete}
               submitting={submitting}
+              transcriptActive={transcriptActive}
               onSubmitTurn={submitTurn}
             />
           </div>
+        ) : transcriptActive ? (
+          <TypeIntakeComposer
+            id="intake-type-panel"
+            questions={questions}
+            value={questions.length === 0 ? narrative : reply}
+            onChange={(text) => {
+              if (questions.length === 0) {
+                setNarrative(text);
+              } else {
+                setReply(text);
+              }
+            }}
+            submitting={submitting}
+            submitError={submitError}
+            onSubmit={() => {
+              if (questions.length === 0) {
+                const trimmed = narrative.trim();
+                if (trimmed.length < 20) return;
+                void submitTurn({ narrative: trimmed })
+                  .then(() => setNarrative(""))
+                  .catch(() => {});
+                return;
+              }
+              const q = questions[0];
+              const trimmed = reply.trim();
+              if (!trimmed) {
+                toast.message("Enter a reply to continue");
+                return;
+              }
+              void submitTurn({
+                answer: { questionId: q.id, answer: trimmed },
+              })
+                .then(() => setReply(""))
+                .catch(() => {});
+            }}
+          />
         ) : questions.length === 0 ? (
           <div id="intake-type-panel" className="mt-8 space-y-3 sm:mt-10" role="tabpanel" aria-label="Type intake">
             <Label htmlFor="client-narrative" className="text-sm font-medium text-navy-950">
@@ -239,6 +283,74 @@ export function PublicIntakeFlow({ token }: { token: string }) {
           </div>
         )}
       </main>
+    </div>
+  );
+}
+
+function TypeIntakeComposer({
+  id,
+  questions,
+  value,
+  onChange,
+  submitting,
+  submitError,
+  onSubmit,
+}: {
+  id: string;
+  questions: { id: string }[];
+  value: string;
+  onChange: (text: string) => void;
+  submitting: boolean;
+  submitError: string | null;
+  onSubmit: () => void;
+}) {
+  const isNarrative = questions.length === 0;
+  const trimmed = value.trim();
+  const canSubmit = isNarrative ? trimmed.length >= 20 : trimmed.length > 0;
+
+  return (
+    <div
+      id={id}
+      className="mt-7 space-y-3 sm:mt-8"
+      role="tabpanel"
+      aria-label="Type intake"
+    >
+      <Label htmlFor="intake-reply" className="sr-only">
+        Your reply
+      </Label>
+      <Textarea
+        id="intake-reply"
+        rows={isNarrative ? 5 : 3}
+        className="resize-y border-navy-950/15 bg-white text-base shadow-none md:text-[15px]"
+        placeholder="Your reply…"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canSubmit && !submitting) {
+            e.preventDefault();
+            onSubmit();
+          }
+        }}
+      />
+      {isNarrative && trimmed.length > 0 && trimmed.length < 20 && (
+        <p className="text-xs text-ink-600">
+          Add a bit more detail (at least 20 characters) to continue.
+        </p>
+      )}
+      {submitError && (
+        <p role="alert" className="text-sm text-red-700">
+          {submitError}
+        </p>
+      )}
+      <Button
+        type="button"
+        className="h-11 w-full bg-navy-950 hover:bg-navy-900 sm:h-10 sm:w-auto"
+        disabled={submitting || !canSubmit}
+        onClick={onSubmit}
+      >
+        {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+        Send
+      </Button>
     </div>
   );
 }
