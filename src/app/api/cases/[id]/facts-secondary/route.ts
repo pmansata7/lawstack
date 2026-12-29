@@ -27,17 +27,17 @@ export async function GET(
 
   const [timelineRaw, witnesses, damages] = await Promise.all([
     prisma.timelineEntry.findMany({
-      where: { case: caseWhere },
+      where: { caseId: id },
       orderBy: { date: "desc" },
       take: FACTS_SECONDARY_LIST_LIMIT,
     }),
     prisma.witness.findMany({
-      where: { case: caseWhere },
+      where: { caseId: id },
       orderBy: { createdAt: "desc" },
       take: FACTS_SECONDARY_LIST_LIMIT,
     }),
     prisma.damages.findMany({
-      where: { case: caseWhere },
+      where: { caseId: id },
       orderBy: { createdAt: "desc" },
       take: FACTS_SECONDARY_LIST_LIMIT,
     }),

@@ -30,21 +30,23 @@ import {
 } from "@/components/ui/select";
 import { WorkflowTooltip } from "@/components/cases/workflow-tooltips";
 
+interface DraftItem {
+  id: string;
+  type: string;
+  title: string;
+  content?: string;
+  sections: unknown;
+  citations: unknown;
+  version: number;
+  status: string;
+  createdAt: Date | string;
+  comments?: Array<{ id: string }>;
+}
+
 interface DraftViewProps {
   caseId: string;
   caseData: {
-    drafts: Array<{
-      id: string;
-      type: string;
-      title: string;
-      content: string;
-      sections: unknown;
-      citations: unknown;
-      version: number;
-      status: string;
-      createdAt: Date;
-      comments: Array<{ id: string }>;
-    }>;
+    drafts: DraftItem[];
   };
 }
 
@@ -53,7 +55,9 @@ export function DraftView({ caseId, caseData }: DraftViewProps) {
   const [loading, setLoading] = useState(false);
   const [draftType, setDraftType] = useState<string>("COMPLAINT");
   const [motionKind, setMotionKind] = useState<string>("MTD_RESPONSE");
-  const latestDraft = caseData.drafts[0];
+  const [latestDraft, setLatestDraft] = useState<DraftItem | undefined>(
+    caseData.drafts[0],
+  );
 
   const handleGenerate = async () => {
     setLoading(true);
@@ -66,12 +70,16 @@ export function DraftView({ caseId, caseData }: DraftViewProps) {
           motionKind: draftType === "MOTION" ? motionKind : undefined,
         }),
       });
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error ?? "Draft generation failed");
+        throw new Error(data.error ?? "Draft generation failed");
+      }
+      if (data.draft) {
+        setLatestDraft(data.draft as DraftItem);
+      } else {
+        router.refresh();
       }
       toast.success("Draft generated");
-      router.refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Draft generation failed");
     } finally {

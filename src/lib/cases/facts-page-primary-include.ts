@@ -11,10 +11,24 @@ export const factsPagePrimaryInclude = {
   facts: {
     orderBy: { createdAt: "desc" as const },
     take: FACTS_PAGE_FACTS_LIMIT,
+    select: {
+      id: true,
+      statement: true,
+      date: true,
+      category: true,
+      source: true,
+    },
   },
   evidence: {
     orderBy: { createdAt: "desc" as const },
     take: FACTS_PAGE_EVIDENCE_LIMIT,
+    select: {
+      id: true,
+      title: true,
+      type: true,
+      fileName: true,
+      fileUrl: true,
+    },
   },
   transcripts: {
     orderBy: [{ recordedAt: "desc" as const }, { createdAt: "desc" as const }],

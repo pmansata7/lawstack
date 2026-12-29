@@ -111,7 +111,16 @@ export function CaseTeamPanel({
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "Could not add teammate");
       setAddUserId("");
-      await load();
+      if (data.collaborator) {
+        setCollaborators((prev) => {
+          const exists = prev.some(
+            (c) => c.userId === data.collaborator.userId,
+          );
+          return exists ? prev : [...prev, data.collaborator];
+        });
+      } else {
+        await load();
+      }
       toast.success("Teammate added to this matter");
     } catch (err) {
       toast.error(
@@ -130,7 +139,7 @@ export function CaseTeamPanel({
         { method: "DELETE" },
       );
       if (!res.ok) throw new Error("Could not remove teammate");
-      await load();
+      setCollaborators((prev) => prev.filter((c) => c.userId !== userId));
       toast.success("Removed from matter team");
     } catch {
       toast.error("Could not remove teammate");

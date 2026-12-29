@@ -69,6 +69,36 @@ export async function getCaseForSession<
     | null;
 }
 
+const fetchCaseSelectForSession = cache(
+  async (
+    sessionKey: string,
+    session: CaseAccessSession,
+    id: string,
+    selectSerialized: string,
+  ) => {
+    void sessionKey;
+    const select = JSON.parse(selectSerialized) as Prisma.CaseSelect;
+    return prisma.case.findFirst({
+      where: caseByIdWhere(session, id),
+      select,
+    });
+  },
+);
+
+export async function selectCaseForSession<TSelect extends Prisma.CaseSelect>(
+  session: CaseAccessSession,
+  id: string,
+  select: TSelect,
+): Promise<Prisma.CaseGetPayload<{ select: TSelect }> | null> {
+  const row = await fetchCaseSelectForSession(
+    sessionCacheKey(session),
+    session,
+    id,
+    JSON.stringify(select),
+  );
+  return row as Prisma.CaseGetPayload<{ select: TSelect }> | null;
+}
+
 const fetchCaseShellForSession = cache(
   async (sessionKey: string, session: CaseAccessSession, id: string) => {
     void sessionKey;

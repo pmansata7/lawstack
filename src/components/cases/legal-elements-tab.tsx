@@ -5,7 +5,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { CheckCircle2, Circle, Loader2, Gavel } from "lucide-react";
 import { toast } from "sonner";
-import { useRouter } from "next/navigation";
 
 interface ClaimElement {
   element: string;
@@ -21,12 +20,12 @@ interface Claim {
 
 export function LegalElementsTab({
   caseId,
-  claims,
+  claims: initialClaims,
 }: {
   caseId: string;
   claims: Claim[];
 }) {
-  const router = useRouter();
+  const [claims, setClaims] = useState<Claim[]>(initialClaims);
   const [updating, setUpdating] = useState<string | null>(null);
 
   const handleToggle = async (claimId: string, elementIndex: number) => {
@@ -38,8 +37,25 @@ export function LegalElementsTab({
         body: JSON.stringify({ elementIndex }),
       });
       if (!res.ok) throw new Error("Failed to update element");
+      const data = (await res.json().catch(() => ({}))) as {
+        elements?: ClaimElement[];
+      };
+      setClaims((prev) =>
+        prev.map((claim) => {
+          if (claim.id !== claimId) return claim;
+          if (Array.isArray(data.elements)) {
+            return { ...claim, elements: data.elements };
+          }
+          const current = (claim.elements as ClaimElement[]) ?? [];
+          return {
+            ...claim,
+            elements: current.map((el, idx) =>
+              idx === elementIndex ? { ...el, satisfied: !el.satisfied } : el,
+            ),
+          };
+        }),
+      );
       toast.success("Element updated");
-      router.refresh();
     } catch {
       toast.error("Failed to update element");
     } finally {

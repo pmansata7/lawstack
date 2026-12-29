@@ -41,7 +41,7 @@ export default async function DraftPage({
         )}
       </div>
 
-      <DraftViewLazy caseId={id} caseData={caseData} />
+      <DraftViewLazy caseId={id} caseData={{ drafts: caseData.drafts }} />
     </div>
   );
 }

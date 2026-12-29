@@ -16,7 +16,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Plus, Trash2, Loader2, User } from "lucide-react";
 import { toast } from "sonner";
-import { useRouter } from "next/navigation";
 
 interface Witness {
   id: string;
@@ -35,11 +34,12 @@ const CREDIBILITY = [
 export function WitnessesTab({
   caseId,
   initialWitnesses,
+  onCountChange,
 }: {
   caseId: string;
   initialWitnesses: Witness[];
+  onCountChange?: (count: number) => void;
 }) {
-  const router = useRouter();
   const [witnesses, setWitnesses] = useState(initialWitnesses);
   const [adding, setAdding] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -64,11 +64,12 @@ export function WitnessesTab({
       });
       if (!res.ok) throw new Error("Failed to add witness");
       const { witness } = await res.json();
-      setWitnesses([witness, ...witnesses]);
+      const next = [witness, ...witnesses];
+      setWitnesses(next);
+      onCountChange?.(next.length);
       setNewWitness({ name: "", contact: "", statement: "", credibility: "medium" });
       setAdding(false);
       toast.success("Witness added");
-      router.refresh();
     } catch {
       toast.error("Failed to add witness");
     } finally {
@@ -82,9 +83,10 @@ export function WitnessesTab({
         method: "DELETE",
       });
       if (!res.ok) throw new Error("Failed to delete");
-      setWitnesses(witnesses.filter((w) => w.id !== witnessId));
+      const next = witnesses.filter((w) => w.id !== witnessId);
+      setWitnesses(next);
+      onCountChange?.(next.length);
       toast.success("Witness deleted");
-      router.refresh();
     } catch {
       toast.error("Failed to delete witness");
     }

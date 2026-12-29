@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Card,
   CardContent,
@@ -23,30 +23,31 @@ import {
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
-import { useRouter } from "next/navigation";
 import { DraftReviewPanel } from "@/components/cases/draft-review-panel";
 import { WorkflowTooltip } from "@/components/cases/workflow-tooltips";
+
+interface ReviewComment {
+  id: string;
+  userId: string;
+  email: string;
+  section: string | null;
+  content: string;
+  resolved: boolean;
+  createdAt: Date | string;
+}
 
 interface ReviewViewProps {
   caseId: string;
   draft: {
     id: string;
     title: string;
-    content: string;
+    content?: string;
     sections: unknown;
-    citations: unknown;
+    citations?: unknown;
     version: number;
     status: string;
     reviewReport?: unknown;
-    comments: Array<{
-      id: string;
-      userId: string;
-      email: string;
-      section: string | null;
-      content: string;
-      resolved: boolean;
-      createdAt: Date;
-    }>;
+    comments: ReviewComment[];
   } | null;
   analysis: {
     id: string;
@@ -57,14 +58,64 @@ interface ReviewViewProps {
   } | null;
 }
 
+function SectionCommentComposer({
+  sectionHeading,
+  posting,
+  onSubmit,
+  onCancel,
+}: {
+  sectionHeading: string;
+  posting: boolean;
+  onSubmit: (section: string, text: string) => Promise<boolean>;
+  onCancel: () => void;
+}) {
+  const [text, setText] = useState("");
+
+  const handleSubmit = async () => {
+    if (!text.trim()) return;
+    const ok = await onSubmit(sectionHeading, text);
+    if (ok) {
+      setText("");
+    }
+  };
+
+  return (
+    <div className="mt-4 rounded-lg border bg-muted/30 p-3">
+      <Textarea
+        placeholder="Add a comment — tag a teammate with @counsel@firm.com"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        rows={2}
+      />
+      <div className="mt-2 flex flex-wrap justify-end gap-2">
+        <Button size="sm" variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button
+          size="sm"
+          onClick={handleSubmit}
+          disabled={posting || !text.trim()}
+        >
+          {posting ? (
+            <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+          ) : (
+            <Send className="mr-1 h-3 w-3" />
+          )}
+          Comment
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function ReviewView({
   caseId,
   draft,
   analysis,
 }: ReviewViewProps) {
-  const router = useRouter();
-  const [comments, setComments] = useState(draft?.comments ?? []);
-  const [newComment, setNewComment] = useState("");
+  const [comments, setComments] = useState<ReviewComment[]>(
+    draft?.comments ?? [],
+  );
   const [commentSection, setCommentSection] = useState<string | null>(null);
   const [posting, setPosting] = useState(false);
   const [exporting, setExporting] = useState<string | null>(null);
@@ -80,27 +131,44 @@ export function ReviewView({
   const strengths = (analysis?.strengths as string[]) ?? [];
   const vulnerabilities = (analysis?.vulnerabilities as string[]) ?? [];
 
-  const handleAddComment = async (section: string | null) => {
-    if (!newComment.trim() || !draft) return;
+  const commentsBySection = useMemo(() => {
+    const map = new Map<string, ReviewComment[]>();
+    for (const comment of comments) {
+      if (!comment.section) continue;
+      const existing = map.get(comment.section);
+      if (existing) {
+        existing.push(comment);
+      } else {
+        map.set(comment.section, [comment]);
+      }
+    }
+    return map;
+  }, [comments]);
+
+  const handleAddComment = async (
+    section: string | null,
+    content: string,
+  ): Promise<boolean> => {
+    if (!content.trim() || !draft) return false;
     setPosting(true);
     try {
       const res = await fetch(`/api/cases/${caseId}/drafts/${draft.id}/comments`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          content: newComment,
+          content,
           section,
         }),
       });
       if (!res.ok) throw new Error("Failed to add comment");
       const { comment } = await res.json();
-      setComments([...comments, comment]);
-      setNewComment("");
+      setComments((prev) => [...prev, comment as ReviewComment]);
       setCommentSection(null);
       toast.success("Comment added");
-      router.refresh();
+      return true;
     } catch {
       toast.error("Failed to add comment");
+      return false;
     } finally {
       setPosting(false);
     }
@@ -113,13 +181,12 @@ export function ReviewView({
         { method: "PATCH" },
       );
       if (!res.ok) throw new Error("Failed to resolve comment");
-      setComments(
-        comments.map((c) =>
+      setComments((prev) =>
+        prev.map((c) =>
           c.id === commentId ? { ...c, resolved: !c.resolved } : c,
         ),
       );
       toast.success("Comment resolved");
-      router.refresh();
     } catch {
       toast.error("Failed to resolve comment");
     }
@@ -177,69 +244,47 @@ export function ReviewView({
             </div>
           </CardHeader>
           <CardContent className="space-y-6">
-            {sections.map((section, i) => (
-              <div key={i} className="min-w-0">
-                {i > 0 && <Separator className="mb-6" />}
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="mb-3 min-w-0 break-words text-sm font-bold uppercase tracking-wider text-primary">
-                    {section.heading}
-                  </h3>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="shrink-0"
-                    onClick={() =>
-                      setCommentSection(
-                        commentSection === section.heading
-                          ? null
-                          : section.heading,
-                      )
-                    }
-                  >
-                    <MessageSquare className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-                <div className="break-words whitespace-pre-wrap text-sm leading-relaxed">
-                  {section.body}
-                </div>
-
-                {/* Comment box for this section */}
-                {commentSection === section.heading && (
-                  <div className="mt-4 rounded-lg border bg-muted/30 p-3">
-                    <Textarea
-                      placeholder="Add a comment — tag a teammate with @counsel@firm.com"
-                      value={newComment}
-                      onChange={(e) => setNewComment(e.target.value)}
-                      rows={2}
-                    />
-                    <div className="mt-2 flex flex-wrap justify-end gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setCommentSection(null)}
-                      >
-                        Cancel
-                      </Button>
-                      <Button
-                        size="sm"
-                        onClick={() => handleAddComment(section.heading)}
-                        disabled={posting || !newComment.trim()}
-                      >
-                        {posting ? (
-                          <Loader2 className="mr-1 h-3 w-3 animate-spin" />
-                        ) : (
-                          <Send className="mr-1 h-3 w-3" />
-                        )}
-                        Comment
-                      </Button>
-                    </div>
+            {sections.map((section, i) => {
+              const sectionComments =
+                commentsBySection.get(section.heading) ?? [];
+              return (
+                <div key={i} className="min-w-0">
+                  {i > 0 && <Separator className="mb-6" />}
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="mb-3 min-w-0 break-words text-sm font-bold uppercase tracking-wider text-primary">
+                      {section.heading}
+                    </h3>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="shrink-0"
+                      onClick={() =>
+                        setCommentSection(
+                          commentSection === section.heading
+                            ? null
+                            : section.heading,
+                        )
+                      }
+                    >
+                      <MessageSquare className="h-3.5 w-3.5" />
+                    </Button>
                   </div>
-                )}
+                  <div className="break-words whitespace-pre-wrap text-sm leading-relaxed">
+                    {section.body}
+                  </div>
 
-                {/* Comments for this section */}
-                {comments
-                  .filter((c) => c.section === section.heading)
-                  .map((c) => (
+                  {/* Comment box for this section */}
+                  {commentSection === section.heading && (
+                    <SectionCommentComposer
+                      sectionHeading={section.heading}
+                      posting={posting}
+                      onSubmit={handleAddComment}
+                      onCancel={() => setCommentSection(null)}
+                    />
+                  )}
+
+                  {/* Comments for this section */}
+                  {sectionComments.map((c) => (
                     <div
                       key={c.id}
                       className={`mt-3 rounded-lg border p-3 ${
@@ -266,8 +311,9 @@ export function ReviewView({
                       </div>
                     </div>
                   ))}
-              </div>
-            ))}
+                </div>
+              );
+            })}
           </CardContent>
         </Card>
       </div>
