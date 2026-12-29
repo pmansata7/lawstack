@@ -13,15 +13,11 @@ export async function PATCH(
   const { id, claimId } = await params;
   const { elementIndex } = await req.json();
 
-  const caseData = await prisma.case.findFirst({
-    where: caseByIdWhere(session, id),
+  const claim = await prisma.claim.findFirst({
+    where: { id: claimId, case: caseByIdWhere(session, id) },
+    select: { id: true, elements: true },
   });
-  if (!caseData) return NextResponse.json({ error: "Not found" }, { status: 404 });
-
-  const claim = await prisma.claim.findUnique({
-    where: { id: claimId },
-  });
-  if (!claim || claim.caseId !== id) {
+  if (!claim) {
     return NextResponse.json({ error: "Claim not found" }, { status: 404 });
   }
 

@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { caseByIdWhere } from "@/lib/cases/case-access";
@@ -18,6 +18,8 @@ import {
 } from "@/lib/legal/procedural-rule-packs";
 import { logAnalyticsEvent } from "@/lib/analytics/log-event";
 
+export const maxDuration = 60;
+
 export async function POST(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
@@ -27,19 +29,45 @@ export async function POST(
 
   const { id } = await params;
 
-  const caseData = await prisma.case.findFirst({
-    where: caseByIdWhere(session, id),
-    include: {
-      claims: true,
-      facts: true,
-      evidence: true,
-      timeline: { orderBy: { date: "asc" } },
-      witnesses: true,
-      damages: true,
-    },
-  });
+  const [caseData, providerResult] = await Promise.all([
+    prisma.case.findFirst({
+      where: caseByIdWhere(session, id),
+      select: {
+        id: true,
+        title: true,
+        courtType: true,
+        jurisdiction: true,
+        plaintiff: true,
+        defendant: true,
+        claims: { select: { claimType: true, elements: true } },
+        facts: { select: { statement: true, date: true, category: true } },
+        evidence: { select: { title: true, type: true } },
+        timeline: {
+          orderBy: { date: "asc" },
+          select: { date: true, title: true, description: true },
+        },
+        witnesses: { select: { name: true, statement: true } },
+        damages: { select: { category: true, amount: true, description: true } },
+      },
+    }),
+    getAiProviderForOrganization(session.orgId, null, "analysis").then(
+      (provider) => ({ ok: true as const, provider }),
+      (error: unknown) => ({ ok: false as const, error }),
+    ),
+  ]);
 
   if (!caseData) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  if (!providerResult.ok) {
+    if (providerResult.error instanceof AiNotConfiguredError) {
+      return NextResponse.json(
+        { error: providerResult.error.message },
+        { status: 400 },
+      );
+    }
+    throw providerResult.error;
+  }
+  const provider = providerResult.provider;
 
   // Build context for AI
   const ctx = buildCaseContext(
@@ -58,21 +86,6 @@ export async function POST(
     caseData.damages,
     caseData.evidence,
   );
-
-  // Get AI provider using platform environment keys (with optional org model routing)
-  let provider;
-  try {
-    provider = await getAiProviderForOrganization(
-      session.orgId,
-      null,
-      "analysis",
-    );
-  } catch (err) {
-    if (err instanceof AiNotConfiguredError) {
-      return NextResponse.json({ error: err.message }, { status: 400 });
-    }
-    throw err;
-  }
 
   try {
     const result = await provider.generateCompletion(
@@ -96,48 +109,55 @@ export async function POST(
       pack,
     );
 
-    // Save analysis
-    const saved = await prisma.legalAnalysis.create({
-      data: {
-        caseId: id,
-        elementMapping: analysis.elementMapping ?? [],
-        strengths: analysis.strengths ?? [],
-        vulnerabilities: analysis.vulnerabilities ?? [],
-        dismissalRisk: analysis.dismissalRisk ?? "medium",
-        riskReasoning: analysis.riskReasoning ?? "",
-        citedCases: analysis.citedCases ?? [],
-        proceduralChecklist,
-        claimStrength: analysis.claimStrength ?? "moderate",
-      },
-    });
-
-    await logAnalyticsEvent(session.orgId, session.id, "analysis.run", {
-      caseId: id,
-      dismissalRisk: saved.dismissalRisk,
-    });
-
     const elementMapping = (analysis.elementMapping ?? []) as Array<{
       element?: string;
       gaps?: string[];
     }>;
-    for (const row of elementMapping) {
-      if (!row.gaps?.length) continue;
-      await prisma.caseTask.create({
+    const gapTasks = elementMapping
+      .filter((row) => Boolean(row.gaps?.length))
+      .map((row) => ({
+        caseId: id,
+        title: `Element gap: ${row.element ?? "claim element"}`,
+        description: row.gaps!.join("; "),
+        claimElement: row.element ?? null,
+        createdByEmail: session.email,
+      }));
+
+    // Save analysis, gap tasks, and case status update atomically
+    const saved = await prisma.$transaction(async (tx) => {
+      const created = await tx.legalAnalysis.create({
         data: {
           caseId: id,
-          title: `Element gap: ${row.element ?? "claim element"}`,
-          description: row.gaps.join("; "),
-          claimElement: row.element ?? null,
-          createdByEmail: session.email,
+          elementMapping: analysis.elementMapping ?? [],
+          strengths: analysis.strengths ?? [],
+          vulnerabilities: analysis.vulnerabilities ?? [],
+          dismissalRisk: analysis.dismissalRisk ?? "medium",
+          riskReasoning: analysis.riskReasoning ?? "",
+          citedCases: analysis.citedCases ?? [],
+          proceduralChecklist,
+          claimStrength: analysis.claimStrength ?? "moderate",
         },
       });
-    }
-
-    // Update case status
-    await prisma.case.update({
-      where: { id },
-      data: { status: "ANALYSIS" },
+      if (gapTasks.length > 0) {
+        await tx.caseTask.createMany({ data: gapTasks });
+      }
+      await tx.case.update({
+        where: { id },
+        data: { status: "ANALYSIS" },
+      });
+      return created;
     });
+
+    const logRun = () =>
+      logAnalyticsEvent(session.orgId, session.id, "analysis.run", {
+        caseId: id,
+        dismissalRisk: saved.dismissalRisk,
+      });
+    try {
+      after(logRun);
+    } catch {
+      void logRun();
+    }
 
     return NextResponse.json({ analysis: saved });
   } catch (error) {

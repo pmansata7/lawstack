@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth/session-from-request";
 import { getCaseForSession } from "@/lib/cases/get-case-for-org";
+import { caseByIdWhere } from "@/lib/cases/case-access";
 import { prisma } from "@/lib/prisma";
 import {
   buildFactsIntakeSystemPrompt,
@@ -14,6 +15,9 @@ import {
 } from "@/lib/ai/org-provider";
 import { buildEvidenceContextForFactsIntake } from "@/lib/evidence/gather-evidence-for-intake";
 import { buildTranscriptsContextForIntake } from "@/lib/transcripts/build-transcript-context";
+import { applyFactsIntakeSuggestion } from "@/lib/cases/apply-facts-intake";
+
+export const maxDuration = 60;
 
 export async function POST(
   req: NextRequest,
@@ -26,22 +30,36 @@ export async function POST(
     }
 
     const { id: caseId, transcriptId } = await params;
-    const caseData = await getCaseForSession(session, caseId, {
-      claims: true,
-    });
-    if (!caseData) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
-    }
-
     const body = await req.json().catch(() => ({}));
     const narrative =
       typeof body.narrative === "string" ? body.narrative.trim() : "";
     const includeDocuments = body.includeDocuments !== false;
     const apply = body.apply !== false;
 
-    const transcript = await prisma.caseTranscript.findFirst({
-      where: { id: transcriptId, caseId },
-    });
+    const caseScope = caseByIdWhere(session, caseId);
+    const [caseData, transcript, evidenceList, providerResult] =
+      await Promise.all([
+        getCaseForSession(session, caseId, {
+          claims: { select: { claimType: true } },
+        }),
+        prisma.caseTranscript.findFirst({
+          where: { id: transcriptId, case: caseScope },
+        }),
+        includeDocuments
+          ? prisma.evidence.findMany({
+              where: { case: caseScope },
+              orderBy: { createdAt: "asc" },
+            })
+          : Promise.resolve([]),
+        getAiProviderForOrganization(session.orgId, null).then(
+          (provider) => ({ ok: true as const, provider }),
+          (error: unknown) => ({ ok: false as const, error }),
+        ),
+      ]);
+
+    if (!caseData) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
     if (!transcript) {
       return NextResponse.json({ error: "Transcript not found" }, { status: 404 });
     }
@@ -56,14 +74,10 @@ export async function POST(
       );
     }
 
-    const evidenceList = includeDocuments
-      ? await prisma.evidence.findMany({
-          where: { caseId },
-          orderBy: { createdAt: "asc" },
-        })
-      : [];
-
-    const provider = await getAiProviderForOrganization(session.orgId, null);
+    if (!providerResult.ok) {
+      throw providerResult.error;
+    }
+    const provider = providerResult.provider;
 
     const { context: documentContext, documentCount, withTextCount } =
       await buildEvidenceContextForFactsIntake(evidenceList, provider);
@@ -108,78 +122,8 @@ export async function POST(
       });
     }
 
-    const created = await prisma.$transaction(async (tx) => {
-      const facts = await Promise.all(
-        suggestion.facts.map((f) =>
-          tx.fact.create({
-            data: {
-              caseId,
-              statement: f.statement,
-              date: f.date ? new Date(f.date) : null,
-              category: f.category as
-                | "INCIDENT"
-                | "BACKGROUND"
-                | "DAMAGES"
-                | "PROCEDURAL"
-                | "WITNESS"
-                | "DOCUMENT"
-                | "OTHER",
-              source: f.source ?? transcript.title,
-            },
-          }),
-        ),
-      );
-
-      const timeline = await Promise.all(
-        suggestion.timeline.map((t) =>
-          tx.timelineEntry.create({
-            data: {
-              caseId,
-              date: new Date(t.date),
-              title: t.title,
-              description: t.description ?? null,
-            },
-          }),
-        ),
-      );
-
-      const witnesses = await Promise.all(
-        suggestion.witnesses.map((w) =>
-          tx.witness.create({
-            data: {
-              caseId,
-              name: w.name,
-              contact: w.contact ?? null,
-              statement: w.statement ?? null,
-            },
-          }),
-        ),
-      );
-
-      const damages = await Promise.all(
-        suggestion.damages.map((d) =>
-          tx.damages.create({
-            data: {
-              caseId,
-              category: d.category,
-              amount: d.amount,
-              description: d.description ?? null,
-            },
-          }),
-        ),
-      );
-
-      await tx.case.update({
-        where: { id: caseId },
-        data: { status: "FACTS" },
-      });
-
-      return {
-        facts: facts.length,
-        timeline: timeline.length,
-        witnesses: witnesses.length,
-        damages: damages.length,
-      };
+    const created = await applyFactsIntakeSuggestion(caseId, suggestion, {
+      defaultFactSource: transcript.title,
     });
 
     return NextResponse.json({

@@ -4,7 +4,6 @@ import {
   isPreparedStatementPoolerError,
   PGBOUNCER_DATABASE_HINT,
 } from "@/lib/prisma/database-url";
-import { grantCaseCollaborator } from "@/lib/cases/case-access";
 import { prisma } from "@/lib/prisma";
 
 export type CreateCaseClaimInput = {
@@ -41,7 +40,7 @@ export async function createCaseWithClaims(
 ): Promise<Case & { claims: Claim[] }> {
   const claimRows = input.claims ?? [];
 
-  const created = await prisma.case.create({
+  return prisma.case.create({
     data: {
       organizationId: input.organizationId,
       title: input.title.trim(),
@@ -55,34 +54,25 @@ export async function createCaseWithClaims(
       partyRole: input.partyRole ?? "PLAINTIFF",
       guidedSmallClaims: input.guidedSmallClaims ?? false,
       status: "SETUP",
+      collaborators: {
+        create: {
+          userId: input.createdByUserId,
+          email: input.createdByEmail,
+          permission: "edit",
+        },
+      },
+      ...(claimRows.length > 0
+        ? {
+            claims: {
+              create: claimRows.map((claim) => ({
+                claimType: claim.claimType,
+                jurisdiction: claim.jurisdiction,
+                elements: claim.elements,
+              })),
+            },
+          }
+        : {}),
     },
-  });
-
-  try {
-    await grantCaseCollaborator({
-      caseId: created.id,
-      userId: input.createdByUserId,
-      email: input.createdByEmail,
-      permission: "edit",
-    });
-
-    if (claimRows.length > 0) {
-      await prisma.claim.createMany({
-        data: claimRows.map((claim) => ({
-          caseId: created.id,
-          claimType: claim.claimType,
-          jurisdiction: claim.jurisdiction,
-          elements: claim.elements,
-        })),
-      });
-    }
-  } catch (error) {
-    await prisma.case.delete({ where: { id: created.id } }).catch(() => {});
-    throw error;
-  }
-
-  return prisma.case.findUniqueOrThrow({
-    where: { id: created.id },
     include: { claims: true },
   });
 }

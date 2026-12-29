@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { caseByIdWhere } from "@/lib/cases/case-access";
@@ -49,21 +49,29 @@ export async function PATCH(
     nextAssignee.toLowerCase() !== (existing.assigneeEmail ?? "").toLowerCase() &&
     nextAssignee.toLowerCase() !== session.email.toLowerCase()
   ) {
+    const siteUrl = req.nextUrl.origin;
+    const sendMail = async () => {
+      try {
+        await sendTaskAssignedEmail({
+          to: nextAssignee,
+          caseId: id,
+          caseTitle: existing.case.title,
+          taskTitle: task.title,
+          taskDescription: task.description,
+          claimElement: task.claimElement,
+          dueDate: task.dueDate,
+          assignedByEmail: session.email,
+          firmName: session.orgName,
+          siteUrl,
+        });
+      } catch (emailError) {
+        console.error("[email] Task reassignment email failed:", emailError);
+      }
+    };
     try {
-      await sendTaskAssignedEmail({
-        to: nextAssignee,
-        caseId: id,
-        caseTitle: existing.case.title,
-        taskTitle: task.title,
-        taskDescription: task.description,
-        claimElement: task.claimElement,
-        dueDate: task.dueDate,
-        assignedByEmail: session.email,
-        firmName: session.orgName,
-        siteUrl: req.nextUrl.origin,
-      });
-    } catch (emailError) {
-      console.error("[email] Task reassignment email failed:", emailError);
+      after(sendMail);
+    } catch {
+      void sendMail();
     }
   }
 
@@ -78,11 +86,10 @@ export async function DELETE(
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id, taskId } = await params;
 
-  const existing = await prisma.caseTask.findFirst({
+  const { count } = await prisma.caseTask.deleteMany({
     where: { id: taskId, case: caseByIdWhere(session, id) },
   });
-  if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (count === 0) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  await prisma.caseTask.delete({ where: { id: taskId } });
   return NextResponse.json({ ok: true });
 }
