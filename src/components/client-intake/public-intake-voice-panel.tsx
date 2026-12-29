@@ -62,7 +62,14 @@ function canUseMediaRecorder(): boolean {
   return typeof window !== "undefined" && typeof MediaRecorder !== "undefined";
 }
 
-function stopSpokenPlayback(playbackRef: MutableRefObject<HTMLAudioElement | null>) {
+function stopSpokenPlayback(
+  playbackRef: MutableRefObject<HTMLAudioElement | null>,
+  playbackEndRef?: MutableRefObject<(() => void) | null>,
+) {
+  playbackEndRef?.current?.();
+  if (playbackEndRef) {
+    playbackEndRef.current = null;
+  }
   if (typeof window !== "undefined") {
     window.speechSynthesis?.cancel();
   }
@@ -139,6 +146,8 @@ export function PublicIntakeVoicePanel({
   const recorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const playbackRef = useRef<HTMLAudioElement | null>(null);
+  const playbackEndRef = useRef<(() => void) | null>(null);
+  const speakingGenerationRef = useRef(0);
   const runListenRef = useRef<() => void>(() => {});
   const ttsPrefetchRef = useRef<IntakeTtsPrefetch | null>(null);
 
@@ -148,6 +157,8 @@ export function PublicIntakeVoicePanel({
       options?: { serverTts?: boolean; prefetched?: IntakeTtsPrefetch | null },
     ) => {
       const useServerTts = options?.serverTts ?? Boolean(meta.voice?.ttsAvailable);
+      const generation = speakingGenerationRef.current + 1;
+      speakingGenerationRef.current = generation;
       if (options?.prefetched !== ttsPrefetchRef.current) {
         ttsPrefetchRef.current?.abort();
       }
@@ -156,14 +167,20 @@ export function PublicIntakeVoicePanel({
       try {
         if (useServerTts) {
           const usedTts = await playIntakeTts(token, text, options?.prefetched ?? null);
+          if (generation !== speakingGenerationRef.current) return;
           if (usedTts) return;
         }
+        if (generation !== speakingGenerationRef.current) return;
         await speakBrowser(text);
       } catch {
-        toast.message("Could not play spoken reply. Read the text on screen.");
+        if (generation === speakingGenerationRef.current) {
+          toast.message("Could not play spoken reply. Read the text on screen.");
+        }
       } finally {
-        setSpeaking(false);
-        playbackRef.current = null;
+        if (generation === speakingGenerationRef.current) {
+          setSpeaking(false);
+          playbackRef.current = null;
+        }
       }
     },
     [meta.voice?.ttsAvailable, token],
@@ -306,9 +323,11 @@ export function PublicIntakeVoicePanel({
 
   const runListen = useCallback(() => {
     if (listening || transcribing || submitting || complete) return;
+    speakingGenerationRef.current += 1;
+    setSpeaking(false);
     ttsPrefetchRef.current?.abort();
     ttsPrefetchRef.current = null;
-    stopSpokenPlayback(playbackRef);
+    stopSpokenPlayback(playbackRef, playbackEndRef);
     if (preferWhisper) {
       void runWhisperListen();
     } else {
@@ -433,7 +452,9 @@ export function PublicIntakeVoicePanel({
         onListen={runListen}
         onStopListen={stopListening}
         onRepeat={() => {
-          stopSpokenPlayback(playbackRef);
+          speakingGenerationRef.current += 1;
+          setSpeaking(false);
+          stopSpokenPlayback(playbackRef, playbackEndRef);
           const text = questions[0]
             ? formatQuestionForSpeech(questions[0])
             : intakeOpeningSpeech(
@@ -472,7 +493,7 @@ function VoiceStatus({
 }) {
   let label = "Ready when you are — tap the mic";
   if (submitting) label = transcribing ? "Understanding what you said…" : "Saving your answer…";
-  else if (speaking) label = "Speaking…";
+  else if (speaking) label = "Speaking… Tap mic to reply.";
   else if (listening) label = "Listening…";
 
   return (
@@ -507,12 +528,18 @@ function VoiceControls({
       <Button
         type="button"
         className="h-11 w-full bg-navy-950 hover:bg-navy-900 sm:h-10 sm:w-auto"
-        disabled={complete || submitting || (speaking && !listening)}
+        disabled={complete || submitting || listening}
         onClick={onListen}
-        aria-label={listening ? "Listening" : "Start speaking your answer"}
+        aria-label={
+          listening
+            ? "Listening"
+            : speaking
+              ? "Stop speaking and listen for your reply"
+              : "Start speaking your answer"
+        }
       >
         <Mic className="mr-2 h-4 w-4" />
-        {listening ? "Listening…" : speaking ? "Speak (interrupt)" : "Tap to speak"}
+        {listening ? "Listening…" : speaking ? "Tap to reply" : "Tap to speak"}
       </Button>
       {listening && (
         <Button
