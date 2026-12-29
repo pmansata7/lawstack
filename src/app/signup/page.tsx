@@ -218,7 +218,6 @@ function SignupContent() {
         : "Account created successfully",
     );
     router.push(isInviteFlow ? "/dashboard" : "/dashboard?welcome=1");
-    router.refresh();
   };
 
   const handleVerifySignupCode = async (e: React.FormEvent) => {
@@ -257,7 +256,6 @@ function SignupContent() {
 
     toast.success("Email verified — workspace ready!");
     router.push("/dashboard?welcome=1");
-    router.refresh();
   };
 
   const handleResendSignup = async () => {

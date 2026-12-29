@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -20,14 +20,6 @@ import { Logo } from "@/components/brand/logo";
 import { toast } from "sonner";
 
 export default function UpdatePasswordPage() {
-  return (
-    <Suspense fallback={null}>
-      <UpdatePasswordContent />
-    </Suspense>
-  );
-}
-
-function UpdatePasswordContent() {
   const router = useRouter();
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -73,7 +65,6 @@ function UpdatePasswordContent() {
 
     toast.success("Password updated. You are signed in.");
     router.push("/dashboard");
-    router.refresh();
   };
 
   if (checkingSession) {

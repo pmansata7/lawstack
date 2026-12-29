@@ -95,7 +95,6 @@ export function AcceptInviteCard({
 
       toast.success(`Joined ${invitation.organizationName}`);
       router.push("/dashboard");
-      router.refresh();
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Could not accept invitation.";

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, Suspense } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -22,14 +22,6 @@ import { Logo } from "@/components/brand/logo";
 import { toast } from "sonner";
 
 export default function ForgotPasswordPage() {
-  return (
-    <Suspense fallback={null}>
-      <ForgotPasswordContent />
-    </Suspense>
-  );
-}
-
-function ForgotPasswordContent() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [otpCode, setOtpCode] = useState("");
@@ -82,7 +74,6 @@ function ForgotPasswordContent() {
 
     toast.success("Code verified. Choose a new password.");
     router.push("/auth/update-password");
-    router.refresh();
   };
 
   return (

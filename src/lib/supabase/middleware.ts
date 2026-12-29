@@ -46,8 +46,16 @@ export async function updateSession(request: NextRequest) {
   }
 
   const pathname = request.nextUrl.pathname;
-  /** Public marketing home — no cookie refresh or getUser() on every anonymous hit. */
-  if (pathname === "/") {
+  /** Public marketing home and auth callback route handler — skip middleware getUser(). */
+  if (pathname === "/" || pathname === "/auth/callback") {
+    return NextResponse.next({ request });
+  }
+
+  /** Anonymous visits to /login or /forgot-password without Supabase cookies cannot redirect. */
+  if (
+    authPaths.includes(pathname) &&
+    !request.cookies.getAll().some((c) => c.name.startsWith("sb-"))
+  ) {
     return NextResponse.next({ request });
   }
 

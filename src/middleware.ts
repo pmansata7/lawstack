@@ -11,7 +11,6 @@ export const config = {
   matcher: [
     "/",
     "/login",
-    "/signup",
     "/forgot-password",
     "/auth/:path*",
     "/dashboard/:path*",

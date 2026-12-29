@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import type { OrgType } from "@prisma/client";
 import { sendWelcomeEmail } from "@/lib/email/senders";
@@ -20,6 +21,7 @@ export async function provisionOrganizationForUser({
   fullName,
   inviteToken,
   allowEmailInviteLookup = false,
+  skipExistingCheck = false,
 }: {
   userId: string;
   email: string;
@@ -28,14 +30,17 @@ export async function provisionOrganizationForUser({
   fullName?: string | null;
   inviteToken?: string | null;
   allowEmailInviteLookup?: boolean;
+  skipExistingCheck?: boolean;
 }) {
-  const existing = await prisma.orgMember.findFirst({
-    where: { userId },
-    select: { organizationId: true },
-  });
+  if (!skipExistingCheck) {
+    const existing = await prisma.orgMember.findFirst({
+      where: { userId },
+      select: { organizationId: true },
+    });
 
-  if (existing) {
-    return { orgId: existing.organizationId, created: false as const };
+    if (existing) {
+      return { orgId: existing.organizationId, created: false as const };
+    }
   }
 
   const invitedMembership = await tryAcceptPendingInvitationOnProvision({
@@ -60,27 +65,34 @@ export async function provisionOrganizationForUser({
     data: {
       name: resolvedOrgName,
       type: normalizedType,
+      members: {
+        create: {
+          userId,
+          email,
+          role: "OWNER",
+        },
+      },
     },
+    select: { id: true, name: true },
   });
 
-  await prisma.orgMember.create({
-    data: {
-      organizationId: org.id,
-      userId,
-      email,
-      role: "OWNER",
-    },
-  });
+  const deliverWelcomeEmail = async () => {
+    try {
+      await sendWelcomeEmail({
+        to: email,
+        orgName: org.name,
+        orgType: normalizedType,
+        fullName: fullName ?? null,
+      });
+    } catch (welcomeError) {
+      console.error("[email] Welcome email failed:", welcomeError);
+    }
+  };
 
   try {
-    await sendWelcomeEmail({
-      to: email,
-      orgName: org.name,
-      orgType: normalizedType,
-      fullName: fullName ?? null,
-    });
-  } catch (welcomeError) {
-    console.error("[email] Welcome email failed:", welcomeError);
+    after(deliverWelcomeEmail);
+  } catch {
+    void deliverWelcomeEmail();
   }
 
   return { orgId: org.id, created: true as const };

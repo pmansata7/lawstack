@@ -81,7 +81,6 @@ function LoginContent() {
 
     toast.success("Signed in successfully");
     router.push(searchParams.get("redirect") ?? "/dashboard");
-    router.refresh();
   };
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -107,7 +106,6 @@ function LoginContent() {
 
     toast.success("Signed in successfully");
     router.push(searchParams.get("redirect") ?? "/dashboard");
-    router.refresh();
   };
 
   const handleMagicLink = async () => {
@@ -170,7 +168,6 @@ function LoginContent() {
 
     toast.success("Signed in successfully");
     router.push(searchParams.get("redirect") ?? "/dashboard");
-    router.refresh();
   };
 
   return (

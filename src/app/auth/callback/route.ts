@@ -51,14 +51,17 @@ export async function GET(request: NextRequest) {
   const successRedirect = NextResponse.redirect(new URL(next, request.url));
   const supabase = createSupabaseRouteHandlerClient(request, successRedirect);
 
+  let authenticatedUser = null;
+
   if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     if (error) {
       console.error("Auth callback code exchange error:", error);
       return loginRedirect();
     }
+    authenticatedUser = data.user;
   } else if (tokenHash && type) {
-    const { error } = await supabase.auth.verifyOtp({
+    const { data, error } = await supabase.auth.verifyOtp({
       token_hash: tokenHash,
       type,
     });
@@ -66,8 +69,9 @@ export async function GET(request: NextRequest) {
       console.error("Auth callback verifyOtp error:", error);
       return loginRedirect();
     }
+    authenticatedUser = data.user;
   }
 
-  await provisionOrgForAuthenticatedUser(supabase);
+  await provisionOrgForAuthenticatedUser(supabase, authenticatedUser);
   return successRedirect;
 }

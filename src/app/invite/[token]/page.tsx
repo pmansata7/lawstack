@@ -17,20 +17,21 @@ export default async function InviteAcceptPage({
   params: Promise<{ token: string }>;
 }) {
   const { token } = await params;
-  const invitation = await getPublicInvitationByToken(token);
-
-  let signedInEmail: string | null = null;
-  if (isSupabaseConfigured()) {
-    try {
-      const supabase = await createSupabaseServerClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      signedInEmail = user?.email ?? null;
-    } catch {
-      signedInEmail = null;
-    }
-  }
+  const [invitation, signedInEmail] = await Promise.all([
+    getPublicInvitationByToken(token),
+    (async (): Promise<string | null> => {
+      if (!isSupabaseConfigured()) return null;
+      try {
+        const supabase = await createSupabaseServerClient();
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        return user?.email ?? null;
+      } catch {
+        return null;
+      }
+    })(),
+  ]);
 
   return (
     <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-paper px-4 py-8">
