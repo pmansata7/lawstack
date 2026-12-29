@@ -12,7 +12,7 @@ function formatStoredUserLine(content: string): string {
   if (content.startsWith("Narrative:")) {
     return content.replace(/^Narrative:\s*/, "").trim();
   }
-  const qa = content.match(/^Q \(.*\): (.+)\nA: (.+)$/s);
+  const qa = content.match(/^Q \(.*\): (.+)\nA: (.+)$/);
   if (qa) {
     return qa[2].trim();
   }
