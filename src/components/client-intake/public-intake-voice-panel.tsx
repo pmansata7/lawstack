@@ -152,6 +152,7 @@ export function PublicIntakeVoicePanel({
   const runListenRef = useRef<() => void>(() => {});
   const pendingVoiceSttPathRef = useRef<"browser" | "whisper">("browser");
   const ttsPrefetchRef = useRef<IntakeTtsPrefetch | null>(null);
+  const voiceTurnInFlightRef = useRef(false);
 
   const speak = useCallback(
     async (
@@ -360,25 +361,33 @@ export function PublicIntakeVoicePanel({
   }, [voiceInputAvailable]);
 
   useEffect(() => {
-    if (!heard || submitting || transcribing) return;
+    if (!heard || submitting || transcribing || voiceTurnInFlightRef.current) return;
+
+    const trimmed = heard.trim();
+    if (trimmed.length < 2) {
+      toast.message("Please speak a bit more.");
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset stale partial transcript
+      setHeard("");
+      return;
+    }
+
+    // Clear before await so a re-run cannot submit the same utterance twice.
+    setHeard("");
+    voiceTurnInFlightRef.current = true;
+    const voiceSttPath = pendingVoiceSttPathRef.current;
+    const turnPayload = {
+      fromVoice: true as const,
+      voiceSttPath,
+    };
+    const questionsSnapshot = questions;
+
     void (async () => {
-      const trimmed = heard.trim();
-      if (trimmed.length < 2) {
-        toast.message("Please speak a bit more.");
-        setHeard("");
-        return;
-      }
       try {
         let result;
-        const voiceSttPath = pendingVoiceSttPathRef.current;
-        const turnPayload = {
-          fromVoice: true as const,
-          voiceSttPath,
-        };
-        if (questions.length === 0) {
+        if (questionsSnapshot.length === 0) {
           result = await onSubmitTurn({ narrative: trimmed, ...turnPayload });
         } else {
-          const q = questions[0];
+          const q = questionsSnapshot[0];
           result = await onSubmitTurn({
             answer: { questionId: q.id, answer: trimmed },
             ...turnPayload,
@@ -399,12 +408,13 @@ export function PublicIntakeVoicePanel({
             ttsPrefetchRef.current = null;
           }
         }
-        setHeard("");
         if (!result.complete) {
           runListen();
         }
       } catch {
-        setHeard("");
+        // submitTurn surfaces errors via toast
+      } finally {
+        voiceTurnInFlightRef.current = false;
       }
     })();
   }, [
