@@ -34,8 +34,9 @@ export async function playIntakeTts(
   const trimmed = text.trim();
   if (!trimmed) return false;
 
-  const streamOk = await playIntakeTtsStream(token, trimmed, prefetched);
-  if (streamOk) return true;
+  const streamResult = await playIntakeTtsStream(token, trimmed, prefetched);
+  if (streamResult === "played") return true;
+  if (streamResult === "failed") return false;
 
   try {
     return await playIntakeTtsBuffered(token, trimmed);
@@ -44,32 +45,40 @@ export async function playIntakeTts(
   }
 }
 
+type StreamPlayResult = "played" | "retry_buffered" | "failed";
+
 async function playIntakeTtsStream(
   token: string,
   text: string,
   prefetched?: IntakeTtsPrefetch | null,
-): Promise<boolean> {
+): Promise<StreamPlayResult> {
+  let res: Response;
   try {
-    const res = prefetched
+    res = prefetched
       ? await prefetched.response
       : await fetch(`/api/public/intake/${token}/voice/tts/stream`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text }),
         });
-    if (!res.ok || !res.body) return false;
+  } catch {
+    return "retry_buffered";
+  }
 
+  if (!res.ok || !res.body) return "retry_buffered";
+
+  try {
     if (typeof MediaSource !== "undefined" && MediaSource.isTypeSupported("audio/mpeg")) {
       await playMpegWithMediaSource(res.body);
-      return true;
+      return "played";
     }
 
     const blob = await res.blob();
-    if (blob.size === 0) return false;
+    if (blob.size === 0) return "failed";
     await playAudioBlob(blob);
-    return true;
+    return "played";
   } catch {
-    return false;
+    return "failed";
   }
 }
 
@@ -128,16 +137,19 @@ async function playMpegWithMediaSource(body: ReadableStream<Uint8Array>): Promis
     });
   });
 
-  const sourceBuffer = await sourceOpen;
-  await appendStreamToSourceBuffer(sourceBuffer, body);
+  try {
+    const sourceBuffer = await sourceOpen;
+    await appendStreamToSourceBuffer(sourceBuffer, body);
 
-  if (mediaSource.readyState === "open") {
-    mediaSource.endOfStream();
+    if (mediaSource.readyState === "open") {
+      mediaSource.endOfStream();
+    }
+
+    await audio.play();
+    await playbackDone;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
   }
-
-  await audio.play();
-  await playbackDone;
-  URL.revokeObjectURL(objectUrl);
 }
 
 async function appendStreamToSourceBuffer(

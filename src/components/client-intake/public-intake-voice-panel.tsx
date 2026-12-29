@@ -212,7 +212,7 @@ export function PublicIntakeVoicePanel({
         ttsPrefetchRef.current?.abort();
         ttsPrefetchRef.current = prefetch;
         if (toSpeak) {
-          await speak(toSpeak, { serverTts: true, prefetched: prefetch });
+          await speak(toSpeak, { prefetched: prefetch });
           ttsPrefetchRef.current = null;
         }
         setHeard("");
@@ -272,7 +272,7 @@ export function PublicIntakeVoicePanel({
                 meta.firmName,
                 (meta.pendingQuestions?.length ?? 0) > 0,
               );
-          void speak(text, { serverTts: true });
+          void speak(text);
         }}
       />
 
