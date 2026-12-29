@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import type { ClientIntakeLink } from "@prisma/client";
 import {
   getPublicIntakeMeta,
@@ -75,27 +76,42 @@ export async function executePublicIntakeTurn(
       complete: result.complete,
     });
 
-    if (wasPending) {
-      await logAnalyticsEvent(
-        link.organizationId,
-        link.createdByUserId,
-        "intake.client_submission_started",
-        { linkId: link.id, caseId: link.caseId },
-      );
-    }
-    if (result.complete) {
-      await logAnalyticsEvent(
-        link.organizationId,
-        link.createdByUserId,
-        "intake.client_submission_completed",
-        { linkId: link.id, caseId: link.caseId },
-      );
-      await logAnalyticsEvent(
-        link.organizationId,
-        link.createdByUserId,
-        "intake.session_completed",
-        { caseId: link.caseId, clientLinkId: link.id, source: "client" },
-      );
+    if (wasPending || result.complete) {
+      const logEvents = async () => {
+        const tasks: Promise<unknown>[] = [];
+        if (wasPending) {
+          tasks.push(
+            logAnalyticsEvent(
+              link.organizationId,
+              link.createdByUserId,
+              "intake.client_submission_started",
+              { linkId: link.id, caseId: link.caseId },
+            ),
+          );
+        }
+        if (result.complete) {
+          tasks.push(
+            logAnalyticsEvent(
+              link.organizationId,
+              link.createdByUserId,
+              "intake.client_submission_completed",
+              { linkId: link.id, caseId: link.caseId },
+            ),
+            logAnalyticsEvent(
+              link.organizationId,
+              link.createdByUserId,
+              "intake.session_completed",
+              { caseId: link.caseId, clientLinkId: link.id, source: "client" },
+            ),
+          );
+        }
+        await Promise.allSettled(tasks);
+      };
+      try {
+        after(logEvents);
+      } catch {
+        void logEvents();
+      }
     }
 
     return {

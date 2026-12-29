@@ -20,10 +20,12 @@ export default async function FirmPublicIntakePage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const org = await getOrganizationForPublicFirmIntake(slug);
+  const [org, existingToken] = await Promise.all([
+    getOrganizationForPublicFirmIntake(slug),
+    readFirmIntakeCookieToken(),
+  ]);
   if (!org) notFound();
 
-  const existingToken = await readFirmIntakeCookieToken();
   const usableToken = await findUsableFirmIntakeTokenForOrg(org.id, existingToken);
 
   if (usableToken) {

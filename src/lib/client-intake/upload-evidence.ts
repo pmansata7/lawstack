@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import {
   evidenceTitleFromFile,
   inferEvidenceType,
@@ -13,7 +14,7 @@ import {
   isSupabaseAdminConfigured,
 } from "@/lib/supabase/admin";
 import { prisma } from "@/lib/prisma";
-import { getClientIntakeLinkByToken } from "@/lib/client-intake/validate-link";
+import { getClientIntakeLinkMetaByToken } from "@/lib/client-intake/validate-link";
 import { clientIntakeLinkAllowsDocumentUpload } from "@/lib/client-intake/document-upload-policy";
 
 export { clientIntakeLinkAllowsDocumentUpload } from "@/lib/client-intake/document-upload-policy";
@@ -26,7 +27,7 @@ export async function uploadClientIntakeEvidence(
   | { ok: true; evidence: { id: string; title: string; type: string } }
   | { ok: false; error: string; status: number }
 > {
-  const link = await getClientIntakeLinkByToken(token);
+  const link = await getClientIntakeLinkMetaByToken(token);
   if (!clientIntakeLinkAllowsDocumentUpload(link)) {
     return {
       ok: false,
@@ -79,10 +80,19 @@ export async function uploadClientIntakeEvidence(
     return result;
   }
 
-  await prisma.clientIntakeLink.update({
-    where: { id: link.id },
-    data: { lastAccessedAt: new Date() },
-  });
+  const touchLastAccessed = () =>
+    prisma.clientIntakeLink
+      .update({
+        where: { id: link.id },
+        data: { lastAccessedAt: new Date() },
+        select: { id: true },
+      })
+      .catch(() => {});
+  try {
+    after(touchLastAccessed);
+  } catch {
+    void touchLastAccessed();
+  }
 
   return {
     ok: true,

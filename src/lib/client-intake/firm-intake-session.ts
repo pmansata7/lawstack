@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import type { Organization } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { createClientIntakeLink } from "@/lib/client-intake/create-link";
-import { getClientIntakeLinkByToken } from "@/lib/client-intake/validate-link";
+import { getClientIntakeLinkMetaByToken } from "@/lib/client-intake/validate-link";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 export const FIRM_INTAKE_COOKIE = "ls_firm_intake_token";
@@ -24,7 +24,7 @@ export async function getOrganizationForPublicFirmIntake(slug: string) {
 }
 
 function linkUsableForFirmSession(
-  link: Awaited<ReturnType<typeof getClientIntakeLinkByToken>>,
+  link: Awaited<ReturnType<typeof getClientIntakeLinkMetaByToken>>,
   organizationId: string,
 ): boolean {
   if (!link) return false;
@@ -52,7 +52,7 @@ export async function findUsableFirmIntakeTokenForOrg(
 ): Promise<string | null> {
   const existing = existingToken?.trim();
   if (!existing) return null;
-  const link = await getClientIntakeLinkByToken(existing);
+  const link = await getClientIntakeLinkMetaByToken(existing);
   return linkUsableForFirmSession(link, organizationId) ? link!.token : null;
 }
 

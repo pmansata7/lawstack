@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth/session-from-request";
 import { prisma } from "@/lib/prisma";
 import {
@@ -31,8 +31,30 @@ const createInviteSchema = z.object({
   expiresInDays: z.union([z.number().int().positive(), z.null()]).optional(),
 });
 
-function serializeLink(
-  link: Awaited<ReturnType<typeof ensureClientIntakeVoicePin>>,
+const shareLinkSelect = {
+  id: true,
+  organizationId: true,
+  caseId: true,
+  token: true,
+  voicePin: true,
+  label: true,
+  clientEmail: true,
+  partyRole: true,
+  status: true,
+  source: true,
+  intakePhase: true,
+  expiresAt: true,
+  revokedAt: true,
+  completedAt: true,
+  lastAccessedAt: true,
+  createdByUserId: true,
+  createdByEmail: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
+function serializeLink<T extends { token: string }>(
+  link: T,
   origin: string,
   caseTitle?: string | null,
 ) {
@@ -83,6 +105,7 @@ export async function GET(req: NextRequest) {
     where,
     orderBy: { createdAt: "desc" },
     take: 50,
+    select: shareLinkSelect,
   });
   const withPins = isTwilioVoiceConfigured()
     ? await Promise.all(rows.map((row) => ensureClientIntakeVoicePin(row)))
@@ -179,10 +202,17 @@ export async function POST(req: NextRequest) {
         expiresAt,
       });
 
-      await logAnalyticsEvent(session.orgId, session.id, "intake.client_link_created", {
-        caseId,
-        linkId: link.id,
-      });
+      const createdLinkId = link.id;
+      const logCreated = () =>
+        logAnalyticsEvent(session.orgId, session.id, "intake.client_link_created", {
+          caseId,
+          linkId: createdLinkId,
+        });
+      try {
+        after(logCreated);
+      } catch {
+        void logCreated();
+      }
     }
 
     link = await ensureClientIntakeVoicePin(link);
@@ -193,6 +223,7 @@ export async function POST(req: NextRequest) {
       link,
       toEmail: normalizedEmail,
       origin,
+      firmName: session.orgName,
     });
 
     const emailSent = sendResult.ok;

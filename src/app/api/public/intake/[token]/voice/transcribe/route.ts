@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
-  getClientIntakeLinkByToken,
+  getClientIntakeLinkMetaByToken,
   clientIntakeLinkError,
 } from "@/lib/client-intake/validate-link";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -30,13 +30,15 @@ export async function POST(
     return NextResponse.json({ error: "Too many requests." }, { status: 429 });
   }
 
-  const link = await getClientIntakeLinkByToken(token);
+  const [link, form] = await Promise.all([
+    getClientIntakeLinkMetaByToken(token),
+    req.formData().catch(() => null),
+  ]);
   const err = clientIntakeLinkError(link);
   if (err === "not_found" || err === "revoked" || err === "expired" || !link) {
     return NextResponse.json({ error: "Unavailable." }, { status: 404 });
   }
 
-  const form = await req.formData().catch(() => null);
   const file = form?.get("audio");
   if (!file || !(file instanceof Blob) || file.size === 0) {
     return NextResponse.json({ error: "Missing audio recording." }, { status: 400 });

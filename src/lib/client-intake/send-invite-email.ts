@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { caseByIdWhere, type CaseAccessSession } from "@/lib/cases/case-access";
 import type { ClientIntakeLink } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -14,15 +15,18 @@ export async function sendLawyerClientIntakeInviteEmail(params: {
   link: ClientIntakeLink;
   toEmail: string;
   origin: string;
+  firmName?: string | null;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   const { session, link, toEmail, origin } = params;
   const url = clientIntakeAbsoluteUrl(link.token, origin);
 
   const [org, matter] = await Promise.all([
-    prisma.organization.findUnique({
-      where: { id: session.orgId },
-      select: { name: true },
-    }),
+    params.firmName
+      ? Promise.resolve({ name: params.firmName })
+      : prisma.organization.findUnique({
+          where: { id: session.orgId },
+          select: { name: true },
+        }),
     link.caseId
       ? prisma.case.findFirst({
           where: caseByIdWhere(session, link.caseId),
@@ -45,10 +49,16 @@ export async function sendLawyerClientIntakeInviteEmail(params: {
   });
 
   if (sendResult.ok) {
-    await logAnalyticsEvent(session.orgId, session.id, "intake.client_link_emailed", {
-      caseId: link.caseId,
-      linkId: link.id,
-    });
+    const logEmailed = () =>
+      logAnalyticsEvent(session.orgId, session.id, "intake.client_link_emailed", {
+        caseId: link.caseId,
+        linkId: link.id,
+      });
+    try {
+      after(logEmailed);
+    } catch {
+      void logEmailed();
+    }
     return { ok: true };
   }
 

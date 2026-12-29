@@ -40,27 +40,37 @@ export function PublicIntakeEvidenceUpload({
       setProgress({ done: 0, total: toUpload.length });
 
       let succeeded = 0;
+      let completed = 0;
       const failures: string[] = [];
       const newTitles: string[] = [];
 
-      for (let i = 0; i < toUpload.length; i++) {
-        const file = toUpload[i];
-        try {
-          const evidence = await uploadPublicIntakeEvidence(token, file);
-          succeeded++;
-          newTitles.push(evidence.title);
-        } catch (err) {
-          const label =
-            ("webkitRelativePath" in file &&
-              file.webkitRelativePath &&
-              String(file.webkitRelativePath)) ||
-            file.name;
-          failures.push(
-            `${label}: ${err instanceof Error ? err.message : "Upload failed"}`,
-          );
-        }
-        setProgress({ done: i + 1, total: toUpload.length });
-      }
+      const UPLOAD_CONCURRENCY = 3;
+      let cursor = 0;
+      const workers = Math.min(UPLOAD_CONCURRENCY, toUpload.length);
+
+      await Promise.all(
+        Array.from({ length: workers }, async () => {
+          while (cursor < toUpload.length) {
+            const file = toUpload[cursor++];
+            try {
+              const evidence = await uploadPublicIntakeEvidence(token, file);
+              succeeded++;
+              newTitles.push(evidence.title);
+            } catch (err) {
+              const label =
+                ("webkitRelativePath" in file &&
+                  file.webkitRelativePath &&
+                  String(file.webkitRelativePath)) ||
+                file.name;
+              failures.push(
+                `${label}: ${err instanceof Error ? err.message : "Upload failed"}`,
+              );
+            }
+            completed++;
+            setProgress({ done: completed, total: toUpload.length });
+          }
+        }),
+      );
 
       setUploading(false);
       setProgress(null);
