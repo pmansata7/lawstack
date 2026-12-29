@@ -53,3 +53,13 @@ Open **Workspace → Client intake** (`/dashboard/intake`) to see completed subm
 - Submission timestamps and links to the matter created or updated by intake
 
 Completed standalone intakes automatically create a matter and attach the intake session.
+
+## Conversational intake and voice privacy
+
+Public intake is **turn-based**: each client utterance (typed or spoken) becomes text, runs through the same adaptive intake engine, and returns a short **assistant** reply plus an on-screen **transcript**. See [conversational-intake.md](./conversational-intake.md).
+
+**Browser Talk** uses the device microphone with built-in speech recognition, or server TTS for spoken replies when `OPENAI_API_KEY` is configured. **Phone** uses Twilio gather + TTS with the same adaptive turns.
+
+**Voice audio retention:** microphone audio sent for server transcription (Whisper path, when enabled) is processed to produce text and is **not** stored as a long-term recording on Lawstack. Operators should document any third-party processor retention (OpenAI, Twilio) in their privacy notices. Spoken replies use ephemeral TTS buffers (no client-downloadable recording archive in the intake product path).
+
+**Telemetry:** deployments log anonymized intake metrics (`intake.turn_latency_ms`, `intake.voice_stt_path`, `intake.tts_stream_ms`) on the firm organization for operational tuning — not shared with the client.

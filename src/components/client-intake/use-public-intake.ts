@@ -77,6 +77,7 @@ export function usePublicIntake(token: string) {
     async (payload: {
       narrative?: string;
       answer?: { questionId: string; answer: string };
+      voiceSttPath?: "browser" | "whisper";
     }) => {
       setSubmitting(true);
       setSubmitError(null);

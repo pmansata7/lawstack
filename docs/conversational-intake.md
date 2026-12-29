@@ -26,5 +26,28 @@ Default product path: improve **turn-based** conversation (transcript, warm `ass
 ## Implementation notes
 
 - Adaptive JSON includes `assistantMessage` (`src/lib/ai/adaptive-intake-prompts.ts`).
+- Parsing and fallbacks: `src/lib/adaptive-intake/parse-adaptive-turn.ts`, `src/lib/client-intake/resolve-assistant-message.ts`.
 - Transcript formatting: `src/lib/client-intake/transcript.ts`.
+- POST turn API returns `assistantMessage` + `transcript` (`buildPublicIntakeTurnResponse` in `public-turn-response.ts`).
 - UI: `PublicIntakeTranscript` on the public intake flow.
+
+## Tier 1–2 roadmap (turn-based voice quality)
+
+This tracks the **human-like intake voice** plan in the Grok Build Project store (`plans/human_like_intake_voice_2dd84507.plan.md`). Still **turn-based** (no Synthesia, no duplex voice-agent SaaS):
+
+| Phase | Focus |
+|-------|--------|
+| Foundation | Transcript UI, `assistantMessage`, Talk auto-listen (see PR #156) |
+| Dialogue | Prompt few-shots, phone `<Say>` parity |
+| Web STT/TTS | Whisper upload path, `tts-1-hd` + streaming playback |
+| Hardening | Rate limits, privacy copy, observability |
+
+**Tests:** `scripts/intake-transcript.test.mjs`, `scripts/adaptive-intake-parse.test.mjs`, `scripts/public-intake-turn-contract.test.mjs`.
+
+**Observability (analytics events):**
+
+| Event | Meaning |
+|-------|---------|
+| `intake.turn_latency_ms` | Server time for `runClientIntakeTurn` per POST |
+| `intake.voice_stt_path` | `browser` (Talk Web Speech), `whisper` (when enabled), or `typed` |
+| `intake.tts_stream_ms` | TTS synthesis duration (`streamed: false` until chunked route ships) |

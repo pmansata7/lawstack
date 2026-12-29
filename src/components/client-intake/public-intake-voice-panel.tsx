@@ -98,6 +98,7 @@ export function PublicIntakeVoicePanel({
   onSubmitTurn: (payload: {
     narrative?: string;
     answer?: { questionId: string; answer: string };
+    voiceSttPath?: "browser" | "whisper";
   }) => Promise<{
     complete: boolean;
     nextQuestions: IntakeQuestion[];
@@ -193,12 +194,14 @@ export function PublicIntakeVoicePanel({
       }
       try {
         let result;
+        const voiceSttPath = "browser" as const;
         if (questions.length === 0) {
-          result = await onSubmitTurn({ narrative: trimmed });
+          result = await onSubmitTurn({ narrative: trimmed, voiceSttPath });
         } else {
           const q = questions[0];
           result = await onSubmitTurn({
             answer: { questionId: q.id, answer: trimmed },
+            voiceSttPath,
           });
         }
         if (result.complete) {

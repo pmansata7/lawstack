@@ -4,6 +4,11 @@ import {
   runClientIntakeTurn,
 } from "@/lib/client-intake/service";
 import { logAnalyticsEvent } from "@/lib/analytics/log-event";
+import {
+  logIntakeTurnLatency,
+  logIntakeVoiceSttPath,
+  type IntakeVoiceSttPath,
+} from "@/lib/client-intake/intake-analytics";
 import { classifyPublicIntakeTurnError } from "@/lib/client-intake/public-turn-errors";
 import {
   CLIENT_INTAKE_UNAVAILABLE_MESSAGE,
@@ -13,6 +18,8 @@ import {
 export type PublicIntakeTurnInput = {
   narrative?: string;
   answer?: { questionId: string; answer: string };
+  /** Optional client telemetry for voice path (browser STT vs typed). */
+  voiceSttPath?: IntakeVoiceSttPath;
 };
 
 export type PublicIntakeTurnResult =
@@ -52,8 +59,27 @@ export async function executePublicIntakeTurn(
   }
 
   try {
+    const turnStarted = Date.now();
     const wasPending = link.status === "PENDING";
     const result = await runClientIntakeTurn(link, { narrative, answer });
+
+    if (input.voiceSttPath) {
+      await logIntakeVoiceSttPath(link.organizationId, link.createdByUserId, input.voiceSttPath, {
+        linkId: link.id,
+        caseId: link.caseId,
+      });
+    } else if (narrative && !answer) {
+      await logIntakeVoiceSttPath(link.organizationId, link.createdByUserId, "typed", {
+        linkId: link.id,
+        caseId: link.caseId,
+      });
+    }
+
+    await logIntakeTurnLatency(link.organizationId, link.createdByUserId, Date.now() - turnStarted, {
+      linkId: link.id,
+      caseId: link.caseId,
+      complete: result.complete,
+    });
 
     if (wasPending) {
       await logAnalyticsEvent(
