@@ -1,4 +1,5 @@
 import {
+  hasOtpCode,
   renderBulletList,
   renderCalloutBanner,
   renderDocketSummaryCard,
@@ -7,6 +8,7 @@ import {
   renderOtpCodeCard,
   renderParagraph,
   renderPrimaryButton,
+  renderQuotedExcerpt,
   renderStepList,
   type DocketRow,
 } from "./layout.ts";
@@ -29,7 +31,15 @@ export type EmailTemplateId =
   | "client_intake_invite"
   | "client_intake_completed"
   | "task_assigned"
-  | "draft_comment_mention";
+  | "draft_comment_mention"
+  | "security_notice";
+
+export type SecurityNoticeActionType =
+  | "password_changed_notification"
+  | "email_changed_notification"
+  | "phone_changed_notification"
+  | "mfa_factor_enrolled_notification"
+  | "mfa_factor_unenrolled_notification";
 
 export interface EmailTemplateMeta {
   id: EmailTemplateId;
@@ -130,6 +140,14 @@ export const EMAIL_TEMPLATE_CATALOG: EmailTemplateMeta[] = [
     trigger: "@mention in brief review comment",
     description: "Notifies a teammate when they are tagged in a draft review comment.",
   },
+  {
+    id: "security_notice",
+    name: "Account Security Notice",
+    category: "Auth",
+    trigger: "Supabase security notification emails",
+    description:
+      "Automated notices when passwords, emails, phone numbers, or MFA settings change.",
+  },
 ];
 
 function firstNameFrom(name?: string | null): string | null {
@@ -170,9 +188,9 @@ export function renderMagicLinkEmail(
       "Use the secure link below to sign straight into your Lawstack litigation workspace—no password required.",
     ),
     renderPrimaryButton("Sign in to Lawstack", params.actionUrl, "brand"),
-    params.otpCode
+    hasOtpCode(params.otpCode)
       ? renderOtpCodeCard(
-          params.otpCode,
+          params.otpCode!,
           "One-time sign-in code",
           "Valid for a single sign-in and expires automatically.",
         )
@@ -241,9 +259,9 @@ export function renderConfirmSignupEmail(
       `${greeting} Confirm your email address to activate your litigation workspace${orgPhrase} and keep every matter isolated to your team.`,
     ),
     renderPrimaryButton("Confirm email address", params.actionUrl, "navy"),
-    params.otpCode
+    hasOtpCode(params.otpCode)
       ? renderOtpCodeCard(
-          params.otpCode,
+          params.otpCode!,
           "Verification code",
           "If prompted, enter this code to complete verification.",
         )
@@ -317,9 +335,9 @@ export function renderResetPasswordEmail(
       "We received a request to reset the password on your Lawstack account. Select the button below to choose a new password.",
     ),
     renderPrimaryButton("Choose a new password", params.actionUrl, "navy"),
-    params.otpCode
+    hasOtpCode(params.otpCode)
       ? renderOtpCodeCard(
-          params.otpCode,
+          params.otpCode!,
           "Password reset code",
           "For use only if prompted during password recovery.",
         )
@@ -463,9 +481,9 @@ export function renderEmailChangeEmail(
     ),
     rows.length > 0 ? renderDocketSummaryCard("Email Update", rows) : "",
     renderPrimaryButton("Confirm email update", params.actionUrl, "navy"),
-    params.otpCode
+    hasOtpCode(params.otpCode)
       ? renderOtpCodeCard(
-          params.otpCode,
+          params.otpCode!,
           "Confirmation code",
           "Use this code if prompted during email verification.",
         )
@@ -969,7 +987,7 @@ export function renderDraftCommentMentionEmail(
       `You were tagged in a review comment${sectionBit} on ${params.draftTitle}.`,
     ),
     renderDocketSummaryCard("Draft Comment", rows),
-    renderCalloutBanner(params.commentExcerpt.trim(), "info"),
+    renderQuotedExcerpt(params.commentExcerpt),
     renderPrimaryButton("Open draft review", reviewUrl, "navy"),
   ].join("");
 
@@ -1004,6 +1022,93 @@ export function renderDraftCommentMentionEmail(
       recipientEmail: params.recipientEmail,
       siteUrl: params.siteUrl,
       partnerLabel: params.firmName?.trim() || undefined,
+    }),
+    text: textLines.join("\n"),
+  };
+}
+
+// ─── 12. Supabase security notification emails ────────────────────────────
+
+const SECURITY_NOTICE_COPY: Record<
+  SecurityNoticeActionType,
+  { subject: string; headline: string; body: string }
+> = {
+  password_changed_notification: {
+    subject: "Your Lawstack password was changed",
+    headline: "Your password was updated",
+    body: "This is a confirmation that the password on your Lawstack account was recently changed.",
+  },
+  email_changed_notification: {
+    subject: "Your Lawstack email address was changed",
+    headline: "Your sign-in email was updated",
+    body: "This is a confirmation that the email address associated with your Lawstack account was updated.",
+  },
+  phone_changed_notification: {
+    subject: "Your Lawstack phone number was changed",
+    headline: "Your phone number was updated",
+    body: "This is a confirmation that the phone number on your Lawstack account was updated.",
+  },
+  mfa_factor_enrolled_notification: {
+    subject: "Multi-factor authentication enabled on Lawstack",
+    headline: "Multi-factor authentication enabled",
+    body: "A new multi-factor authentication method was enrolled on your Lawstack account.",
+  },
+  mfa_factor_unenrolled_notification: {
+    subject: "Multi-factor authentication updated on Lawstack",
+    headline: "Multi-factor authentication removed",
+    body: "A multi-factor authentication method was removed from your Lawstack account.",
+  },
+};
+
+export interface SecurityNoticeEmailParams {
+  actionType: SecurityNoticeActionType | string;
+  recipientEmail?: string;
+  siteUrl: string;
+}
+
+export function renderSecurityNoticeEmail(
+  params: SecurityNoticeEmailParams,
+): RenderedEmail {
+  const cleanSiteUrl = params.siteUrl.replace(/\/$/, "");
+  const recoveryUrl = `${cleanSiteUrl}/forgot-password`;
+  const info =
+    SECURITY_NOTICE_COPY[params.actionType as SecurityNoticeActionType] ?? {
+      subject: "Security notice for your Lawstack account",
+      headline: "Account security update",
+      body: "A security-related update was made to your Lawstack account.",
+    };
+
+  const bodyHtml = [
+    renderParagraph(info.body),
+    renderPrimaryButton("Reset your password", recoveryUrl, "navy"),
+    renderCalloutBanner(
+      "If you did not make this change, reset your password immediately and contact your workspace administrator.",
+      "security",
+    ),
+  ].join("");
+
+  const textLines = [
+    info.subject,
+    "",
+    info.body,
+    "",
+    `If you did not make this change, reset your password immediately: ${recoveryUrl}`,
+    "",
+    "Lawstack · Facts first. Filings that hold up.",
+  ];
+
+  return {
+    subject: info.subject,
+    previewText: info.body,
+    html: renderEmailLayout({
+      previewText: info.body,
+      badge: "Security Notice",
+      kicker: "Account Activity",
+      headline: info.headline,
+      bodyHtml,
+      footerNote: "Automated security alert from Lawstack.",
+      recipientEmail: params.recipientEmail,
+      siteUrl: cleanSiteUrl,
     }),
     text: textLines.join("\n"),
   };
@@ -1046,6 +1151,7 @@ export function renderSampleEmail(
         actionUrl: `${base}/auth/callback?token_hash=sample_preview_token&type=invite&next=%2Fdashboard`,
         orgName: "Vance & Mercer LLP",
         inviterEmail: "partner@vancemercer.com",
+        roleLabel: "End User · Lawyer",
         recipientEmail,
         siteUrl: base,
       });
@@ -1128,6 +1234,12 @@ export function renderSampleEmail(
         authorEmail: "partner@vancemercer.com",
         recipientEmail,
         firmName: "Vance & Mercer LLP",
+        siteUrl: base,
+      });
+    case "security_notice":
+      return renderSecurityNoticeEmail({
+        actionType: "password_changed_notification",
+        recipientEmail,
         siteUrl: base,
       });
   }

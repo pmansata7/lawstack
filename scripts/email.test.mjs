@@ -11,9 +11,12 @@ import {
 import {
   EMAIL_TEMPLATE_CATALOG,
   renderClientIntakeInviteEmail,
+  renderDraftCommentMentionEmail,
   renderMagicLinkEmail,
+  renderSecurityNoticeEmail,
   renderSampleEmail,
 } from "../src/lib/email/templates.ts";
+import { hasOtpCode } from "../src/lib/email/layout.ts";
 import {
   buildEmailsForSupabaseAuthHook,
   buildSupabaseAuthActionUrl,
@@ -74,7 +77,7 @@ describe("email layout helpers", () => {
 
 describe("branded Lawstack email templates", () => {
   it("renders all catalog templates with Lawstack branding, dark-mode safety, and plain-text fallbacks", () => {
-    assert.equal(EMAIL_TEMPLATE_CATALOG.length, 11);
+    assert.equal(EMAIL_TEMPLATE_CATALOG.length, 12);
 
     for (const meta of EMAIL_TEMPLATE_CATALOG) {
       const rendered = renderSampleEmail(
@@ -144,6 +147,53 @@ describe("branded Lawstack email templates", () => {
       ),
     );
     assert.ok(email.text.includes("66188050"));
+  });
+
+  it("omits OTP blocks when Supabase sends no token", () => {
+    assert.equal(hasOtpCode(undefined), false);
+    assert.equal(hasOtpCode(""), false);
+    assert.equal(hasOtpCode("   "), false);
+    const email = renderMagicLinkEmail({
+      actionUrl: "https://lawstack.ai/auth/callback?token_hash=abc&type=magiclink",
+      recipientEmail: "counsel@firm.com",
+      siteUrl: "https://lawstack.ai",
+    });
+    assert.equal(email.html.includes("One-time sign-in code"), false);
+    assert.equal(email.text.includes("One-time code"), false);
+  });
+
+  it("escapes untrusted text in draft comment mention emails", () => {
+    const email = renderDraftCommentMentionEmail({
+      caseId: "case-1",
+      caseTitle: "Test v. Defendant",
+      draftTitle: "Complaint",
+      commentExcerpt: '<img src=x onerror=alert(1)> @you',
+      authorEmail: "partner@firm.com",
+      recipientEmail: "assoc@firm.com",
+      siteUrl: "https://lawstack.ai",
+    });
+    assert.equal(email.html.includes("<img src=x"), false);
+    assert.ok(email.html.includes("&lt;img src=x"));
+  });
+
+  it("renders all Supabase security notification variants with recovery CTA", () => {
+    const types = [
+      "password_changed_notification",
+      "email_changed_notification",
+      "phone_changed_notification",
+      "mfa_factor_enrolled_notification",
+      "mfa_factor_unenrolled_notification",
+    ];
+    for (const actionType of types) {
+      const email = renderSecurityNoticeEmail({
+        actionType,
+        recipientEmail: "owner@firm.com",
+        siteUrl: "https://lawstack.ai",
+      });
+      assert.ok(email.subject.length > 10);
+      assert.ok(email.html.includes("Reset your password"));
+      assert.ok(email.html.includes("https://lawstack.ai/forgot-password"));
+    }
   });
 
   it("escapes untrusted firm/client strings in client intake invitations", () => {
