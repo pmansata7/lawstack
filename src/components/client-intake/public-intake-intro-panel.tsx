@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, Lock, Mic, FileText, Users } from "lucide-react";
+import { ChevronDown, Link2, Lock, ListChecks, Mic, Users } from "lucide-react";
 import { ExplainerVideo } from "@/components/landing/explainer-video";
 
 const INTAKE_VIDEO = {
@@ -11,22 +11,28 @@ const INTAKE_VIDEO = {
 
 const STEPS = [
   {
-    icon: Mic,
-    title: "Share your story",
+    icon: Link2,
+    title: "Open your secure link",
     description:
-      "Talk or type what happened. No account, no call queue—just you and this form.",
+      "No account to create. Only your firm's workspace can access what you submit.",
   },
   {
-    icon: FileText,
-    title: "Add what you have",
+    icon: Mic,
+    title: "Tell your story",
     description:
-      "Dates, names, amounts, and documents help your team build the record faster.",
+      "Use Talk or Type. Start with what happened; the welcome guide kicks off the thread.",
+  },
+  {
+    icon: ListChecks,
+    title: "Follow-ups & uploads",
+    description:
+      "Guided questions with a progress bar. Add documents when your firm enables uploads.",
   },
   {
     icon: Users,
-    title: "Your firm takes it from here",
+    title: "Your firm reviews",
     description:
-      "Answers go straight to your legal team for this matter—not a third-party lead broker.",
+      "Answers land in your matter. Counsel reaches out only if something else is needed.",
   },
 ] as const;
 
@@ -76,7 +82,7 @@ export function PublicIntakeIntroPanel({
           src={INTAKE_VIDEO.src}
           poster={INTAKE_VIDEO.poster}
           title="How Lawstack client intake works"
-          description="About 30 seconds · private to your firm"
+          description="About one minute · four-step intake walkthrough"
           className="w-full"
         />
 

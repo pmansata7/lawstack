@@ -92,20 +92,28 @@ build_workflow() {
 build_intake() {
   local audio="$ROOT/audio/intake.wav"
   [[ -f "$audio" ]] || { echo "Missing $audio (Runway TTS — see scripts.md §4)"; return 1; }
+  for n in 01 02 03 04; do
+    [[ -f "$ROOT/lawstack-intake-step-${n}.png" ]] || {
+      echo "Missing $ROOT/lawstack-intake-step-${n}.png — run: node docs/marketing/explainer-videos/render-intake-slides.mjs"
+      return 1
+    }
+  done
   local total
   total=$(dur_audio "$audio")
-  local d1 d2
-  d1=$(python3 -c "print(round($total*0.45, 3))")
-  d2=$(python3 -c "print(round($total-$d1, 3))")
+  local d
+  d=$(python3 -c "print(round($total/4, 3))")
   local tmp="$ROOT/.tmp-intake"
   mkdir -p "$tmp"
-  slide_video "$ROOT/lawstack-features.png" "$d1" "$tmp/s1.mp4"
-  slide_video "$ROOT/lawstack-workflow.png" "$d2" "$tmp/s2.mp4"
-  printf "file '%s'\nfile '%s'\n" "$tmp/s1.mp4" "$tmp/s2.mp4" >"$tmp/list.txt"
+  slide_video "$ROOT/lawstack-intake-step-01.png" "$d" "$tmp/s1.mp4"
+  slide_video "$ROOT/lawstack-intake-step-02.png" "$d" "$tmp/s2.mp4"
+  slide_video "$ROOT/lawstack-intake-step-03.png" "$d" "$tmp/s3.mp4"
+  slide_video "$ROOT/lawstack-intake-step-04.png" "$d" "$tmp/s4.mp4"
+  printf "file '%s'\nfile '%s'\nfile '%s'\nfile '%s'\n" \
+    "$tmp/s1.mp4" "$tmp/s2.mp4" "$tmp/s3.mp4" "$tmp/s4.mp4" >"$tmp/list.txt"
   concat_slides "$tmp/list.txt" "$tmp/slides.mp4"
   mux_audio "$tmp/slides.mp4" "$audio" "$OUT/lawstack-explainer-intake.mp4"
   ffmpeg -y -hide_banner -loglevel error \
-    -i "$ROOT/lawstack-features.png" -vf "scale=${W}:${H}" -frames:v 1 -q:v 3 \
+    -i "$ROOT/lawstack-intake-step-01.png" -vf "scale=${W}:${H}" -frames:v 1 -q:v 3 \
     "$OUT/poster-intake.jpg"
 }
 

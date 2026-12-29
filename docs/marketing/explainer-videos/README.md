@@ -9,7 +9,7 @@ Produced from live [lawstack.fyi](https://lawstack.fyi) screenshots and Runway n
 | `/marketing/explainer-videos/lawstack-explainer-overview.mp4` | ~54s | Homepage / YouTube product overview |
 | `/marketing/explainer-videos/lawstack-explainer-workflow.mp4` | ~42s | “Five stops” workflow section |
 | `/marketing/explainer-videos/lawstack-explainer-hook.mp4` | ~17s | LinkedIn, Meta, vertical crops |
-| `/marketing/explainer-videos/lawstack-explainer-intake.mp4` | ~32s | Public client intake sidebar |
+| `/marketing/explainer-videos/lawstack-explainer-intake.mp4` | ~55s | Public client intake — four-step process walkthrough |
 
 Scripts: [`scripts.md`](./scripts.md)
 
@@ -17,6 +17,7 @@ Scripts: [`scripts.md`](./scripts.md)
 
 ```bash
 # Narration WAVs live in audio/ (or replace with new takes).
+# Intake slides: node docs/marketing/explainer-videos/render-intake-slides.mjs
 docs/marketing/explainer-videos/build-videos.sh
 ```
 
