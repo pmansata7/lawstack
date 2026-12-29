@@ -133,8 +133,8 @@ export async function POST(
         ?.map((s) => `${s.heading}\n\n${s.body}`)
         .join("\n\n---\n\n") ?? "";
 
-    const [saved] = await Promise.all([
-      prisma.draft.create({
+    const saved = await prisma.$transaction(async (tx) => {
+      const draftRow = await tx.draft.create({
         data: {
           caseId: id,
           type: draftType as DraftType,
@@ -148,12 +148,13 @@ export async function POST(
           version: existingDrafts + 1,
           status: "DRAFT",
         },
-      }),
-      prisma.case.update({
+      });
+      await tx.case.update({
         where: { id },
         data: { status: "DRAFTING" },
-      }),
-    ]);
+      });
+      return draftRow;
+    });
 
     const logRun = () =>
       logAnalyticsEvent(session.orgId, session.id, "draft.generated", {
