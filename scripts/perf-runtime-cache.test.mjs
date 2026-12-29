@@ -35,6 +35,39 @@ describe("Prisma PgBouncer connection pooling", () => {
       else process.env.VERCEL = prevVercel;
     }
   });
+
+  it("defaults to connection_limit=5 on AWS Lambda for pooler URLs", () => {
+    const prevVercel = process.env.VERCEL;
+    const prevLambda = process.env.AWS_LAMBDA_FUNCTION_NAME;
+    delete process.env.VERCEL;
+    process.env.AWS_LAMBDA_FUNCTION_NAME = "lawstack-fn";
+    try {
+      const normalized = normalizeRuntimeDatabaseUrl(
+        "postgresql://postgres.ref:pw@aws-0-us-west-1.pooler.supabase.com:6543/postgres",
+      );
+      const parsed = new URL(normalized);
+      assert.equal(parsed.searchParams.get("pgbouncer"), "true");
+      assert.equal(parsed.searchParams.get("connection_limit"), "5");
+    } finally {
+      if (prevVercel === undefined) delete process.env.VERCEL;
+      else process.env.VERCEL = prevVercel;
+      if (prevLambda === undefined) delete process.env.AWS_LAMBDA_FUNCTION_NAME;
+      else process.env.AWS_LAMBDA_FUNCTION_NAME = prevLambda;
+    }
+  });
+
+  it("leaves non-pooler direct Postgres URLs unchanged and handles malformed URLs safely", () => {
+    const prevVercel = process.env.VERCEL;
+    process.env.VERCEL = "1";
+    try {
+      const direct = "postgresql://postgres:pw@db.example.com:5432/postgres";
+      assert.equal(normalizeRuntimeDatabaseUrl(direct), direct);
+      assert.equal(normalizeRuntimeDatabaseUrl("not-a-valid-url"), "not-a-valid-url");
+    } finally {
+      if (prevVercel === undefined) delete process.env.VERCEL;
+      else process.env.VERCEL = prevVercel;
+    }
+  });
 });
 
 describe("Zero-SDK AI provider config split & lazy SDK imports", () => {

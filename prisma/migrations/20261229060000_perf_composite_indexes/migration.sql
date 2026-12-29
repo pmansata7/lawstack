@@ -1,5 +1,6 @@
 -- Composite indexes matching hot workspace, case, intake, settings, and admin query patterns.
 -- Idempotent (IF NOT EXISTS) so both Supabase SQL push and Prisma migrate deploy succeed cleanly.
+-- Rollback: safe to revert via `DROP INDEX IF EXISTS "<index_name>";` for each index below (no table or data changes).
 
 CREATE INDEX IF NOT EXISTS "collaborations_user_id_case_id_idx"
   ON "collaborations" ("user_id", "case_id");
