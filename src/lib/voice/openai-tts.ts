@@ -48,7 +48,8 @@ export async function synthesizeSpeechMp3(
   return Buffer.from(arrayBuffer);
 }
 
-export async function synthesizeSpeechMp3ReadableStream(
+/** Stream MP3 bytes for progressive playback in the browser. */
+export async function synthesizeSpeechMp3Stream(
   _organizationId: string,
   text: string,
 ): Promise<ReadableStream<Uint8Array>> {
@@ -56,10 +57,19 @@ export async function synthesizeSpeechMp3ReadableStream(
   const response = await client.audio.speech.create(baseSpeechParams(text));
   const body = response.body;
   if (!body) {
-    throw new Error("TTS response had no body");
+    const buf = await synthesizeSpeechMp3(_organizationId, text);
+    return new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(buf));
+        controller.close();
+      },
+    });
   }
   if (typeof (body as ReadableStream<Uint8Array>).getReader === "function") {
     return body as ReadableStream<Uint8Array>;
   }
   return Readable.toWeb(body as unknown as Readable) as ReadableStream<Uint8Array>;
 }
+
+/** @deprecated Use synthesizeSpeechMp3Stream */
+export const synthesizeSpeechMp3ReadableStream = synthesizeSpeechMp3Stream;

@@ -5,7 +5,7 @@ import {
 } from "@/lib/client-intake/validate-link";
 import { checkRateLimit } from "@/lib/rate-limit";
 import {
-  synthesizeSpeechMp3ReadableStream,
+  synthesizeSpeechMp3Stream,
   TextToSpeechNotConfiguredError,
 } from "@/lib/voice/openai-tts";
 
@@ -41,7 +41,7 @@ export async function POST(
   }
 
   try {
-    const stream = await synthesizeSpeechMp3ReadableStream(link.organizationId, text);
+    const stream = await synthesizeSpeechMp3Stream(link.organizationId, text);
     return new NextResponse(stream, {
       status: 200,
       headers: {
