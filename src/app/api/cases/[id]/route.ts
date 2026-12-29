@@ -30,7 +30,11 @@ export async function DELETE(
 
     const caseRow = await prisma.case.findFirst({
       where: caseByIdWhere(session, id),
-      select: { title: true },
+      select: {
+        title: true,
+        organizationId: true,
+        evidence: { select: { fileUrl: true } },
+      },
     });
     if (!caseRow) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -43,7 +47,9 @@ export async function DELETE(
       );
     }
 
-    const deleted = await deleteCaseForOrganization(id, session.orgId);
+    const deleted = await deleteCaseForOrganization(id, caseRow.organizationId, {
+      preloadedEvidenceUrls: caseRow.evidence.map((e) => e.fileUrl),
+    });
     if (!deleted) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }

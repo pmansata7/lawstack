@@ -5,6 +5,11 @@ import {
   canEditOrganizationDetails,
   parseOrganizationDetailsPatch,
 } from "@/lib/settings/organization-details";
+import { firmIntakeAbsoluteUrl } from "@/lib/client-intake/firm-intake-url";
+import {
+  getTwilioPhoneNumber,
+  isTwilioVoiceConfigured,
+} from "@/lib/client-intake/voice-config";
 
 export async function GET(req: NextRequest) {
   const session = await getSessionFromRequest(req);
@@ -19,6 +24,8 @@ export async function GET(req: NextRequest) {
       name: true,
       type: true,
       website: true,
+      intakeSlug: true,
+      publicIntakeEnabled: true,
       _count: {
         select: {
           members: true,
@@ -34,6 +41,9 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  const origin = req.nextUrl.origin;
+  const slug = org.intakeSlug;
+
   return NextResponse.json({
     organization: {
       id: org.id,
@@ -41,6 +51,18 @@ export async function GET(req: NextRequest) {
       type: org.type,
       website: org.website,
       memberCount: org._count.members,
+    },
+    intake: {
+      intakeSlug: slug,
+      publicIntakeEnabled: org.publicIntakeEnabled,
+      publicUrl:
+        slug && org.publicIntakeEnabled
+          ? firmIntakeAbsoluteUrl(slug, origin)
+          : null,
+      voice: {
+        enabled: isTwilioVoiceConfigured(),
+        phoneNumber: getTwilioPhoneNumber(),
+      },
     },
     canEdit: canEditOrganizationDetails(session.role, session.isSuperAdmin),
   });

@@ -41,14 +41,14 @@ export function WorkspaceNavigationProgress() {
       }
 
       if (url.origin !== window.location.origin) return;
-      if (url.pathname === pathname) return;
+      if (url.pathname === previousPath.current) return;
 
       setActive(true);
     };
 
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
-  }, [pathname]);
+  }, []);
 
   return (
     <div

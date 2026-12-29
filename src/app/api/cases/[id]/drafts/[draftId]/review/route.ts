@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { caseByIdWhere } from "@/lib/cases/case-access";
@@ -10,6 +10,8 @@ import { parseAiJson, resolveOrgAiProvider } from "@/lib/drafting/resolve-ai-pro
 import { logAnalyticsEvent } from "@/lib/analytics/log-event";
 import type { Prisma } from "@prisma/client";
 
+export const maxDuration = 60;
+
 export async function POST(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string; draftId: string }> },
@@ -19,31 +21,37 @@ export async function POST(
 
   const { id, draftId } = await params;
 
-  const draft = await prisma.draft.findFirst({
-    where: { id: draftId, case: caseByIdWhere(session, id) },
-  });
-  if (!draft) return NextResponse.json({ error: "Not found" }, { status: 404 });
-
-  const caseData = await prisma.case.findFirst({
-    where: caseByIdWhere(session, id),
-  });
-  const latestAnalysis = await prisma.legalAnalysis.findFirst({
-    where: { caseId: id },
-    orderBy: { createdAt: "desc" },
-  });
-
-  const sections = (draft.sections as Array<{ heading: string; body: string }>) ?? [];
-
   try {
-    const provider = await resolveOrgAiProvider(session.orgId);
+    const [draft, latestAnalysis, provider] = await Promise.all([
+      prisma.draft.findFirst({
+        where: { id: draftId, case: caseByIdWhere(session, id) },
+        select: {
+          id: true,
+          type: true,
+          sections: true,
+          case: { select: { title: true, jurisdiction: true } },
+        },
+      }),
+      prisma.legalAnalysis.findFirst({
+        where: { case: caseByIdWhere(session, id) },
+        orderBy: { createdAt: "desc" },
+        select: { elementMapping: true },
+      }),
+      resolveOrgAiProvider(session.orgId),
+    ]);
+
+    if (!draft) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+    const sections = (draft.sections as Array<{ heading: string; body: string }>) ?? [];
+
     const result = await provider.generateCompletion(
       [
         { role: "system", content: buildDraftReviewSystemPrompt() },
         {
           role: "user",
           content: buildDraftReviewUserPrompt({
-            caseTitle: caseData?.title ?? "Matter",
-            jurisdiction: caseData?.jurisdiction ?? "",
+            caseTitle: draft.case?.title ?? "Matter",
+            jurisdiction: draft.case?.jurisdiction ?? "",
             draftType: draft.type,
             sections,
             elementMapping: latestAnalysis?.elementMapping,
@@ -63,11 +71,17 @@ export async function POST(
       },
     });
 
-    await logAnalyticsEvent(session.orgId, session.id, "draft.review_run", {
-      caseId: id,
-      draftId,
-      score: (report as { overallScore?: number }).overallScore,
-    });
+    const logRun = () =>
+      logAnalyticsEvent(session.orgId, session.id, "draft.review_run", {
+        caseId: id,
+        draftId,
+        score: (report as { overallScore?: number }).overallScore,
+      });
+    try {
+      after(logRun);
+    } catch {
+      void logRun();
+    }
 
     return NextResponse.json({ draft: updated, report });
   } catch (error) {

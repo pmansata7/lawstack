@@ -13,6 +13,30 @@ type DashboardHomePayload = {
   loadError: string | null;
 };
 
+const HOME_CACHE_TTL_MS = 30_000;
+const homeCacheByOrg = new Map<
+  string,
+  { payload: DashboardHomePayload; expiresAt: number }
+>();
+
+export function invalidateDashboardHomeCache(orgId?: string): void {
+  if (orgId) {
+    homeCacheByOrg.delete(orgId);
+  } else {
+    homeCacheByOrg.clear();
+  }
+}
+
+function readCachedHome(orgId: string): DashboardHomePayload | null {
+  const entry = homeCacheByOrg.get(orgId);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    homeCacheByOrg.delete(orgId);
+    return null;
+  }
+  return entry.payload;
+}
+
 export function DashboardHomeView({
   orgId,
   orgName,
@@ -28,10 +52,15 @@ export function DashboardHomeView({
   isSuperAdmin: boolean;
   canInviteTeammates: boolean;
 }) {
-  const [payload, setPayload] = useState<DashboardHomePayload | null>(null);
+  const [payload, setPayload] = useState<DashboardHomePayload | null>(() =>
+    readCachedHome(orgId),
+  );
 
   useEffect(() => {
     let cancelled = false;
+    // Start downloading the lazy view chunk concurrently with the API request.
+    void import("@/components/dashboard/signed-in-landing");
+
     void (async () => {
       try {
         const headers = await getAuthFetchHeaders();
@@ -56,12 +85,17 @@ export function DashboardHomeView({
           return;
         }
         const cases = data.cases ?? [];
-        setPayload({
+        const next: DashboardHomePayload = {
           cases,
           totalCaseCount: data.totalCaseCount ?? cases.length,
           truncated: Boolean(data.truncated),
           loadError: null,
+        };
+        homeCacheByOrg.set(orgId, {
+          payload: next,
+          expiresAt: Date.now() + HOME_CACHE_TTL_MS,
         });
+        setPayload(next);
       } catch {
         if (!cancelled) {
           setPayload({
@@ -76,7 +110,7 @@ export function DashboardHomeView({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [orgId]);
 
   if (!payload) {
     return (

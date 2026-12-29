@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { caseByIdWhere } from "@/lib/cases/case-access";
@@ -58,21 +58,29 @@ export async function POST(
     assigneeEmail.includes("@") &&
     assigneeEmail.toLowerCase() !== session.email.toLowerCase()
   ) {
+    const siteUrl = req.nextUrl.origin;
+    const sendMail = async () => {
+      try {
+        await sendTaskAssignedEmail({
+          to: assigneeEmail,
+          caseId: matter.id,
+          caseTitle: matter.title,
+          taskTitle: task.title,
+          taskDescription: task.description,
+          claimElement: task.claimElement,
+          dueDate: task.dueDate,
+          assignedByEmail: session.email,
+          firmName: session.orgName,
+          siteUrl,
+        });
+      } catch (emailError) {
+        console.error("[email] Task assignment email failed:", emailError);
+      }
+    };
     try {
-      await sendTaskAssignedEmail({
-        to: assigneeEmail,
-        caseId: matter.id,
-        caseTitle: matter.title,
-        taskTitle: task.title,
-        taskDescription: task.description,
-        claimElement: task.claimElement,
-        dueDate: task.dueDate,
-        assignedByEmail: session.email,
-        firmName: session.orgName,
-        siteUrl: req.nextUrl.origin,
-      });
-    } catch (emailError) {
-      console.error("[email] Task assignment email failed:", emailError);
+      after(sendMail);
+    } catch {
+      void sendMail();
     }
   }
 

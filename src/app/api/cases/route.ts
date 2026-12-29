@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth/session-from-request";
 import { prisma } from "@/lib/prisma";
 import type { CaseCourtType } from "@/lib/legal/claim-templates";
@@ -92,16 +92,24 @@ export async function POST(req: NextRequest) {
       claims,
     });
 
-    await logAnalyticsEvent(session.orgId, session.id, "case.created", {
-      courtType,
-      partyRole,
-    });
-
-    await updateWorkspaceOnboarding(session.id, session.orgId, {
-      markStep: "open_matter",
-    }).catch((err) => {
-      console.warn("Onboarding step update skipped:", err);
-    });
+    const runPostCreate = async () => {
+      await Promise.all([
+        logAnalyticsEvent(session.orgId, session.id, "case.created", {
+          courtType,
+          partyRole,
+        }),
+        updateWorkspaceOnboarding(session.id, session.orgId, {
+          markStep: "open_matter",
+        }).catch((err) => {
+          console.warn("Onboarding step update skipped:", err);
+        }),
+      ]);
+    };
+    try {
+      after(runPostCreate);
+    } catch {
+      void runPostCreate();
+    }
 
     return NextResponse.json({ caseId: newCase.id, case: newCase });
   } catch (error) {

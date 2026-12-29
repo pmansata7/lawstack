@@ -109,7 +109,10 @@ export function DashboardSidebar({
 }: DashboardSidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { aiReady, loaded: aiLoaded } = useWorkspaceAiSummary(orgId);
+  const { aiReady, loaded: aiLoaded } = useWorkspaceAiSummary(
+    orgId,
+    isSuperAdmin,
+  );
 
   const handleLogout = async () => {
     const supabase = createSupabaseBrowserClient();
@@ -158,7 +161,7 @@ export function DashboardSidebar({
           asChild
           className="h-9.5 w-full justify-center rounded-lg bg-white text-[13px] font-semibold text-navy-950 shadow-xs hover:bg-brand-50"
         >
-          <Link href="/dashboard/cases/new" prefetch onClick={onNavigate}>
+          <Link href="/dashboard/cases/new" onClick={onNavigate}>
             <Plus className="h-4 w-4" />
             New matter
           </Link>
@@ -178,7 +181,6 @@ export function DashboardSidebar({
               <Link
                 key={item.href}
                 href={item.href}
-                prefetch
                 onClick={onNavigate}
                 aria-current={active ? "page" : undefined}
                 className={cn(

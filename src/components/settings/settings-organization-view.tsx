@@ -5,7 +5,10 @@ import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { getAuthFetchHeaders } from "@/lib/auth/auth-fetch-headers";
 import { OrgDetailsSettings } from "@/components/settings/org-details-settings";
-import { OrgPublicIntakeSettings } from "@/components/settings/org-public-intake-settings";
+import {
+  OrgPublicIntakeSettings,
+  type OrgIntakeSettings,
+} from "@/components/settings/org-public-intake-settings";
 import { ScopeBadge } from "@/components/settings/scope-badge";
 import type { OrganizationTypeValue } from "@/lib/settings/organization-details";
 
@@ -24,6 +27,7 @@ export function SettingsOrganizationView({
   fallbackOrgName: string;
 }) {
   const [org, setOrg] = useState<OrganizationPayload | null>(null);
+  const [intake, setIntake] = useState<OrgIntakeSettings | null>(null);
   const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
@@ -41,9 +45,11 @@ export function SettingsOrganizationView({
         }
         const data = (await res.json()) as {
           organization?: OrganizationPayload;
+          intake?: OrgIntakeSettings;
         };
         if (!cancelled && data.organization) {
           setOrg(data.organization);
+          setIntake(data.intake ?? null);
         } else if (!cancelled) {
           setLoadError(true);
         }
@@ -109,7 +115,10 @@ export function SettingsOrganizationView({
               memberCount={org.memberCount}
               canEdit={canEdit}
             />
-            <OrgPublicIntakeSettings canEdit={canEdit} />
+            <OrgPublicIntakeSettings
+              canEdit={canEdit}
+              initialSettings={intake}
+            />
           </>
         ) : null}
       </div>

@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   Check,
   Copy,
@@ -110,7 +109,6 @@ export function TeamAccessPanel({
   initialMembers,
   initialInvitations,
 }: TeamAccessPanelProps) {
-  const router = useRouter();
   const [members, setMembers] = useState<TeamMemberRow[]>(initialMembers);
   const [invitations, setInvitations] =
     useState<TeamInvitationRow[]>(initialInvitations);
@@ -225,7 +223,6 @@ export function TeamAccessPanel({
           `Invitation created for ${created.email} — share the invite link below`,
         );
       }
-      router.refresh();
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Could not send invitation.";
@@ -259,7 +256,6 @@ export function TeamAccessPanel({
       } else {
         toast.success("Invitation link refreshed — copy and share it directly");
       }
-      router.refresh();
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Failed to resend invitation.",
@@ -290,7 +286,6 @@ export function TeamAccessPanel({
         ),
       );
       toast.success("Invitation revoked");
-      router.refresh();
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Failed to revoke invitation.",
@@ -322,7 +317,6 @@ export function TeamAccessPanel({
       toast.success(
         `Updated ${updated.email} to ${formatOrgRoleDisplay(updated.role)}`,
       );
-      router.refresh();
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Failed to update member role.",
@@ -347,7 +341,6 @@ export function TeamAccessPanel({
       }
       setMembers((prev) => prev.filter((m) => m.id !== member.id));
       toast.success(`Removed ${member.email} from ${orgName}`);
-      router.refresh();
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Failed to remove member.",

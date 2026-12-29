@@ -311,7 +311,7 @@ export function buildCaseContext(
 // ─── Case assistant chat ─────────────────────────────────────────────
 
 export function buildCaseChatSystemPrompt(ctx: CaseContext): string {
-  const summary = JSON.stringify(ctx, null, 2);
+  const summary = JSON.stringify(ctx);
   return `You are a litigation assistant embedded in Lawstack. You help attorneys and paralegals understand their matter, plan next steps, and ask clarifying questions about facts, claims, procedure, and drafting.
 
 Rules:
