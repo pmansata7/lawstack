@@ -1,16 +1,7 @@
-"use client";
-
-import { useState } from "react";
 import Link from "next/link";
-import { Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/brand/logo";
-import {
-  Sheet,
-  SheetContent,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
+import { NavbarMobileMenu } from "@/components/landing/navbar-mobile-menu";
 
 const NAV_LINKS = [
   { href: "/#how-it-works", label: "Process" },
@@ -19,67 +10,11 @@ const NAV_LINKS = [
 ];
 
 export function Navbar() {
-  const [mobileOpen, setMobileOpen] = useState(false);
-
   return (
     <header className="sticky top-0 z-50 border-b border-navy-950/[0.06] bg-paper pt-[env(safe-area-inset-top)]">
       <div className="container-x flex h-15 items-center justify-between gap-2 sm:h-16">
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-          <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-            <SheetTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Open navigation menu"
-                  className="-ml-1.5 shrink-0 text-navy-950 hover:bg-tint md:hidden"
-                />
-              }
-            >
-              <Menu className="h-5 w-5" />
-            </SheetTrigger>
-            <SheetContent
-              side="left"
-              showCloseButton
-              className="h-dvh w-[18rem] max-w-[85vw] border-0 bg-paper p-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]"
-            >
-              <SheetTitle className="sr-only">Main navigation</SheetTitle>
-              <div className="pr-8">
-                <Logo />
-              </div>
-              <nav className="mt-6 flex flex-col gap-1" aria-label="Mobile main">
-                {NAV_LINKS.map((link) => (
-                  <Link
-                    key={link.href}
-                    href={link.href}
-                    onClick={() => setMobileOpen(false)}
-                    className="rounded-xl px-3.5 py-3 text-[15px] font-medium text-ink-700 transition-colors hover:bg-surface hover:text-navy-950"
-                  >
-                    {link.label}
-                  </Link>
-                ))}
-              </nav>
-              <div className="mt-auto flex flex-col gap-2.5 pt-6">
-                <Button
-                  variant="outline"
-                  className="h-11 w-full rounded-full border-navy-950/12 bg-white text-[14px] font-semibold text-navy-950"
-                  asChild
-                >
-                  <Link href="/login" onClick={() => setMobileOpen(false)}>
-                    Sign in
-                  </Link>
-                </Button>
-                <Button
-                  className="h-11 w-full rounded-full bg-navy-950 text-[14px] font-semibold text-white hover:bg-navy-900"
-                  asChild
-                >
-                  <Link href="/signup" onClick={() => setMobileOpen(false)}>
-                    Start a case
-                  </Link>
-                </Button>
-              </div>
-            </SheetContent>
-          </Sheet>
+          <NavbarMobileMenu links={NAV_LINKS} />
           <Logo className="min-w-0" />
         </div>
 

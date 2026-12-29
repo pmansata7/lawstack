@@ -38,7 +38,7 @@ export function Stats() {
             {STATS.map((stat) => (
               <div
                 key={stat.label}
-                className="min-w-0 rounded-2xl bg-white/[0.06] p-5 backdrop-blur-xs sm:p-6"
+                className="min-w-0 rounded-2xl bg-white/[0.06] p-5 sm:p-6"
               >
                 <dt className="font-heading text-[32px] font-semibold leading-none tracking-[-0.03em] sm:text-[42px]">
                   {stat.value}
