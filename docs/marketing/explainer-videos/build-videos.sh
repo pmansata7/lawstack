@@ -103,7 +103,6 @@ build_intake() {
   local d1 d2 d3 d4
   read -r d1 d2 d3 d4 < <(
     python3 -c "
-import math
 total = float('${total}')
 # Weights follow narration length per step (see scripts.md §4).
 weights = [0.22, 0.24, 0.26, 0.28]
