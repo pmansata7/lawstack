@@ -11,6 +11,8 @@ describe("check-pr-review-merge-gate.sh", () => {
     assert.match(script, /review-false-high/);
     assert.doesNotMatch(script, /review-false-low/);
     assert.match(script, /CHANGES_REQUESTED/);
+    assert.match(script, /PR_RISK_AUTO_MERGE_MAX_SCORE/);
+    assert.match(script, /\*\*Score:\*\*/);
   });
 
   it("auto-ship workflow uses the shared review gate script", () => {
