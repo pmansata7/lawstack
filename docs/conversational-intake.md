@@ -29,7 +29,7 @@ Default product path: improve **turn-based** conversation (transcript, warm `ass
 - Parsing: `src/lib/adaptive-intake/parse-adaptive-turn.ts`; resolution: `src/lib/client-intake/assistant-message.ts` and `resolve-assistant-message.ts` (tests).
 - Transcript formatting: `src/lib/client-intake/transcript.ts`.
 - POST turn API returns `assistantMessage`, `spokenMessage`, and `transcript` (`buildPublicIntakeTurnResponse` in `public-turn-response.ts`).
-- UI: `PublicIntakeTranscript` on the public intake flow; Type mode uses a single **Your reply** field once the thread has started.
+- UI: mode picker (**Talk** / **Type**) comes first; `PublicIntakeTranscript` shows a labeled **Your intake so far** thread (not chat bubbles) only after the first turn. Type mode uses a single reply field once follow-ups begin.
 - Talk TTS: `INTAKE_TTS_MODEL` (default `tts-1-hd`), `INTAKE_TTS_VOICE`; routes under `/api/public/intake/[token]/voice/tts` and `.../tts/stream`.
 - Talk STT: `POST .../voice/transcribe` (multipart `audio`); audio is sent to Whisper and not retained after transcription.
 
@@ -54,7 +54,7 @@ This tracks the **human-like intake voice** plan in the Grok Build Project store
 |------|--------|-------------------------|
 | **First reply wait** | Two LLM calls in series (case prefill, then adaptive) on the first narrative turn. | Same two calls run **in parallel** on the first turn — wall-clock time is roughly the **slower** of the two, not the sum (~40–50% faster server time in typical runs). |
 | **Talk tab start** | Static welcome in transcript only; mic waited for a tap with no spoken greeting. | Tapping **Talk** prefetches/plays the firm welcome (`intakeOpeningSpeech`), then **auto-starts listening** after it finishes (user gesture unlocks audio). |
-| **Transcript** | Thread could look empty before the first server turn in edge cases. | Welcome line is **always visible** before the first turn. |
+| **Transcript** | Thread could look empty before the first server turn in edge cases. | Onboarding copy lives in the form (no faux chat bubble); transcript appears after the first turn. |
 | **Tone when AI omits a reply line** | Fallback stitched catalog text: “Thanks for sharing that. [exact form question]”. | Fallback is a short **lead-in** only; the formal question stays in `nextQuestions` / Type UI — less “form filling”. |
 
 **How to verify manually**

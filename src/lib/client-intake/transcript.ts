@@ -8,6 +8,21 @@ export type IntakeTranscriptEntry = {
 export const INTAKE_WELCOME_MESSAGE =
   "I'm here to help you tell your story. Share what happened in your own words, and I'll ask a few follow-up questions if we need more detail.";
 
+/** Hides the canned welcome row once real turns exist (UI only; server transcript unchanged). */
+export function visibleTranscriptEntries(
+  entries: IntakeTranscriptEntry[],
+): IntakeTranscriptEntry[] {
+  return entries.filter(
+    (entry, index) =>
+      !(
+        index === 0 &&
+        entry.role === "assistant" &&
+        entry.text === INTAKE_WELCOME_MESSAGE &&
+        entries.length > 1
+      ),
+  );
+}
+
 function formatStoredUserLine(content: string): string {
   if (content.startsWith("Narrative:")) {
     return content.replace(/^Narrative:\s*/, "").trim();
