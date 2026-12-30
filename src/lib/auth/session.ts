@@ -25,6 +25,8 @@ export interface SessionUser {
   accessTier: AccessTier;
 }
 
+const inflightAutoProvisions = new Map<string, Promise<SessionUser | null>>();
+
 /**
  * Rare fallback (first sign-in after email confirmation when /auth/callback did
  * not run): provisions the user's organization lazily only when no OrgMember row
@@ -44,26 +46,37 @@ async function tryAutoProvisionSession(
 
   if (!orgName && !inviteToken) return null;
 
-  try {
-    const { provisionOrganizationForUser } = await import(
-      "@/lib/auth/provision-organization"
-    );
-    await provisionOrganizationForUser({
-      userId: user.id,
-      email: user.email,
-      orgName: orgName ?? "",
-      orgType: user.user_metadata?.org_type as string | undefined,
-      fullName: user.user_metadata?.full_name as string | undefined,
-      inviteToken,
-      allowEmailInviteLookup: !orgName,
-      skipExistingCheck: true,
-    });
-    invalidateSessionUserCache(user.id);
-    return buildSessionUserFromIds(user.id, user.email);
-  } catch (error) {
-    console.error("getSession auto-provision error:", error);
-    return null;
-  }
+  const existing = inflightAutoProvisions.get(user.id);
+  if (existing) return existing;
+
+  const run = (async (): Promise<SessionUser | null> => {
+    try {
+      const { provisionOrganizationForUser } = await import(
+        "@/lib/auth/provision-organization"
+      );
+      await provisionOrganizationForUser({
+        userId: user.id,
+        email: user.email,
+        orgName: orgName ?? "",
+        orgType: user.user_metadata?.org_type as string | undefined,
+        fullName: user.user_metadata?.full_name as string | undefined,
+        inviteToken,
+        allowEmailInviteLookup: !orgName,
+      });
+      invalidateSessionUserCache(user.id);
+      return buildSessionUserFromIds(user.id, user.email);
+    } catch (error) {
+      console.error("getSession auto-provision error:", error);
+      return null;
+    }
+  })().finally(() => {
+    if (inflightAutoProvisions.get(user.id) === run) {
+      inflightAutoProvisions.delete(user.id);
+    }
+  });
+
+  inflightAutoProvisions.set(user.id, run);
+  return run;
 }
 
 export const getSession = cache(async function getSession(): Promise<SessionUser | null> {

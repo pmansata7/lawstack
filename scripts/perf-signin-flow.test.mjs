@@ -93,6 +93,10 @@ describe("Sign-in flow end-to-end performance & security", () => {
       "//evil.example",
       "//evil.example/dashboard",
       "/\\evil.example",
+      "/%2f%2fevil.example",
+      "/%5cevil.example",
+      "/dashboard%0d%0aSet-Cookie:%20a=b",
+      "/%E0%A4%A",
       "https://evil.example/dashboard",
       "http://evil.example",
       "javascript:alert(1)",
@@ -107,6 +111,12 @@ describe("Sign-in flow end-to-end performance & security", () => {
         `Expected ${JSON.stringify(payload)} to fall back to /dashboard`,
       );
     }
+
+    assert.match(
+      read("src/app/auth/callback/route.ts"),
+      /sanitizeLoginRedirect/,
+      "auth/callback should share sanitizeLoginRedirect with /login",
+    );
   });
 
   it("middleware, session, and getRequestUser verify JWTs locally via getVerifiedSupabaseClaims", () => {

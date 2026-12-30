@@ -14,6 +14,14 @@ export function sanitizeLoginRedirect(
   if (/[\u0000-\u001f\u007f\\]/.test(trimmed)) return fallback;
 
   try {
+    const decoded = decodeURIComponent(trimmed);
+    if (decoded.startsWith("//") || decoded.startsWith("/\\")) return fallback;
+    if (/[\u0000-\u001f\u007f\\]/.test(decoded)) return fallback;
+  } catch {
+    return fallback;
+  }
+
+  try {
     const parsed = new URL(trimmed, "https://lawstack.internal");
     if (parsed.origin !== "https://lawstack.internal") return fallback;
     if (parsed.pathname.startsWith("//")) return fallback;
