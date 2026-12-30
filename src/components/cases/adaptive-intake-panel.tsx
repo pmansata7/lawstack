@@ -208,15 +208,28 @@ export function AdaptiveIntakePanel({ caseId }: { caseId: string }) {
 
       {!complete && (
         <div className="mt-4 space-y-2">
-          {activeQuestion && !loading && (
-            <div className="rounded-lg bg-surface/80 px-3 py-2 text-xs text-ink-700">
-              <span className="font-medium text-navy-950">Current focus: </span>
-              {activeQuestion.prompt}
-              {activeQuestion.whyItMatters ? (
-                <span className="mt-0.5 block text-ink-500">{activeQuestion.whyItMatters}</span>
-              ) : null}
-            </div>
-          )}
+          {activeQuestion &&
+            !loading &&
+            (() => {
+              const lastEntry = transcript[transcript.length - 1];
+              const lastAssistant =
+                lastEntry?.role === "assistant" ? lastEntry.text.trim() : "";
+              const alreadyAskedInThread =
+                lastAssistant.includes("?") &&
+                !/one more question for you below/i.test(lastAssistant);
+              if (alreadyAskedInThread) return null;
+              return (
+                <div className="rounded-lg bg-surface/80 px-3 py-2 text-xs text-ink-700">
+                  <span className="font-medium text-navy-950">Current focus: </span>
+                  {activeQuestion.prompt}
+                  {activeQuestion.whyItMatters ? (
+                    <span className="mt-0.5 block text-ink-500">
+                      {activeQuestion.whyItMatters}
+                    </span>
+                  ) : null}
+                </div>
+              );
+            })()}
 
           <div className="flex items-end gap-2 rounded-xl border border-navy-950/15 bg-white p-2 focus-within:border-navy-950/40">
             <label htmlFor="adaptive-intake-chat" className="sr-only">

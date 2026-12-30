@@ -14,9 +14,13 @@ import { persistSuggestedTimelineEntries } from "@/lib/adaptive-intake/persist-s
 import { resolveOrgAiProvider } from "@/lib/drafting/resolve-ai-provider";
 import type { IAiProvider } from "@/lib/ai/provider";
 import { resolveAssistantMessages } from "@/lib/client-intake/assistant-message";
-import { parseAdaptiveTurnJson } from "@/lib/adaptive-intake/parse-adaptive-turn";
+import {
+  hasUsableAdaptiveTurn,
+  parseAdaptiveTurnJson,
+} from "@/lib/adaptive-intake/parse-adaptive-turn";
 import {
   generateAdaptiveCompletion,
+  retryAdaptiveCompletionAsJson,
   type AdaptiveStreamCallbacks,
 } from "@/lib/adaptive-intake/stream-adaptive-completion";
 import { buildIntakeTranscript } from "@/lib/client-intake/transcript";
@@ -48,8 +52,13 @@ export async function runAdaptiveIntakeTurn(
         title: true,
         jurisdiction: true,
         partyRole: true,
+        plaintiff: true,
+        defendant: true,
+        opposingParty: true,
         claims: { select: { claimType: true } },
-        facts: { select: { statement: true } },
+        facts: { select: { statement: true }, take: 30 },
+        damages: { select: { category: true, amount: true, description: true }, take: 15 },
+        evidence: { select: { title: true, type: true }, take: 20 },
       },
     }),
     getOrCreateIntakeSession(caseId),
@@ -62,6 +71,8 @@ export async function runAdaptiveIntakeTurn(
   const messages = [...((session.messages as SessionMessage[]) ?? [])];
   const coverage = (session.coverage as { answeredQuestionIds?: string[] }) ?? {};
   const answeredIds = [...(coverage.answeredQuestionIds ?? [])];
+  const priorPendingQuestions =
+    (session.pendingQuestions as Array<{ id: string; prompt: string }> | null) ?? [];
 
   const claimTypes = caseData.claims.map((c) => c.claimType);
   const catalog =
@@ -70,7 +81,9 @@ export async function runAdaptiveIntakeTurn(
       : getIntakeQuestionsForClaims(claimTypes);
 
   if (input.answer) {
-    const question = catalog.find((q) => q.id === input.answer!.questionId);
+    const question =
+      priorPendingQuestions.find((q) => q.id === input.answer!.questionId) ??
+      catalog.find((q) => q.id === input.answer!.questionId);
     messages.push({
       role: "user",
       content: `Q (${input.answer.questionId}): ${question?.prompt ?? input.answer.questionId}\nA: ${input.answer.answer}`,
@@ -91,37 +104,76 @@ export async function runAdaptiveIntakeTurn(
     messages.push({ role: "user", content: `Narrative: ${input.narrative}` });
   }
 
+  const knownParties = [
+    caseData.plaintiff?.trim() ? `Plaintiff: ${caseData.plaintiff.trim()}` : null,
+    caseData.defendant?.trim() ? `Defendant: ${caseData.defendant.trim()}` : null,
+    caseData.opposingParty?.trim() &&
+    caseData.opposingParty.trim() !== caseData.defendant?.trim()
+      ? `Opposing party: ${caseData.opposingParty.trim()}`
+      : null,
+  ].filter((item): item is string => Boolean(item));
+
+  const knownFacts = [
+    ...caseData.facts.map((f) => f.statement.trim()).filter(Boolean),
+    ...caseData.damages.map(
+      (d) =>
+        `Damage (${d.category}): $${d.amount}${d.description?.trim() ? ` — ${d.description.trim()}` : ""}`,
+    ),
+  ];
+
+  const uploadedDocuments = caseData.evidence
+    .map((e) => (e.title?.trim() ? `${e.title.trim()} (${e.type})` : null))
+    .filter((item): item is string => Boolean(item));
+
+  const promptMessages = [
+    {
+      role: "system" as const,
+      content: buildAdaptiveIntakeSystemPrompt(caseData.partyRole),
+    },
+    {
+      role: "user" as const,
+      content: buildAdaptiveIntakeUserPrompt({
+        caseTitle: caseData.title,
+        jurisdiction: caseData.jurisdiction,
+        claimTypes,
+        narrative,
+        priorMessages: messages,
+        questionCatalog: catalog,
+        answeredIds,
+        knownParties,
+        knownFacts,
+        uploadedDocuments,
+      }),
+    },
+  ];
+  const completionOptions = { temperature: 0.3, maxTokens: 4096 };
+
   const result = await generateAdaptiveCompletion(
     provider,
-    [
-      {
-        role: "system",
-        content: buildAdaptiveIntakeSystemPrompt(caseData.partyRole),
-      },
-      {
-        role: "user",
-        content: buildAdaptiveIntakeUserPrompt({
-          caseTitle: caseData.title,
-          jurisdiction: caseData.jurisdiction,
-          claimTypes,
-          narrative,
-          priorMessages: messages,
-          questionCatalog: catalog,
-          answeredIds,
-        }),
-      },
-    ],
-    { temperature: 0.3, maxTokens: 2048 },
+    promptMessages,
+    completionOptions,
     options?.streamCallbacks,
   );
 
-  const parsed = parseAdaptiveTurnJson(result.content);
-  const fallbackQuestions = catalogFallbackQuestions(catalog, answeredIds);
-  const nextQuestions = normalizeNextQuestions(
-    parsed.nextQuestions,
-    fallbackQuestions,
-    Boolean(parsed.complete),
-  );
+  let parsed = parseAdaptiveTurnJson(result.content);
+  if (!hasUsableAdaptiveTurn(parsed)) {
+    try {
+      const retryResult = await retryAdaptiveCompletionAsJson(
+        provider,
+        promptMessages,
+        completionOptions,
+      );
+      const retryParsed = parseAdaptiveTurnJson(retryResult.content);
+      if (hasUsableAdaptiveTurn(retryParsed)) {
+        parsed = retryParsed;
+      }
+    } catch (retryError) {
+      console.warn("Adaptive intake JSON retry failed", {
+        caseId,
+        message: retryError instanceof Error ? retryError.message : String(retryError),
+      });
+    }
+  }
 
   const nextCoverage = {
     answeredQuestionIds: [
@@ -130,7 +182,22 @@ export async function runAdaptiveIntakeTurn(
     missingCategories: parsed.coverage?.missingCategories ?? [],
   };
 
-  const complete = Boolean(parsed.complete);
+  const fallbackQuestions = catalogFallbackQuestions(
+    catalog,
+    nextCoverage.answeredQuestionIds,
+  );
+  const allCatalogCovered =
+    catalog.length > 0 &&
+    catalog.every((q) => nextCoverage.answeredQuestionIds.includes(q.id));
+  const preliminaryComplete = Boolean(parsed.complete) || allCatalogCovered;
+  const nextQuestions = normalizeNextQuestions(
+    parsed.nextQuestions,
+    fallbackQuestions,
+    preliminaryComplete,
+    nextCoverage.answeredQuestionIds,
+  );
+  const complete = preliminaryComplete || (nextQuestions.length === 0 && allCatalogCovered);
+
   const { assistantMessage, spokenMessage } = resolveAssistantMessages({
     assistantMessage: parsed.assistantMessage,
     spokenMessage: parsed.spokenMessage ?? parsed.spokenVariant ?? null,

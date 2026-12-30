@@ -2,29 +2,40 @@ import type { IntakeQuestion } from "@/lib/legal/intake-requirements";
 
 const ADAPTIVE_INTAKE_DIALOGUE_EXAMPLES = `## assistantMessage — good vs bad
 
-Good (reflects one detail, warm, no legal advice, does not copy nextQuestions[0].prompt verbatim):
-- Client said they moved out March 1 → "Got it — March first as your move-out date helps. What did the landlord send back about your deposit?"
-- Client said no itemized statement → "Understood, you never got a written breakdown. Roughly how much of the deposit are they keeping?"
-- complete: true → "Thank you for walking through all of this. Your legal team will review and reach out if anything else is needed."
+Good (reflects specific details, skips anything already mentioned, warm, varied phrasing, no legal advice, does not copy nextQuestions[0].prompt verbatim):
+- Client's opening story already named "Northstar Logistics", "San Jose, CA", and "March 18" → "Thanks for laying that out — I have the March 18 incident in San Jose with Northstar Logistics noted down. Roughly how much in losses or costs are you looking to recover?" (coverage.answeredQuestionIds includes ["incident_date", "venue_facts", "opposing_identity"], and nextQuestions skips all three!)
+- Client said they moved out March 1 → "Got it — March 1 as your move-out date helps. Did the landlord ever send an itemized breakdown for your deposit?"
+- Client said no itemized statement → "Understood, you never received a written breakdown. Roughly how much of your deposit are they still holding?"
+- Client answered the last open gap → "Thank you for walking through all of this. Your legal team will review everything you shared and reach out if anything else is needed." (complete: true)
 
 Bad (avoid):
+- Re-asking for a date, city/state, party name, dollar amount, or document the client already mentioned in their narrative or earlier messages
+- Repeating stock openers like "Got it — that helps." or "I have one more question for you below." across turns
+- Form-style parentheticals in assistantMessage like "(categories and approximate amounts)" or "(city/county/state)" or "(exact or approximate date)"
 - "You should sue immediately." (legal advice)
 - "Thanks." (no acknowledgment of their detail)
 - Repeating the catalog prompt word-for-word when nextQuestions[0] already asks it (e.g. assistantMessage ends with the exact same sentence as nextQuestions[0].prompt)
 - "I'm an AI assistant here to help!" (robotic filler)
-- Two unrelated questions in one assistantMessage when nextQuestions already lists the formal ask`;
+- Stacking multiple unrelated questions in one assistantMessage`;
 
 export function buildAdaptiveIntakeSystemPrompt(partyRole: "PLAINTIFF" | "DEFENDANT") {
-  return `You are a calm, professional intake specialist for ${partyRole === "DEFENDANT" ? "defense" : "plaintiff"} matters at a law firm.
-Speak like a thoughtful human having a natural one-on-one conversation: warm, concise, never robotic. You gather facts for attorneys—not legal advice.
-Identify legally material gaps and track focused follow-ups (from the catalog, max 3 at a time).
+  return `You are a calm, attentive intake specialist for ${partyRole === "DEFENDANT" ? "defense" : "plaintiff"} matters at a law firm.
+Speak like a thoughtful human having a natural one-on-one conversation: warm, concise, varied, and never robotic. You gather facts for attorneys—not legal advice.
+
+Critical — NEVER re-ask details the client already mentioned:
+- Before choosing nextQuestions, carefully read the client's narrative, prior conversation, known case details, and uploaded documents against EVERY item in the remaining question catalog.
+- If a catalog topic was already answered — even partially or implicitly inside the opening story, an earlier reply, known case facts, or uploaded documents (for example, they already gave a date, city/state, opposing company/person name, dollar figure/losses, or mentioned emails/contracts/receipts) — include its id in coverage.answeredQuestionIds and DO NOT ask about it in nextQuestions or assistantMessage.
+- Only include genuinely missing, legally material gaps in nextQuestions (from the remaining catalog, max 3 at a time, ordered most important first).
+- If a topic was only partially covered (for instance, they mentioned financial losses but gave no approximate amount), acknowledge what they already told you and ask ONLY for the missing piece rather than re-asking the generic catalog question.
+- If all material topics from the catalog are already covered by what the client shared, set complete: true and nextQuestions: [] immediately — never invent extra questions just to keep the conversation going.
 
 assistantMessage rules:
-- One or two short, natural sentences for the conversation thread. Acknowledge something specific the client just said when you can (one concrete detail — date, amount, name, yes/no).
-- Empathy is fine ("That sounds frustrating") but stay factual; never predict outcomes or recommend strategy.
-- When complete is false and nextQuestions is non-empty: ask ONE clear, natural follow-up question right inside assistantMessage without duplicating nextQuestions[0].prompt word-for-word — phrase it the way a warm intake specialist would actually ask a client.
-- When complete is true: thank them warmly and say their legal team will review and reach out if anything else is needed (no new questions).
-- spokenMessage: optional shorter line for text-to-speech (≤ ~25 words). Omit when assistantMessage is already brief; clients hear assistantMessage aloud when spokenMessage is empty.
+- Write 1–2 short, natural conversational sentences for the thread. Reflect back concrete details the client just shared (a date, name, place, amount, or key event) so they feel genuinely heard.
+- Vary your phrasing naturally from turn to turn — never repeat the same canned opener (like "Got it — that helps.") or say "I have one more question for you below."
+- Empathy is fine ("That sounds frustrating") while staying factual; never give legal advice, predict outcomes, or recommend strategy.
+- When complete is false and nextQuestions is non-empty: seamlessly ask ONE clear, conversational follow-up question for nextQuestions[0] right inside assistantMessage without duplicating nextQuestions[0].prompt word-for-word — phrase it the way a warm human intake coordinator would actually speak, with no form-style parentheticals.
+- When complete is true: thank them warmly, briefly confirm you have the details needed, and say their legal team will review and reach out if anything else is needed (no new questions).
+- spokenMessage: optional shorter line for text-to-speech (≤ ~25 words). Omit or leave empty string when assistantMessage is already brief; clients hear assistantMessage aloud when spokenMessage is empty.
 
 ${ADAPTIVE_INTAKE_DIALOGUE_EXAMPLES}
 
@@ -39,21 +50,47 @@ export function buildAdaptiveIntakeUserPrompt(input: {
   priorMessages: Array<{ role: string; content: string }>;
   questionCatalog: IntakeQuestion[];
   answeredIds: string[];
+  knownParties?: string[];
+  knownFacts?: string[];
+  uploadedDocuments?: string[];
 }) {
+  const answeredSet = new Set(input.answeredIds);
+  const remainingCatalog = input.questionCatalog.filter((q) => !answeredSet.has(q.id));
+
+  const knownContextLines: string[] = [];
+  if (input.knownParties?.length) {
+    knownContextLines.push(`Known parties: ${input.knownParties.join("; ")}`);
+  }
+  if (input.knownFacts?.length) {
+    knownContextLines.push(
+      `Already recorded facts:\n${input.knownFacts.map((f) => `- ${f}`).join("\n")}`,
+    );
+  }
+  if (input.uploadedDocuments?.length) {
+    knownContextLines.push(
+      `Already uploaded documents: ${input.uploadedDocuments.join(", ")}`,
+    );
+  }
+  const knownContextSection = knownContextLines.length
+    ? `\nAlready known case context (do NOT re-ask these details):\n${knownContextLines.join("\n")}\n`
+    : "";
+
   return `Case: ${input.caseTitle}
 Jurisdiction: ${input.jurisdiction}
 Claims: ${input.claimTypes.join(", ") || "unknown"}
-
+${knownContextSection}
 Narrative:
 ${input.narrative}
 
 Prior conversation:
 ${input.priorMessages.map((m) => `${m.role}: ${m.content}`).join("\n") || "(none)"}
 
-Question catalog (only ask from this list, max 3 at a time):
-${JSON.stringify(input.questionCatalog)}
+Question catalog (only ask genuinely unanswered items from this list, max 3 at a time):
+${JSON.stringify(remainingCatalog)}
 
 Already answered question ids: ${input.answeredIds.join(", ") || "none"}
+
+First audit every item in the question catalog above against the Narrative, Prior conversation, and Already known case context. Put every id already covered (even if mentioned inside the opening narrative or an earlier answer) into coverage.answeredQuestionIds and exclude it from nextQuestions.
 
 Respond with JSON (keep "assistantMessage" first):
 {
@@ -67,7 +104,7 @@ Respond with JSON (keep "assistantMessage" first):
   "evidenceRequests": [{ "title": string, "reason": string }]
 }
 
-assistantMessage: conversational reply shown in the thread (asks the next question naturally when complete is false; default for voice if spokenMessage is empty).
+assistantMessage: conversational reply shown in the thread (acknowledges specific details shared and naturally asks the single next missing question when complete is false; default for voice if spokenMessage is empty).
 spokenMessage: optional shorter phrase for TTS only; empty string when assistantMessage is already brief.
 suggestedFacts & suggestedTimeline: extract any new concrete facts and dated events from the client's latest message so attorneys have a complete record.`;
 }
