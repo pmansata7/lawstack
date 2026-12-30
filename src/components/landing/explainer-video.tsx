@@ -3,6 +3,8 @@ type ExplainerVideoProps = {
   poster: string;
   title: string;
   description?: string;
+  /** Secondary line under the caption (e.g. privacy note separate from video metadata). */
+  captionNote?: string;
   className?: string;
 };
 
@@ -11,8 +13,11 @@ export function ExplainerVideo({
   poster,
   title,
   description,
+  captionNote,
   className,
 }: ExplainerVideoProps) {
+  const hasCaption = Boolean(description || captionNote);
+
   return (
     <figure className={className}>
       <div className="surface-card-lg overflow-hidden p-1.5 sm:p-2">
@@ -29,10 +34,15 @@ export function ExplainerVideo({
         </video>
       </div>
       <figcaption className="sr-only">{title}</figcaption>
-      {description ? (
-        <p className="mt-3 text-center text-[13px] text-ink-500 sm:mt-4">
-          {description}
-        </p>
+      {hasCaption ? (
+        <div className="mt-3 space-y-1 text-center sm:mt-4">
+          {description ? (
+            <p className="text-[13px] font-medium text-ink-600">{description}</p>
+          ) : null}
+          {captionNote ? (
+            <p className="text-[12px] leading-relaxed text-ink-500">{captionNote}</p>
+          ) : null}
+        </div>
       ) : null}
     </figure>
   );
