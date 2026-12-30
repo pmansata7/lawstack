@@ -120,7 +120,7 @@ export function ClientIntakeInbox({
   };
 
   const displayName = (link: InboxLink) =>
-    link.label?.trim() || link.clientEmail?.trim() || "Intake";
+    link.clientName?.trim() || link.label?.trim() || link.clientEmail?.trim() || "Intake";
 
   return (
     <div>
@@ -204,7 +204,11 @@ export function ClientIntakeInbox({
                     {link.clientEmail && (
                       <span className="text-ink-700">{link.clientEmail}</span>
                     )}
-                    {link.clientEmail && " · "}
+                    {link.clientEmail && link.clientPhone && " · "}
+                    {link.clientPhone && (
+                      <span className="text-ink-700">{link.clientPhone}</span>
+                    )}
+                    {(link.clientEmail || link.clientPhone) && " · "}
                     {isInvite ? "Created" : "Submitted"}{" "}
                     {new Date(
                       (isInvite ? link.createdAt : link.completedAt) ?? link.updatedAt,

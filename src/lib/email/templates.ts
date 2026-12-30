@@ -782,6 +782,9 @@ export interface ClientIntakeCompletedEmailParams {
   caseId: string;
   caseTitle: string;
   clientLabel?: string | null;
+  clientName?: string | null;
+  clientEmail?: string | null;
+  clientPhone?: string | null;
   firmName?: string | null;
   factsCount: number;
   timelineCount: number;
@@ -800,10 +803,17 @@ export function renderClientIntakeCompletedEmail(
   const subject = `Client intake submitted: ${params.caseTitle}`;
   const previewText = `${params.factsCount} facts, ${params.timelineCount} timeline events, and ${params.witnessesCount} witnesses are ready to review.`;
 
+  const displayClientName = params.clientName?.trim() || params.clientLabel?.trim() || "";
   const summaryRows: DocketRow[] = [
     { label: "Matter", value: params.caseTitle },
-    ...(params.clientLabel?.trim()
-      ? [{ label: "Client / label", value: params.clientLabel.trim() }]
+    ...(displayClientName
+      ? [{ label: "Client", value: displayClientName }]
+      : []),
+    ...(params.clientEmail?.trim()
+      ? [{ label: "Client email", value: params.clientEmail.trim() }]
+      : []),
+    ...(params.clientPhone?.trim()
+      ? [{ label: "Client phone", value: params.clientPhone.trim(), mono: true }]
       : []),
     { label: "Facts extracted", value: String(params.factsCount), mono: true },
     { label: "Timeline events", value: String(params.timelineCount), mono: true },
@@ -831,6 +841,9 @@ export function renderClientIntakeCompletedEmail(
     subject,
     "",
     `Your client completed intake for "${params.caseTitle}".`,
+    ...(displayClientName ? [`Client: ${displayClientName}`] : []),
+    ...(params.clientEmail?.trim() ? [`Email: ${params.clientEmail.trim()}`] : []),
+    ...(params.clientPhone?.trim() ? [`Phone: ${params.clientPhone.trim()}`] : []),
     `Facts: ${params.factsCount} | Timeline: ${params.timelineCount} | Witnesses: ${params.witnessesCount} | Damages: ${params.damagesCount}`,
     ...(params.evidenceRequests.length > 0
       ? [

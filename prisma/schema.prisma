@@ -465,7 +465,9 @@ model ClientIntakeLink {
   caseId                 String?                  @map("case_id")
   token                  String                   @unique
   label                  String?
+  clientName             String?                  @map("client_name")
   clientEmail            String?                  @map("client_email")
+  clientPhone            String?                  @map("client_phone")
   partyRole              PartyRole                @default(PLAINTIFF) @map("party_role")
   expiresAt              DateTime?                @map("expires_at")
   revokedAt              DateTime?                @map("revoked_at")

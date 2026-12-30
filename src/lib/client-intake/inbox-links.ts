@@ -16,7 +16,9 @@ export type SerializedInboxLink = {
   id: string;
   url: string;
   label: string | null;
+  clientName: string | null;
   clientEmail: string | null;
+  clientPhone: string | null;
   status: ClientIntakeLinkStatus;
   source: ClientIntakeLinkSource;
   revokedAt: string | null;
@@ -32,7 +34,9 @@ type InboxLinkRow = {
   id: string;
   token: string;
   label: string | null;
+  clientName: string | null;
   clientEmail: string | null;
+  clientPhone: string | null;
   status: ClientIntakeLinkStatus;
   source: ClientIntakeLinkSource;
   revokedAt: Date | null;
@@ -52,7 +56,9 @@ function serializeInboxLink(
     id: link.id,
     url: clientIntakeAbsoluteUrl(link.token, origin),
     label: link.label,
+    clientName: link.clientName,
     clientEmail: link.clientEmail,
+    clientPhone: link.clientPhone,
     status: link.status,
     source: link.source,
     revokedAt: link.revokedAt?.toISOString() ?? null,
@@ -86,7 +92,9 @@ export async function listClientIntakeInboxLinks(
       id: true,
       token: true,
       label: true,
+      clientName: true,
       clientEmail: true,
+      clientPhone: true,
       status: true,
       source: true,
       revokedAt: true,

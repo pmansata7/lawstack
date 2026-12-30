@@ -20,6 +20,7 @@ import { PublicIntakeEvidenceUpload } from "@/components/client-intake/public-in
 import { PublicIntakeTranscript } from "@/components/client-intake/public-intake-transcript";
 import { PublicIntakeIntroPanel } from "@/components/client-intake/public-intake-intro-panel";
 import { PublicIntakeChrome } from "@/components/client-intake/public-intake-chrome";
+import { PublicIntakeContactForm } from "@/components/client-intake/public-intake-contact-form";
 import { unlockIntakeAudioFromGesture } from "@/lib/client-intake/intake-audio-unlock";
 import {
   markIntakeTalkFromUserGesture,
@@ -49,6 +50,7 @@ export function PublicIntakeFlow({
     meta,
     loading,
     submitting,
+    savingContact,
     questions,
     complete,
     progress,
@@ -58,6 +60,7 @@ export function PublicIntakeFlow({
     transcript,
     optimisticUserMessage,
     streamingAssistantMessage,
+    saveContact,
     submitTurn,
   } = usePublicIntake(token, { initialMeta, initialUnavailable });
 
@@ -65,6 +68,7 @@ export function PublicIntakeFlow({
   const [draft, setDraft] = useState("");
   const [localHint, setLocalHint] = useState<string | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [editingContact, setEditingContact] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -79,12 +83,15 @@ export function PublicIntakeFlow({
     adjustTextareaHeight();
   }, [draft, adjustTextareaHeight]);
 
+  const contactComplete = Boolean(meta?.contactComplete);
+  const showContactStep = !complete && (!contactComplete || editingContact);
+
   // Refocus the composer cleanly after each assistant turn finishes in Type mode.
   useEffect(() => {
-    if (!submitting && !complete && mode === "type") {
+    if (!submitting && !complete && !showContactStep && mode === "type") {
       textareaRef.current?.focus();
     }
-  }, [submitting, complete, mode]);
+  }, [submitting, complete, showContactStep, mode]);
 
   if (loading) {
     return (
@@ -129,6 +136,7 @@ export function PublicIntakeFlow({
   const isFirstTurn = !hasUserTurns && questions.length === 0;
   const displayProgress = complete ? 100 : progress;
   const showIntro = !complete;
+  const contactDisplayName = meta.clientName?.trim() || meta.label?.trim() || null;
 
   const switchToTalk = () => {
     unlockIntakeAudioFromGesture();
@@ -139,7 +147,7 @@ export function PublicIntakeFlow({
 
   const handleSend = () => {
     const trimmed = draft.trim();
-    if (!trimmed || submitting || complete) return;
+    if (!trimmed || submitting || complete || showContactStep) return;
 
     if (isFirstTurn && trimmed.length < 20) {
       setLocalHint("Add a sentence or two (at least 20 characters) so we have enough context.");
@@ -187,12 +195,32 @@ export function PublicIntakeFlow({
                 {meta.caseTitle ? meta.caseTitle : "Tell us what happened"}
               </h1>
               <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ink-500">
-                {meta.label && <span className="font-medium text-ink-700">For {meta.label}</span>}
+                {contactDisplayName && (
+                  <span className="font-medium text-ink-700">For {contactDisplayName}</span>
+                )}
                 <span className="inline-flex items-center gap-1">
                   <Lock className="h-3 w-3" aria-hidden />
                   Shared only with {meta.firmName}
                 </span>
               </div>
+              {contactComplete && !showContactStep && (
+                <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-600">
+                  <span className="truncate">
+                    {[meta.clientName, meta.clientEmail, meta.clientPhone]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                  {!complete && (
+                    <button
+                      type="button"
+                      onClick={() => setEditingContact(true)}
+                      className="font-medium text-navy-900 underline underline-offset-2 hover:text-navy-950"
+                    >
+                      Edit
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
             <span
               className="shrink-0 rounded-full bg-navy-950/[0.06] px-2.5 py-1 text-xs font-semibold tabular-nums text-navy-950"
@@ -210,46 +238,70 @@ export function PublicIntakeFlow({
           </div>
         </div>
 
-        {/* Scrollable conversation thread */}
+        {/* Scrollable body: required contact step first, then conversation thread */}
         <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-7">
-          <PublicIntakeTranscript
-            entries={transcript}
-            firmName={meta.firmName}
-            caseTitle={meta.caseTitle}
-            optimisticUserMessage={optimisticUserMessage}
-            streamingAssistantMessage={streamingAssistantMessage}
-            submitting={submitting}
-            activeQuestion={activeQuestion}
-            complete={complete}
-          />
-
-          {isFirstTurn && !submitting && !complete && (
-            <div className="mt-4 pl-11">
-              <p className="text-xs font-medium text-ink-500">Helpful details to mention:</p>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {STARTER_TOPICS.map((topic) => (
-                  <span
-                    key={topic}
-                    className="rounded-full border border-navy-950/10 bg-paper px-3 py-1 text-xs text-ink-700"
-                  >
-                    {topic}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {complete && (
-            <CompleteCard
-              evidenceNeeds={evidenceNeeds}
-              documentUploadEnabled={Boolean(meta.documentUploadEnabled)}
-              token={token}
+          {showContactStep ? (
+            <PublicIntakeContactForm
+              firmName={meta.firmName}
+              initialName={meta.clientName ?? meta.label}
+              initialEmail={meta.clientEmail}
+              initialPhone={meta.clientPhone}
+              isEditing={editingContact}
+              hasPriorConversation={hasUserTurns}
+              saving={savingContact}
+              onSave={async (contact) => {
+                const res = await saveContact(contact);
+                if (res.ok) {
+                  setEditingContact(false);
+                }
+                return res;
+              }}
+              onCancel={editingContact ? () => setEditingContact(false) : undefined}
             />
+          ) : (
+            <>
+              <PublicIntakeTranscript
+                entries={transcript}
+                firmName={meta.firmName}
+                caseTitle={meta.caseTitle}
+                optimisticUserMessage={optimisticUserMessage}
+                streamingAssistantMessage={streamingAssistantMessage}
+                submitting={submitting}
+                activeQuestion={activeQuestion}
+                complete={complete}
+              />
+
+              {isFirstTurn && !submitting && !complete && (
+                <div className="mt-4 pl-11">
+                  <p className="text-xs font-medium text-ink-500">Helpful details to mention:</p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {STARTER_TOPICS.map((topic) => (
+                      <span
+                        key={topic}
+                        className="rounded-full border border-navy-950/10 bg-paper px-3 py-1 text-xs text-ink-700"
+                      >
+                        {topic}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {complete && (
+                <CompleteCard
+                  evidenceNeeds={evidenceNeeds}
+                  documentUploadEnabled={Boolean(meta.documentUploadEnabled)}
+                  token={token}
+                  clientEmail={meta.clientEmail}
+                  clientPhone={meta.clientPhone}
+                />
+              )}
+            </>
           )}
         </div>
 
         {/* Pinned conversational composer */}
-        {!complete && (
+        {!complete && !showContactStep && (
           <div className="border-t border-navy-950/10 bg-paper/70 px-4 py-3.5 sm:px-6 sm:py-4">
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
               <div
@@ -416,11 +468,19 @@ function CompleteCard({
   evidenceNeeds,
   documentUploadEnabled,
   token,
+  clientEmail,
+  clientPhone,
 }: {
   evidenceNeeds: Array<{ title: string; reason: string }>;
   documentUploadEnabled: boolean;
   token: string;
+  clientEmail?: string | null;
+  clientPhone?: string | null;
 }) {
+  const reachTarget = [clientEmail?.trim(), clientPhone?.trim()]
+    .filter(Boolean)
+    .join(" or ");
+
   return (
     <div className="mt-6 rounded-2xl border border-emerald-900/15 bg-emerald-50/80 p-5 sm:p-6">
       <div className="flex items-start gap-3">
@@ -430,7 +490,8 @@ function CompleteCard({
             Thank you — we have what we need for now
           </h2>
           <p className="mt-1.5 text-sm leading-relaxed text-emerald-900/90">
-            Your legal team will review your conversation and reach out if anything else is needed.
+            Your legal team will review your conversation and reach out
+            {reachTarget ? ` at ${reachTarget}` : ""} if anything else is needed.
           </p>
           {evidenceNeeds.length > 0 && (
             <div className="mt-5">
