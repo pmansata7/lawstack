@@ -10,6 +10,7 @@ import {
   resolveAccessTier,
   type AccessTier,
 } from "@/lib/auth/roles";
+import { invalidateSessionUserCache } from "@/lib/auth/build-session-user";
 
 export const INVITATION_TTL_DAYS = 14;
 
@@ -269,6 +270,8 @@ async function completeInvitationAcceptance({
       },
     });
   });
+
+  invalidateSessionUserCache(userId);
 
   return {
     ok: true,

@@ -1,5 +1,8 @@
 import type { NextRequest } from "next/server";
-import { buildSessionUserFromIds } from "@/lib/auth/build-session-user";
+import {
+  buildSessionUserFromIds,
+  invalidateSessionUserCache,
+} from "@/lib/auth/build-session-user";
 import { getRequestUser } from "@/lib/auth/get-request-user";
 import { provisionOrganizationForUser } from "@/lib/auth/provision-organization";
 import type { SessionUser } from "@/lib/auth/session";
@@ -25,7 +28,9 @@ export async function getSessionFromRequest(
       orgType: user.user_metadata?.org_type as string | undefined,
       fullName: user.user_metadata?.full_name as string | undefined,
       inviteToken,
+      skipExistingCheck: true,
     });
+    invalidateSessionUserCache(user.id);
   } catch (error) {
     console.error("getSessionFromRequest org provision error:", error);
     return null;
