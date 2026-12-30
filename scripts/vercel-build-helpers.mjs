@@ -9,6 +9,7 @@ export const BASELINE_MIGRATION = "20261012172737_baseline";
 export const SUPABASE_APPLIED_PRISMA_MIGRATIONS = [
   "20261224120000_add_client_intake_links",
   "20261228120000_client_intake_client_email",
+  "20261230120000_platform_cartesia_api_key",
 ];
 
 /** True when `prisma migrate deploy` failed because the DB has schema but no migration history. */
@@ -22,7 +23,10 @@ export function shouldResolveBaselineOnDeployFailure(output) {
  */
 export function getFailedMigrationToResolveAsApplied(output) {
   const text = String(output);
-  if (!text.includes("P3009")) {
+  const recoverable =
+    text.includes("P3009") ||
+    (text.includes("P3018") && text.includes("already exists"));
+  if (!recoverable) {
     return null;
   }
   return (

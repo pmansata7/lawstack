@@ -60,7 +60,7 @@ function runMigrateDeploy() {
   const failedMigration = getFailedMigrationToResolveAsApplied(retryOutput);
   if (failedMigration) {
     console.warn(
-      `[vercel-build] P3009: "${failedMigration}" was already applied by supabase/migrations. ` +
+      `[vercel-build] "${failedMigration}" DDL already exists in production (Supabase-first race). ` +
         `Marking it as applied, then retrying deploy.`,
     );
     run("npx", ["prisma", "migrate", "resolve", "--applied", failedMigration], {
