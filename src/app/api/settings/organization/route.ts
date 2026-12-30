@@ -60,8 +60,8 @@ export async function GET(req: NextRequest) {
           ? firmIntakeAbsoluteUrl(slug, origin)
           : null,
       voice: {
-        enabled: isTwilioVoiceConfigured(),
-        phoneNumber: getTwilioPhoneNumber(),
+        enabled: await isTwilioVoiceConfigured(),
+        phoneNumber: await getTwilioPhoneNumber(),
       },
     },
     canEdit: canEditOrganizationDetails(session.role, session.isSuperAdmin),

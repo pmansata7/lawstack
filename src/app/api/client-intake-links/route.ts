@@ -89,7 +89,7 @@ export async function GET(req: NextRequest) {
       : {}),
   };
 
-  const voicePayload = clientIntakeInboxVoicePayload();
+  const voicePayload = await clientIntakeInboxVoicePayload();
 
   if (inboxMode) {
     const links = await listClientIntakeInboxLinks(session.orgId, origin, {
@@ -107,7 +107,7 @@ export async function GET(req: NextRequest) {
     take: 50,
     select: shareLinkSelect,
   });
-  const withPins = isTwilioVoiceConfigured()
+  const withPins = (await isTwilioVoiceConfigured())
     ? await Promise.all(rows.map((row) => ensureClientIntakeVoicePin(row)))
     : rows;
   return NextResponse.json({

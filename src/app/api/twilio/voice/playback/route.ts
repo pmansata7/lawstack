@@ -8,7 +8,7 @@ import {
 export const maxDuration = 60;
 
 export async function GET(req: NextRequest) {
-  const text = verifyTwilioVoicePlaybackQuery(req.nextUrl.searchParams);
+  const text = await verifyTwilioVoicePlaybackQuery(req.nextUrl.searchParams);
   if (!text) {
     return NextResponse.json({ error: "Invalid or expired playback link." }, { status: 403 });
   }

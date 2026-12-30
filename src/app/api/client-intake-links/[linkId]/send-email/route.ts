@@ -79,8 +79,10 @@ export async function POST(
     caseTitle: link.case?.title ?? null,
     attorneyEmail: session.email,
     expiresAt: link.expiresAt,
-    voicePhoneNumber: isTwilioVoiceConfigured() ? getTwilioPhoneNumber() : null,
-    voicePin: isTwilioVoiceConfigured() ? linkWithPin.voicePin : null,
+    voicePhoneNumber: (await isTwilioVoiceConfigured())
+      ? await getTwilioPhoneNumber()
+      : null,
+    voicePin: (await isTwilioVoiceConfigured()) ? linkWithPin.voicePin : null,
     siteUrl: origin,
   });
 

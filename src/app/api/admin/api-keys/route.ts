@@ -106,6 +106,74 @@ export async function PUT(req: NextRequest) {
           ? body.awsRegion
           : undefined,
       clearBedrockCredentials: Boolean(body.clearBedrockCredentials),
+      intakeVoiceProvider:
+        typeof body.intakeVoiceProvider === "string" ||
+        body.intakeVoiceProvider === null
+          ? body.intakeVoiceProvider
+          : undefined,
+      intakeCartesiaModel:
+        typeof body.intakeCartesiaModel === "string" ||
+        body.intakeCartesiaModel === null
+          ? body.intakeCartesiaModel
+          : undefined,
+      intakeCartesiaSttModel:
+        typeof body.intakeCartesiaSttModel === "string" ||
+        body.intakeCartesiaSttModel === null
+          ? body.intakeCartesiaSttModel
+          : undefined,
+      intakeCartesiaVoiceId:
+        typeof body.intakeCartesiaVoiceId === "string" ||
+        body.intakeCartesiaVoiceId === null
+          ? body.intakeCartesiaVoiceId
+          : undefined,
+      intakeCartesiaApiVersion:
+        typeof body.intakeCartesiaApiVersion === "string" ||
+        body.intakeCartesiaApiVersion === null
+          ? body.intakeCartesiaApiVersion
+          : undefined,
+      intakeOpenAiTtsModel:
+        typeof body.intakeOpenAiTtsModel === "string" ||
+        body.intakeOpenAiTtsModel === null
+          ? body.intakeOpenAiTtsModel
+          : undefined,
+      intakeOpenAiTtsVoice:
+        typeof body.intakeOpenAiTtsVoice === "string" ||
+        body.intakeOpenAiTtsVoice === null
+          ? body.intakeOpenAiTtsVoice
+          : undefined,
+      resendSecret:
+        typeof body.resendSecret === "string" ? body.resendSecret : undefined,
+      clearResendSecret: Boolean(body.clearResendSecret),
+      emailFrom:
+        typeof body.emailFrom === "string" || body.emailFrom === null
+          ? body.emailFrom
+          : undefined,
+      emailReplyTo:
+        typeof body.emailReplyTo === "string" || body.emailReplyTo === null
+          ? body.emailReplyTo
+          : undefined,
+      supabaseAuthHookSecret:
+        typeof body.supabaseAuthHookSecret === "string"
+          ? body.supabaseAuthHookSecret
+          : undefined,
+      clearSupabaseAuthHookSecret: Boolean(body.clearSupabaseAuthHookSecret),
+      twilioAccountSid:
+        typeof body.twilioAccountSid === "string"
+          ? body.twilioAccountSid
+          : undefined,
+      twilioAuthToken:
+        typeof body.twilioAuthToken === "string" ? body.twilioAuthToken : undefined,
+      clearTwilioCredentials: Boolean(body.clearTwilioCredentials),
+      twilioPhoneNumber:
+        typeof body.twilioPhoneNumber === "string" ||
+        body.twilioPhoneNumber === null
+          ? body.twilioPhoneNumber
+          : undefined,
+      twilioWebhookBaseUrl:
+        typeof body.twilioWebhookBaseUrl === "string" ||
+        body.twilioWebhookBaseUrl === null
+          ? body.twilioWebhookBaseUrl
+          : undefined,
     },
     auth.user.email ?? "super-admin",
   );

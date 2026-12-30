@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { getEffectivePlatformEnv } from "@/lib/ai/platform-config";
 import { isTwilioVoiceConfigured } from "@/lib/client-intake/voice-config";
 import { handleTwilioIntakeWebhook } from "@/lib/client-intake/twilio-intake";
 import {
@@ -17,7 +18,7 @@ function twimlResponse(xml: string) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!isTwilioVoiceConfigured()) {
+  if (!(await isTwilioVoiceConfigured())) {
     return twimlResponse(
       '<?xml version="1.0" encoding="UTF-8"?><Response><Say>Phone intake is not available.</Say><Hangup/></Response>',
     );
@@ -27,7 +28,11 @@ export async function POST(req: NextRequest) {
   const params = formBodyToRecord(formData);
 
   const skipValidate = process.env.TWILIO_SKIP_SIGNATURE_VALIDATE === "1";
-  if (!skipValidate && !validateTwilioRequest(req, params)) {
+  const platformEnv = await getEffectivePlatformEnv();
+  if (
+    !skipValidate &&
+    !validateTwilioRequest(req, params, platformEnv.TWILIO_AUTH_TOKEN)
+  ) {
     return new NextResponse("Forbidden", { status: 403 });
   }
 
