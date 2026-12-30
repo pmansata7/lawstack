@@ -34,6 +34,18 @@ describe("classifyPublicIntakeTurnError", () => {
     assert.doesNotMatch(out?.error ?? "", /busy/i);
   });
 
+  it("maps credit_balance_exhausted to platform AI message, not busy", () => {
+    const out = classifyPublicIntakeTurnError({
+      status: 429,
+      code: "credit_balance_exhausted",
+      type: "insufficient_quota",
+      message: "You have no credits remaining.",
+    });
+    assert.equal(out?.status, 503);
+    assert.match(out?.error ?? "", /platform AI|credits|Super Admin/i);
+    assert.doesNotMatch(out?.error ?? "", /busy/i);
+  });
+
   it("maps 402 payment required to platform AI message", () => {
     const out = classifyPublicIntakeTurnError({ status: 402 });
     assert.equal(out?.status, 503);
