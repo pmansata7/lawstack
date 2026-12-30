@@ -15,4 +15,10 @@ describe("publicIntakeFetchErrorMessage", () => {
       "Intake is busy right now.",
     );
   });
+
+  it("rewrites other common browser network errors", () => {
+    for (const raw of ["Failed to fetch", "NetworkError when attempting to fetch resource."]) {
+      assert.match(publicIntakeFetchErrorMessage(new Error(raw)), /connection dropped/i);
+    }
+  });
 });
