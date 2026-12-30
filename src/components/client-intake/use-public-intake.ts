@@ -3,6 +3,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { IntakeTranscriptEntry } from "@/lib/client-intake/transcript";
+import { publicIntakeFetchErrorMessage } from "@/lib/client-intake/public-intake-fetch";
+import {
+  publicIntakeMetaReflectsPendingTurn,
+  turnPayloadFromPublicIntakeMeta,
+} from "@/lib/client-intake/public-intake-sync";
 
 export type { IntakeTranscriptEntry };
 
@@ -84,12 +89,29 @@ export function usePublicIntake(token: string) {
       setSubmitting(true);
       setSubmitError(null);
 
-      const postTurn = async (allowRetryOn429: boolean) => {
-        const res = await fetch(`/api/public/intake/${token}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(turnBody),
-        });
+      const postTurn = async (allowRetryOn429: boolean, networkRetry = 0): Promise<unknown> => {
+        let res: Response;
+        try {
+          res = await fetch(`/api/public/intake/${token}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(turnBody),
+          });
+        } catch (fetchError) {
+          if (networkRetry < 1) {
+            const syncRes = await fetch(`/api/public/intake/${token}`).catch(() => null);
+            if (syncRes?.ok) {
+              const syncBody = await syncRes.json().catch(() => ({}));
+              const syncedMeta = syncBody.meta as IntakeMeta | undefined;
+              if (syncedMeta && publicIntakeMetaReflectsPendingTurn(syncedMeta, turnBody)) {
+                return turnPayloadFromPublicIntakeMeta(syncedMeta);
+              }
+            }
+            await new Promise((resolve) => setTimeout(resolve, 1500));
+            return postTurn(allowRetryOn429, networkRetry + 1);
+          }
+          throw fetchError;
+        }
         if (res.status === 429 && allowRetryOn429) {
           const retryAfterRaw = res.headers.get("Retry-After");
           const retryAfterSec = retryAfterRaw ? Number(retryAfterRaw) : NaN;
@@ -97,7 +119,7 @@ export function usePublicIntake(token: string) {
             ? Math.min(Math.max(retryAfterSec, 1), 15) * 1000
             : 2000;
           await new Promise((resolve) => setTimeout(resolve, waitMs));
-          return postTurn(false);
+          return postTurn(false, networkRetry);
         }
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error ?? "Could not save your answers");
@@ -127,7 +149,7 @@ export function usePublicIntake(token: string) {
           transcript?: IntakeTranscriptEntry[];
         };
       } catch (e) {
-        const message = e instanceof Error ? e.message : "Something went wrong";
+        const message = publicIntakeFetchErrorMessage(e);
         if (errorSurface === "inline") {
           setSubmitError(message);
         } else {

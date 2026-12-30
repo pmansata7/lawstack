@@ -37,6 +37,35 @@ describe("getRetryableAiCompletionError", () => {
     assert.equal(getRetryableAiCompletionError(err).retryable, false);
   });
 
+  it("classifies nested-only credit_balance_exhausted as billing", () => {
+    const err = {
+      status: 429,
+      error: {
+        message: "You have no credits remaining.",
+        type: "insufficient_quota",
+        code: "credit_balance_exhausted",
+      },
+    };
+    assert.equal(isPlatformAiBillingOrAuthError(err), true);
+    assert.equal(getRetryableAiCompletionError(err).retryable, false);
+  });
+
+  it("does not retry OpenAI credit_balance_exhausted (real quota shape)", () => {
+    const err = {
+      status: 429,
+      code: "credit_balance_exhausted",
+      type: "insufficient_quota",
+      message: "429 You have no credits remaining.",
+      error: {
+        message: "You have no credits remaining. Add credits to continue using the API",
+        type: "insufficient_quota",
+        code: "credit_balance_exhausted",
+      },
+    };
+    assert.equal(isPlatformAiBillingOrAuthError(err), true);
+    assert.equal(getRetryableAiCompletionError(err).retryable, false);
+  });
+
   it("detects invalid API key (401)", () => {
     assert.equal(isPlatformAiBillingOrAuthError({ status: 401 }), true);
     assert.equal(getRetryableAiCompletionError({ status: 401 }).retryable, false);

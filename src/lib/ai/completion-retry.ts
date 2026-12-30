@@ -14,6 +14,7 @@ function asRecord(error: unknown): Record<string, unknown> | null {
 
 const PLATFORM_AI_BILLING_AUTH_CODES = new Set([
   "insufficient_quota",
+  "credit_balance_exhausted",
   "billing_not_active",
   "account_deactivated",
   "invalid_api_key",
@@ -39,8 +40,9 @@ export function isPlatformAiBillingOrAuthError(error: unknown): boolean {
     return true;
   }
 
-  const code = String(rec.code ?? rec.type ?? "").toLowerCase();
-  if (PLATFORM_AI_BILLING_AUTH_CODES.has(code)) {
+  const code = String(rec.code ?? "").toLowerCase();
+  const type = String(rec.type ?? "").toLowerCase();
+  if (PLATFORM_AI_BILLING_AUTH_CODES.has(code) || PLATFORM_AI_BILLING_AUTH_CODES.has(type)) {
     return true;
   }
 
@@ -51,7 +53,9 @@ export function isPlatformAiBillingOrAuthError(error: unknown): boolean {
     message.includes("insufficient_quota") ||
     message.includes("incorrect api key") ||
     message.includes("invalid api key") ||
-    message.includes("exceeded your current quota")
+    message.includes("exceeded your current quota") ||
+    message.includes("no credits remaining") ||
+    message.includes("credit balance")
   ) {
     return true;
   }
