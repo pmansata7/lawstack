@@ -216,4 +216,25 @@
       0 2px 6px rgba(19, 43, 86, 0.05),
       0 12px 28px -8px rgba(19, 43, 86, 0.14);
   }
+
+  .intake-matter-sheet {
+    @apply overflow-hidden rounded-[1.35rem] bg-white ring-1 ring-navy-950/[0.06];
+    box-shadow: 0 24px 48px -28px rgba(19, 43, 86, 0.22);
+  }
+
+  .intake-field {
+    @apply rounded-2xl border-0 bg-paper text-[15px] text-navy-950 shadow-none ring-1 ring-navy-950/10 transition-[box-shadow,ring-color];
+  }
+
+  .intake-field:focus-visible {
+    @apply ring-2 ring-brand-600/35;
+  }
+
+  .intake-primary-btn {
+    @apply h-12 rounded-full bg-navy-950 px-8 text-[14px] font-semibold text-white shadow-soft hover:bg-navy-900;
+  }
+
+  .intake-mode-tabs {
+    @apply grid w-full grid-cols-2 gap-1 rounded-full bg-surface p-1 ring-1 ring-navy-950/[0.08] sm:inline-grid sm:w-auto;
+  }
 }
