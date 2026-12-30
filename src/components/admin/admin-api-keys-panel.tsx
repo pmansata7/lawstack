@@ -58,15 +58,9 @@ const PROVIDERS: ReadonlyArray<{
   models: readonly string[];
 }> = [
   {
-    value: "openai",
-    shortLabel: "OpenAI",
-    label: "OpenAI (GPT-4o, GPT-4 Turbo)",
-    models: ["gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "o1-preview"],
-  },
-  {
     value: "openrouter",
     shortLabel: "OpenRouter",
-    label: "OpenRouter (Claude, GLM, GPT, …)",
+    label: "OpenRouter (Claude, GLM, GPT, …) — recommended primary",
     models: [
       "anthropic/claude-opus-5.5",
       "anthropic/claude-fable-5.1",
@@ -75,6 +69,12 @@ const PROVIDERS: ReadonlyArray<{
       "z-ai/glm-5.3-flash",
       "openai/gpt-6-astra",
     ],
+  },
+  {
+    value: "openai",
+    shortLabel: "OpenAI",
+    label: "OpenAI (GPT-4o, Whisper, TTS)",
+    models: ["gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "o1-preview"],
   },
   {
     value: "anthropic",
@@ -117,20 +117,20 @@ const EDITABLE_AI_KEY_ROWS: Array<{
       "Primary voice stack: intake Talk TTS, uploaded-audio STT (ink-whisper), case transcript transcription, and Twilio phone playback.",
   },
   {
+    key: "openrouter",
+    label: "OpenRouter (primary)",
+    envVar: "OPENROUTER_API_KEY",
+    placeholder: "sk-or-...",
+    description:
+      "Recommended platform default for chat, intake, and drafting (Claude, GPT, GLM, and more behind one key).",
+  },
+  {
     key: "openai",
     label: "OpenAI & Whisper",
     envVar: "OPENAI_API_KEY",
     placeholder: "sk-...",
     description:
-      "Powers OpenAI chat/drafting and Whisper transcription. OpenAI TTS is a fallback when Cartesia is unset.",
-  },
-  {
-    key: "openrouter",
-    label: "OpenRouter",
-    envVar: "OPENROUTER_API_KEY",
-    placeholder: "sk-or-...",
-    description:
-      "Optional multi-model gateway for Claude, GPT, and GLM behind one key.",
+      "Whisper when Cartesia STT is unset; OpenAI TTS fallback. Optional for OpenAI-native chat models.",
   },
   {
     key: "anthropic",
