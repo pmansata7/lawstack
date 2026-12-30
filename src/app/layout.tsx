@@ -34,6 +34,12 @@ export const viewport: Viewport = {
   themeColor: BRAND_COLORS.paper,
 };
 
+const supabaseOrigin = (() => {
+  const raw = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  if (!raw || !URL.canParse(raw)) return null;
+  return new URL(raw).origin;
+})();
+
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
@@ -42,6 +48,11 @@ export default function RootLayout({
       lang="en"
       className={`${inter.variable} ${geistMono.variable} h-full overflow-x-clip antialiased`}
     >
+      {supabaseOrigin ? (
+        <head>
+          <link rel="preconnect" href={supabaseOrigin} crossOrigin="anonymous" />
+        </head>
+      ) : null}
       <body className="min-h-full flex flex-col overflow-x-clip bg-background text-foreground selection:bg-navy-950/12 selection:text-navy-950">
         {children}
         <LazyToaster richColors position="top-right" />

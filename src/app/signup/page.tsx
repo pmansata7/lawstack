@@ -1,9 +1,14 @@
 "use client";
 
-import { useEffect, useState, Suspense } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -28,6 +33,16 @@ import { toast } from "sonner";
 import { getAuthCallbackUrl } from "@/lib/auth/site-url";
 import { isValidOtpCode, normalizeOtpCode } from "@/lib/auth/otp";
 
+async function loadSupabaseBrowserClient() {
+  const { createSupabaseBrowserClient } = await import("@/lib/supabase/client");
+  return createSupabaseBrowserClient();
+}
+
+const subscribeNoop = () => () => {};
+const getWindowSearch = () =>
+  typeof window !== "undefined" ? window.location.search : "";
+const getServerSearch = () => "";
+
 const ORG_TYPES = [
   { value: "LAW_FIRM", label: "Law Firm" },
   { value: "IN_HOUSE", label: "In-House Legal" },
@@ -43,19 +58,20 @@ type InvitePreview = {
 };
 
 export default function SignupPage() {
-  return (
-    <Suspense fallback={null}>
-      <SignupContent />
-    </Suspense>
-  );
-}
-
-function SignupContent() {
   const router = useRouter();
-  const searchParams = useSearchParams();
+  const supabaseWarmedRef = useRef(false);
+  const urlSearch = useSyncExternalStore(
+    subscribeNoop,
+    getWindowSearch,
+    getServerSearch,
+  );
+  const searchParams = useMemo(
+    () => new URLSearchParams(urlSearch),
+    [urlSearch],
+  );
   const inviteToken = searchParams.get("invite")?.trim() || null;
   const audienceParam = searchParams.get("type");
-  const initialOrgType =
+  const defaultOrgType =
     audienceParam === "courts"
       ? "COURT"
       : audienceParam === "in-house"
@@ -71,13 +87,20 @@ function SignupContent() {
     password: "",
     fullName: "",
     orgName: "",
-    orgType: initialOrgType,
+    orgType: null as string | null,
   });
+  const selectedOrgType = formData.orgType ?? defaultOrgType;
   const [loading, setLoading] = useState(false);
   const [awaitingVerification, setAwaitingVerification] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [verifyingCode, setVerifyingCode] = useState(false);
   const [resendingCode, setResendingCode] = useState(false);
+
+  const warmSupabaseClient = () => {
+    if (supabaseWarmedRef.current) return;
+    supabaseWarmedRef.current = true;
+    void import("@/lib/supabase/client");
+  };
 
   useEffect(() => {
     if (!inviteToken) return;
@@ -135,7 +158,7 @@ function SignupContent() {
         email: formData.email.trim(),
         fullName: formData.fullName,
         orgName: isInviteFlow ? undefined : formData.orgName,
-        orgType: formData.orgType,
+        orgType: selectedOrgType,
         inviteToken: isInviteFlow ? inviteToken : undefined,
       }),
     });
@@ -150,7 +173,7 @@ function SignupContent() {
     e.preventDefault();
     setLoading(true);
 
-    const supabase = createSupabaseBrowserClient();
+    const supabase = await loadSupabaseBrowserClient();
 
     // 1. Create auth user
     const { data, error } = await supabase.auth.signUp({
@@ -164,7 +187,7 @@ function SignupContent() {
             ? { invite_token: inviteToken }
             : {
                 org_name: formData.orgName,
-                org_type: formData.orgType,
+                org_type: selectedOrgType,
               }),
         },
       },
@@ -229,7 +252,7 @@ function SignupContent() {
     }
 
     setVerifyingCode(true);
-    const supabase = createSupabaseBrowserClient();
+    const supabase = await loadSupabaseBrowserClient();
     const { data, error } = await supabase.auth.verifyOtp({
       email: formData.email.trim(),
       token: cleanCode,
@@ -260,7 +283,7 @@ function SignupContent() {
 
   const handleResendSignup = async () => {
     setResendingCode(true);
-    const supabase = createSupabaseBrowserClient();
+    const supabase = await loadSupabaseBrowserClient();
     const { error } = await supabase.auth.resend({
       type: "signup",
       email: formData.email.trim(),
@@ -278,7 +301,7 @@ function SignupContent() {
   };
 
   const selectedOrgLabel =
-    ORG_TYPES.find((t) => t.value === formData.orgType)?.label ??
+    ORG_TYPES.find((t) => t.value === selectedOrgType)?.label ??
     "Select organization type";
 
   return (
@@ -368,7 +391,7 @@ function SignupContent() {
             </CardFooter>
           </form>
         ) : (
-          <form onSubmit={handleSignup}>
+          <form onSubmit={handleSignup} onFocus={warmSupabaseClient}>
             <CardContent className="space-y-3.5 px-5 py-4 sm:px-7">
               {inviteLoadError && (
                 <div className="rounded-xl border border-destructive/25 bg-destructive/5 px-3.5 py-2.5 text-xs text-destructive">
@@ -422,7 +445,7 @@ function SignupContent() {
                   <div className="space-y-1.5">
                     <Label htmlFor="orgType">Organization Type</Label>
                     <Select
-                      value={formData.orgType}
+                      value={selectedOrgType}
                       onValueChange={(v: string | null) =>
                         setFormData({ ...formData, orgType: v ?? "LAW_FIRM" })
                       }
