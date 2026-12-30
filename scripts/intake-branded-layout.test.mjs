@@ -12,10 +12,15 @@ describe("branded public intake layout", () => {
       join(root, "src/components/client-intake/public-intake-flow.tsx"),
       "utf8",
     );
+    const chrome = readFileSync(
+      join(root, "src/components/client-intake/public-intake-chrome.tsx"),
+      "utf8",
+    );
     assert.match(flow, /aside=\{/);
     assert.match(flow, /PublicIntakeIntroPanel[\s\S]*variant="dark"/);
     assert.match(flow, /className="[^"]*lg:hidden/);
     assert.match(flow, /PublicIntakeChrome/);
+    assert.match(chrome, /hidden lg:block/);
   });
 
   it("forces light headline copy on the dark intro rail", () => {
