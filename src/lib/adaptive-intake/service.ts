@@ -1,6 +1,5 @@
 import { prisma } from "@/lib/prisma";
 import {
-  buildAdaptiveAnswerMergePrompt,
   buildAdaptiveIntakeSystemPrompt,
   buildAdaptiveIntakeUserPrompt,
 } from "@/lib/ai/adaptive-intake-prompts";
@@ -12,10 +11,15 @@ import { catalogFallbackQuestions } from "@/lib/adaptive-intake/fallback-questio
 import { normalizeNextQuestions } from "@/lib/adaptive-intake/normalize-next-questions";
 import { persistSuggestedFacts } from "@/lib/adaptive-intake/persist-suggested-facts";
 import { persistSuggestedTimelineEntries } from "@/lib/adaptive-intake/persist-suggested-timeline";
-import { parseAiJson, resolveOrgAiProvider } from "@/lib/drafting/resolve-ai-provider";
+import { resolveOrgAiProvider } from "@/lib/drafting/resolve-ai-provider";
 import type { IAiProvider } from "@/lib/ai/provider";
 import { resolveAssistantMessages } from "@/lib/client-intake/assistant-message";
 import { parseAdaptiveTurnJson } from "@/lib/adaptive-intake/parse-adaptive-turn";
+import {
+  generateAdaptiveCompletion,
+  type AdaptiveStreamCallbacks,
+} from "@/lib/adaptive-intake/stream-adaptive-completion";
+import { buildIntakeTranscript } from "@/lib/client-intake/transcript";
 
 type SessionMessage = { role: "user" | "assistant" | "system"; content: string };
 
@@ -31,7 +35,10 @@ export async function runAdaptiveIntakeTurn(
   caseId: string,
   organizationId: string,
   input: { narrative?: string; answer?: { questionId: string; answer: string } },
-  options?: { getProvider?: (organizationId: string) => Promise<IAiProvider> },
+  options?: {
+    getProvider?: (organizationId: string) => Promise<IAiProvider>;
+    streamCallbacks?: AdaptiveStreamCallbacks;
+  },
 ) {
   const [caseData, session, provider] = await Promise.all([
     prisma.case.findFirst({
@@ -52,9 +59,9 @@ export async function runAdaptiveIntakeTurn(
   ]);
   if (!caseData) throw new Error("Case not found");
 
-  const messages = (session.messages as SessionMessage[]) ?? [];
+  const messages = [...((session.messages as SessionMessage[]) ?? [])];
   const coverage = (session.coverage as { answeredQuestionIds?: string[] }) ?? {};
-  const answeredIds = coverage.answeredQuestionIds ?? [];
+  const answeredIds = [...(coverage.answeredQuestionIds ?? [])];
 
   const claimTypes = caseData.claims.map((c) => c.claimType);
   const catalog =
@@ -68,42 +75,6 @@ export async function runAdaptiveIntakeTurn(
       role: "user",
       content: `Q (${input.answer.questionId}): ${question?.prompt ?? input.answer.questionId}\nA: ${input.answer.answer}`,
     });
-
-    const mergeResult = await provider.generateCompletion(
-      [
-        { role: "system", content: "Return strict JSON only." },
-        {
-          role: "user",
-          content: buildAdaptiveAnswerMergePrompt({
-            questionId: input.answer.questionId,
-            question: question?.prompt ?? input.answer.questionId,
-            answer: input.answer.answer,
-            existingFacts: caseData.facts.map((f) => f.statement),
-          }),
-        },
-      ],
-      { temperature: 0.2, maxTokens: 2048 },
-    );
-
-    let merged: {
-      factsToAdd?: Array<{ statement: string; category: string }>;
-      timelineToAdd?: Array<{ date: string | null; title: string; description: string }>;
-    } = {};
-    try {
-      merged = parseAiJson(mergeResult.content) as typeof merged;
-    } catch {
-      console.warn("Adaptive intake merge: could not parse model JSON");
-    }
-
-    await Promise.all([
-      merged.factsToAdd?.length
-        ? persistSuggestedFacts(caseId, merged.factsToAdd)
-        : Promise.resolve(),
-      merged.timelineToAdd?.length
-        ? persistSuggestedTimelineEntries(caseId, merged.timelineToAdd)
-        : Promise.resolve(),
-    ]);
-
     if (!answeredIds.includes(input.answer.questionId)) {
       answeredIds.push(input.answer.questionId);
     }
@@ -111,14 +82,17 @@ export async function runAdaptiveIntakeTurn(
 
   const narrative =
     input.narrative ??
-    messages.find((m) => m.role === "user" && m.content.startsWith("Narrative:"))?.content?.replace(/^Narrative:\s*/, "") ??
+    messages
+      .find((m) => m.role === "user" && m.content.startsWith("Narrative:"))
+      ?.content?.replace(/^Narrative:\s*/, "") ??
     caseData.facts.map((f) => f.statement).join(" ");
 
   if (input.narrative) {
     messages.push({ role: "user", content: `Narrative: ${input.narrative}` });
   }
 
-  const result = await provider.generateCompletion(
+  const result = await generateAdaptiveCompletion(
+    provider,
     [
       {
         role: "system",
@@ -137,7 +111,8 @@ export async function runAdaptiveIntakeTurn(
         }),
       },
     ],
-    { temperature: 0.3, maxTokens: 3072 },
+    { temperature: 0.3, maxTokens: 2048 },
+    options?.streamCallbacks,
   );
 
   const parsed = parseAdaptiveTurnJson(result.content);
@@ -179,6 +154,9 @@ export async function runAdaptiveIntakeTurn(
     parsed.suggestedFacts?.length
       ? persistSuggestedFacts(caseId, parsed.suggestedFacts)
       : Promise.resolve(),
+    parsed.suggestedTimeline?.length
+      ? persistSuggestedTimelineEntries(caseId, parsed.suggestedTimeline)
+      : Promise.resolve(),
   ]);
 
   return {
@@ -188,5 +166,6 @@ export async function runAdaptiveIntakeTurn(
     evidenceRequests: parsed.evidenceRequests ?? [],
     assistantMessage,
     spokenMessage,
+    transcript: buildIntakeTranscript(messages),
   };
 }

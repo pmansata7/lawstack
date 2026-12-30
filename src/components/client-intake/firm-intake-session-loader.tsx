@@ -4,9 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PublicIntakeFlow } from "@/components/client-intake/public-intake-flow";
+import type { IntakeMeta } from "@/components/client-intake/use-public-intake";
 
 type SessionResult =
-  | { status: "ready"; token: string }
+  | { status: "ready"; token: string; meta: IntakeMeta | null }
   | { status: "rate_limited" }
   | { status: "unavailable" }
   | { status: "error" };
@@ -34,11 +35,11 @@ function startOrResumeFirmSession(slug: string): Promise<SessionResult> {
       if (!res.ok) {
         return { status: "error" };
       }
-      const data = (await res.json()) as { token?: unknown };
+      const data = (await res.json()) as { token?: unknown; meta?: IntakeMeta | null };
       if (typeof data.token !== "string" || !data.token) {
         return { status: "error" };
       }
-      return { status: "ready", token: data.token };
+      return { status: "ready", token: data.token, meta: data.meta ?? null };
     } catch {
       return { status: "error" };
     } finally {
@@ -79,8 +80,9 @@ export function FirmIntakeSessionLoader({
 
   if (state.status === "loading") {
     return (
-      <div className="flex min-h-[60vh] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-navy-800" />
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-paper px-6 text-center">
+        <Loader2 className="h-6 w-6 animate-spin text-navy-900" />
+        <p className="text-sm text-ink-600">Opening your secure conversation with {firmName}…</p>
       </div>
     );
   }
@@ -129,5 +131,5 @@ export function FirmIntakeSessionLoader({
     );
   }
 
-  return <PublicIntakeFlow token={state.token} />;
+  return <PublicIntakeFlow token={state.token} initialMeta={state.meta} />;
 }

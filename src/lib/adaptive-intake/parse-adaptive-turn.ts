@@ -8,6 +8,7 @@ export type AdaptiveTurnParsed = {
   coverage?: { answeredQuestionIds?: string[]; missingCategories?: string[] };
   nextQuestions?: Array<{ id: string; prompt: string; whyItMatters?: string }>;
   suggestedFacts?: Array<{ statement: string; category: string }>;
+  suggestedTimeline?: Array<{ date?: string | null; title: string; description?: string }>;
   evidenceRequests?: Array<{ title: string; reason: string }>;
 };
 

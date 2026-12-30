@@ -6,6 +6,8 @@ import {
   getOrganizationForPublicFirmIntake,
   readFirmIntakeCookieToken,
 } from "@/lib/client-intake/firm-intake-session";
+import { getClientIntakeLinkByToken } from "@/lib/client-intake/validate-link";
+import { getPublicIntakeMeta } from "@/lib/client-intake/service";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +31,9 @@ export default async function FirmPublicIntakePage({
   const usableToken = await findUsableFirmIntakeTokenForOrg(org.id, existingToken);
 
   if (usableToken) {
-    return <PublicIntakeFlowLazy token={usableToken} />;
+    const link = await getClientIntakeLinkByToken(usableToken);
+    const initialMeta = link ? await getPublicIntakeMeta(link) : null;
+    return <PublicIntakeFlowLazy token={usableToken} initialMeta={initialMeta} />;
   }
 
   return <FirmIntakeSessionLoader slug={org.intakeSlug ?? slug} firmName={org.name} />;

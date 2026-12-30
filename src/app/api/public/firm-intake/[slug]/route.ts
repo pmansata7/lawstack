@@ -6,6 +6,8 @@ import {
   getOrganizationForPublicFirmIntake,
   resolveFirmIntakeTokenForOrg,
 } from "@/lib/client-intake/firm-intake-session";
+import { getClientIntakeLinkByToken } from "@/lib/client-intake/validate-link";
+import { getPublicIntakeMeta } from "@/lib/client-intake/service";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 function clientIp(req: NextRequest): string {
@@ -72,8 +74,11 @@ export async function POST(
     throw error;
   }
 
+  const link = await getClientIntakeLinkByToken(token);
+  const meta = link ? await getPublicIntakeMeta(link) : null;
+
   const response = NextResponse.json(
-    { token },
+    { token, ...(meta ? { meta } : {}) },
     { headers: { "Cache-Control": "no-store" } },
   );
   if (existingToken !== token) {

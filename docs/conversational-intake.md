@@ -25,13 +25,14 @@ Default product path: improve **turn-based** conversation (transcript, warm `ass
 
 ## Implementation notes
 
-- Adaptive JSON includes `assistantMessage` and optional `spokenMessage` (`src/lib/ai/adaptive-intake-prompts.ts`).
+- Adaptive JSON outputs `assistantMessage` first (`src/lib/ai/adaptive-intake-prompts.ts`) so `StreamingJsonStringFieldExtractor` (`src/lib/ai/stream-json-field.ts`) streams conversational tokens live while facts/timeline/nextQuestions finish generating in a single LLM call per turn.
 - Parsing: `src/lib/adaptive-intake/parse-adaptive-turn.ts`; resolution: `src/lib/client-intake/assistant-message.ts` and `resolve-assistant-message.ts` (tests).
 - Transcript formatting: `src/lib/client-intake/transcript.ts`.
-- POST turn API returns `assistantMessage`, `spokenMessage`, and `transcript` (`buildPublicIntakeTurnResponse` in `public-turn-response.ts`).
-- UI: mode picker (**Talk** / **Type**) comes first; `PublicIntakeTranscript` shows a labeled **Your intake so far** thread (not chat bubbles) only after the first turn. Type mode uses a single reply field once follow-ups begin.
-- Talk TTS: `INTAKE_TTS_MODEL` (default `tts-1-hd`), `INTAKE_TTS_VOICE`; routes under `/api/public/intake/[token]/voice/tts` and `.../tts/stream`.
-- Talk STT: `POST .../voice/transcribe` (multipart `audio`); audio is sent to Whisper and not retained after transcription.
+- POST turn API supports Server-Sent Events (`Accept: text/event-stream` or `{ stream: true }`) emitting `delta`, `assistant_done`, and `done` events (`src/lib/client-intake/intake-sse.ts`), while preserving JSON responses for non-streaming callers (`buildPublicIntakeTurnResponse` in `public-turn-response.ts`).
+- Page load hydration: `/intake/[token]` and returning `/start/[slug]` sessions hydrate `initialMeta` on the server; `POST /api/public/firm-intake/[slug]` returns `{ token, meta }` in one round trip.
+- UI: conversation-first full-height chat workspace (`PublicIntakeFlow` + `PublicIntakeTranscript`) with instant optimistic user messages, live streaming replies, pinned Enter-to-send composer, integrated Talk mode, and compact "How it works" overview.
+- Talk TTS: `INTAKE_TTS_MODEL` (default `tts-1-hd`), `INTAKE_TTS_VOICE`; routes under `/api/public/intake/[token]/voice/tts` and `.../tts/stream`, with progressive MediaSource playback starting on the first MP3 chunk and early prefetch triggered on `assistant_done`.
+- Talk STT: prefers live browser Web Speech Recognition (`interimResults: true`) with automatic Whisper fallback (`POST .../voice/transcribe`); audio is not retained after transcription.
 
 Phone intake speaks `spokenMessage` when present (Twilio `<Say>`), same as the browser Talk tab.
 

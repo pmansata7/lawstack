@@ -11,7 +11,7 @@ export function publicIntakeFetchErrorMessage(error: unknown): string {
     lowered.includes("networkerror") ||
     lowered.includes("network request failed")
   ) {
-    return "The connection dropped before we could finish. Tap Continue to try again, or refresh the page if it keeps happening.";
+    return "The connection dropped before we could finish. Try sending your message again, or refresh the page if it keeps happening.";
   }
   return message || "Something went wrong. Try again.";
 }

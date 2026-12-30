@@ -6,7 +6,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type MutableRefObject,
 } from "react";
 import { Button } from "@/components/ui/button";
 import { Loader2, Mic, MicOff, Volume2 } from "lucide-react";
@@ -28,8 +27,14 @@ import {
   unregisterIntakeListenStarter,
 } from "@/lib/client-intake/intake-talk-gesture";
 
+type BrowserSpeechRecognitionResultItem = {
+  isFinal?: boolean;
+  0?: { transcript?: string };
+};
+
 type BrowserSpeechRecognitionResult = {
-  results: ArrayLike<{ 0?: { transcript?: string } }>;
+  resultIndex?: number;
+  results: ArrayLike<BrowserSpeechRecognitionResultItem>;
 };
 
 type BrowserSpeechRecognitionErrorEvent = {
@@ -43,6 +48,7 @@ type BrowserSpeechRecognition = {
   continuous: boolean;
   start: () => void;
   stop: () => void;
+  abort?: () => void;
   onresult: ((event: BrowserSpeechRecognitionResult) => void) | null;
   onerror: ((event: BrowserSpeechRecognitionErrorEvent) => void) | null;
   onend: (() => void) | null;
@@ -61,39 +67,6 @@ function getSpeechRecognition(): SpeechRecognitionCtor | null {
 
 function canUseMediaRecorder(): boolean {
   return typeof window !== "undefined" && typeof MediaRecorder !== "undefined";
-}
-
-function stopSpokenPlayback(
-  playbackRef: MutableRefObject<HTMLAudioElement | null>,
-  playbackEndRef?: MutableRefObject<(() => void) | null>,
-) {
-  playbackEndRef?.current?.();
-  if (playbackEndRef) {
-    playbackEndRef.current = null;
-  }
-  if (typeof window !== "undefined") {
-    window.speechSynthesis?.cancel();
-  }
-  const audio = playbackRef.current;
-  if (audio) {
-    audio.pause();
-    audio.src = "";
-    playbackRef.current = null;
-  }
-}
-
-function speakBrowser(text: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (!window.speechSynthesis) {
-      reject(new Error("No speech synthesis"));
-      return;
-    }
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.onend = () => resolve();
-    utterance.onerror = () => reject(new Error("speech failed"));
-    window.speechSynthesis.speak(utterance);
-  });
 }
 
 function speechForTurn(result: {
@@ -128,6 +101,7 @@ export function PublicIntakeVoicePanel({
     fromVoice?: boolean;
     voiceSttPath?: "browser" | "whisper";
     errorSurface?: "inline" | "toast";
+    onAssistantDone?: (assistantMessage: string) => void;
   }) => Promise<{
     complete: boolean;
     nextQuestions: IntakeQuestion[];
@@ -136,61 +110,122 @@ export function PublicIntakeVoicePanel({
   }>;
 }) {
   const Recognition = getSpeechRecognition();
-  const preferWhisper = Boolean(meta.voice?.ttsAvailable) && canUseMediaRecorder();
-  const voiceInputAvailable = preferWhisper || Boolean(Recognition);
+  // Prefer instant native Web Speech Recognition (live interim words + automatic end-of-speech)
+  // whenever available, and automatically fall back to Whisper upload on unsupported browsers.
+  const canWhisper = Boolean(meta.voice?.ttsAvailable) && canUseMediaRecorder();
+  const preferBrowserSpeech = Boolean(Recognition);
+  const voiceInputAvailable = preferBrowserSpeech || canWhisper;
 
   const [listening, setListening] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [heard, setHeard] = useState("");
+  const [interimHeard, setInterimHeard] = useState("");
   const [listenMode, setListenMode] = useState<"whisper" | "browser" | null>(null);
 
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
-  const playbackRef = useRef<HTMLAudioElement | null>(null);
-  const playbackEndRef = useRef<(() => void) | null>(null);
+  const playbackAbortRef = useRef<AbortController | null>(null);
   const speakingGenerationRef = useRef(0);
   const runListenRef = useRef<() => void>(() => {});
   const pendingVoiceSttPathRef = useRef<"browser" | "whisper">("browser");
-  const ttsPrefetchRef = useRef<IntakeTtsPrefetch | null>(null);
+  const ttsPrefetchRef = useRef<{ text: string; prefetch: IntakeTtsPrefetch } | null>(null);
   const voiceTurnInFlightRef = useRef(false);
-  const openingPlayedRef = useRef(false);
-  const pendingListenAfterOpeningRef = useRef(false);
+
+  const stopPlayback = useCallback(() => {
+    speakingGenerationRef.current += 1;
+    playbackAbortRef.current?.abort();
+    playbackAbortRef.current = null;
+    ttsPrefetchRef.current?.prefetch.abort();
+    ttsPrefetchRef.current = null;
+    if (typeof window !== "undefined") {
+      window.speechSynthesis?.cancel();
+    }
+    setSpeaking(false);
+  }, []);
+
+  const speakBrowser = useCallback((text: string, signal: AbortSignal): Promise<void> => {
+    return new Promise((resolve, reject) => {
+      if (signal.aborted) {
+        resolve();
+        return;
+      }
+      if (!window.speechSynthesis) {
+        reject(new Error("No speech synthesis"));
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      const onAbort = () => {
+        window.speechSynthesis.cancel();
+        resolve();
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+      utterance.onend = () => {
+        signal.removeEventListener("abort", onAbort);
+        resolve();
+      };
+      utterance.onerror = () => {
+        signal.removeEventListener("abort", onAbort);
+        if (signal.aborted) resolve();
+        else reject(new Error("speech failed"));
+      };
+      window.speechSynthesis.speak(utterance);
+    });
+  }, []);
 
   const speak = useCallback(
     async (
       text: string,
       options?: { serverTts?: boolean; prefetched?: IntakeTtsPrefetch | null },
     ) => {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+
       const useServerTts = options?.serverTts ?? Boolean(meta.voice?.ttsAvailable);
       const generation = speakingGenerationRef.current + 1;
       speakingGenerationRef.current = generation;
-      if (options?.prefetched !== ttsPrefetchRef.current) {
-        ttsPrefetchRef.current?.abort();
+
+      playbackAbortRef.current?.abort();
+      const abortController = new AbortController();
+      playbackAbortRef.current = abortController;
+
+      if (options?.prefetched && options.prefetched !== ttsPrefetchRef.current?.prefetch) {
+        ttsPrefetchRef.current?.prefetch.abort();
       }
       ttsPrefetchRef.current = null;
+
       setSpeaking(true);
       try {
         if (useServerTts) {
-          const usedTts = await playIntakeTts(token, text, options?.prefetched ?? null);
-          if (generation !== speakingGenerationRef.current) return;
+          const usedTts = await playIntakeTts(token, trimmed, {
+            prefetched: options?.prefetched ?? null,
+            signal: abortController.signal,
+          });
+          if (generation !== speakingGenerationRef.current || abortController.signal.aborted) {
+            return;
+          }
           if (usedTts) return;
         }
-        if (generation !== speakingGenerationRef.current) return;
-        await speakBrowser(text);
+        if (generation !== speakingGenerationRef.current || abortController.signal.aborted) {
+          return;
+        }
+        await speakBrowser(trimmed, abortController.signal);
       } catch {
-        if (generation === speakingGenerationRef.current) {
+        if (generation === speakingGenerationRef.current && !abortController.signal.aborted) {
           toast.message("Could not play spoken reply. Read the text on screen.");
         }
       } finally {
         if (generation === speakingGenerationRef.current) {
           setSpeaking(false);
-          playbackRef.current = null;
+          if (playbackAbortRef.current === abortController) {
+            playbackAbortRef.current = null;
+          }
         }
       }
     },
-    [meta.voice?.ttsAvailable, token],
+    [meta.voice?.ttsAvailable, speakBrowser, token],
   );
 
   const stopListening = useCallback(() => {
@@ -202,6 +237,24 @@ export function PublicIntakeVoicePanel({
     mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
     mediaStreamRef.current = null;
     setListening(false);
+    setInterimHeard("");
+  }, []);
+
+  // Ensure mic & audio cleanly stop when leaving Voice mode or unmounting.
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.abort?.();
+      const recorder = recorderRef.current;
+      if (recorder && recorder.state !== "inactive") {
+        recorder.stop();
+      }
+      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+      playbackAbortRef.current?.abort();
+      ttsPrefetchRef.current?.prefetch.abort();
+      if (typeof window !== "undefined") {
+        window.speechSynthesis?.cancel();
+      }
+    };
   }, []);
 
   const transcribeBlob = useCallback(
@@ -226,51 +279,6 @@ export function PublicIntakeVoicePanel({
     },
     [token],
   );
-
-  const runBrowserSpeechListen = useCallback(() => {
-    if (!Recognition) {
-      toast.error("Voice input is not supported in this browser. Use Type instead.");
-      return;
-    }
-    if (listening || transcribing || submitting || complete) return;
-
-    const recognition = new Recognition();
-    recognition.lang = "en-US";
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
-    recognition.continuous = false;
-    recognitionRef.current = recognition;
-
-    recognition.onresult = (event: BrowserSpeechRecognitionResult) => {
-      const transcript = event.results[0]?.[0]?.transcript?.trim() ?? "";
-      setHeard(transcript);
-    };
-    recognition.onerror = (event) => {
-      setListening(false);
-      setListenMode(null);
-      const code = event.error ?? "";
-      if (code === "no-speech" || code === "aborted") {
-        return;
-      }
-      if (code === "not-allowed" || code === "service-not-allowed") {
-        toast.error(
-          "Microphone access is blocked. Allow the mic in your browser, or use Type.",
-        );
-        return;
-      }
-      toast.message("Could not hear you. Tap to speak again or switch to Type.");
-    };
-    recognition.onend = () => {
-      setListening(false);
-      setListenMode(null);
-    };
-
-    setHeard("");
-    pendingVoiceSttPathRef.current = "browser";
-    setListenMode("browser");
-    setListening(true);
-    recognition.start();
-  }, [Recognition, complete, listening, submitting, transcribing]);
 
   const runWhisperListen = useCallback(async () => {
     if (listening || transcribing || submitting || complete) return;
@@ -309,45 +317,122 @@ export function PublicIntakeVoicePanel({
             setHeard(text);
             return;
           }
-          toast.message("Could not transcribe. Trying browser listening…");
-          runBrowserSpeechListen();
+          toast.message("Could not transcribe. Tap the mic to try again or type your reply.");
         });
       };
 
       setHeard("");
+      setInterimHeard("");
       setListenMode("whisper");
       setListening(true);
       recorder.start();
     } catch {
-      runBrowserSpeechListen();
+      toast.error("Microphone access is blocked. Allow the mic in your browser, or type your reply.");
     }
-  }, [
-    complete,
-    listening,
-    runBrowserSpeechListen,
-    submitting,
-    transcribeBlob,
-    transcribing,
-  ]);
+  }, [complete, listening, submitting, transcribeBlob, transcribing]);
+
+  const runBrowserSpeechListen = useCallback(() => {
+    if (!Recognition) {
+      if (canWhisper) {
+        void runWhisperListen();
+        return;
+      }
+      toast.error("Voice input is not supported in this browser. Type your reply instead.");
+      return;
+    }
+    if (listening || transcribing || submitting || complete) return;
+
+    const recognition = new Recognition();
+    recognition.lang = "en-US";
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+    recognition.continuous = false;
+    recognitionRef.current = recognition;
+
+    let finalTranscript = "";
+    let latestInterim = "";
+
+    recognition.onresult = (event: BrowserSpeechRecognitionResult) => {
+      let finals = "";
+      let interim = "";
+      for (let i = 0; i < event.results.length; i += 1) {
+        const res = event.results[i];
+        const piece = res?.[0]?.transcript ?? "";
+        if (res?.isFinal) {
+          finals += piece;
+        } else {
+          interim += piece;
+        }
+      }
+      finalTranscript = finals.trim();
+      latestInterim = interim.trim();
+      const combined = [finalTranscript, latestInterim].filter(Boolean).join(" ").trim();
+      setInterimHeard(combined);
+    };
+
+    recognition.onerror = (event) => {
+      setListening(false);
+      setListenMode(null);
+      setInterimHeard("");
+      const code = event.error ?? "";
+      if (code === "no-speech" || code === "aborted") {
+        return;
+      }
+      if (code === "not-allowed" || code === "service-not-allowed") {
+        toast.error(
+          "Microphone access is blocked. Allow the mic in your browser, or type your reply.",
+        );
+        return;
+      }
+      if (canWhisper) {
+        void runWhisperListen();
+        return;
+      }
+      toast.message("Could not hear you. Tap to speak again or switch to typing.");
+    };
+
+    recognition.onend = () => {
+      setListening(false);
+      setListenMode(null);
+      const utterance = (finalTranscript || latestInterim).trim();
+      setInterimHeard("");
+      if (utterance) {
+        pendingVoiceSttPathRef.current = "browser";
+        setHeard(utterance);
+      }
+    };
+
+    setHeard("");
+    setInterimHeard("");
+    pendingVoiceSttPathRef.current = "browser";
+    setListenMode("browser");
+    setListening(true);
+    try {
+      recognition.start();
+    } catch {
+      setListening(false);
+      setListenMode(null);
+      if (canWhisper) {
+        void runWhisperListen();
+      }
+    }
+  }, [Recognition, canWhisper, complete, listening, runWhisperListen, submitting, transcribing]);
 
   const runListen = useCallback(() => {
     if (listening || transcribing || submitting || complete) return;
-    speakingGenerationRef.current += 1;
-    setSpeaking(false);
-    ttsPrefetchRef.current?.abort();
-    ttsPrefetchRef.current = null;
-    stopSpokenPlayback(playbackRef, playbackEndRef);
-    if (preferWhisper) {
-      void runWhisperListen();
-    } else {
+    stopPlayback();
+    if (preferBrowserSpeech) {
       runBrowserSpeechListen();
+    } else {
+      void runWhisperListen();
     }
   }, [
     complete,
     listening,
-    preferWhisper,
+    preferBrowserSpeech,
     runBrowserSpeechListen,
     runWhisperListen,
+    stopPlayback,
     submitting,
     transcribing,
   ]);
@@ -357,12 +442,6 @@ export function PublicIntakeVoicePanel({
   }, [runListen]);
 
   useLayoutEffect(() => {
-    if (consumeIntakeTalkFromUserGesture()) {
-      pendingListenAfterOpeningRef.current = true;
-    }
-  }, []);
-
-  useLayoutEffect(() => {
     if (!voiceInputAvailable) return;
     registerIntakeListenStarter(() => {
       runListenRef.current();
@@ -370,43 +449,13 @@ export function PublicIntakeVoicePanel({
     return () => unregisterIntakeListenStarter();
   }, [voiceInputAvailable]);
 
+  // If Talk mounted via user gesture and startIntakeListenIfGestured didn't fire yet, start listening right away.
   useEffect(() => {
-    if (complete || openingPlayedRef.current || !voiceInputAvailable) return;
-
-    const gestured = pendingListenAfterOpeningRef.current;
-    const isFresh = questions.length === 0;
-    if (!isFresh && !gestured) return;
-
-    openingPlayedRef.current = true;
-    pendingListenAfterOpeningRef.current = false;
-
-    const hasPendingQuestions =
-      questions.length > 0 || (meta.pendingQuestions?.length ?? 0) > 0;
-    const opening = intakeOpeningSpeech(meta.firmName, hasPendingQuestions);
-    const prefetch = meta.voice?.ttsAvailable
-      ? prefetchIntakeTtsPlayback(token, opening)
-      : null;
-
-    void (async () => {
-      try {
-        await speak(opening, { prefetched: prefetch });
-      } finally {
-        if (isFresh || gestured) {
-          runListen();
-        }
-      }
-    })();
-  }, [
-    complete,
-    meta.firmName,
-    meta.pendingQuestions?.length,
-    meta.voice?.ttsAvailable,
-    questions.length,
-    runListen,
-    speak,
-    token,
-    voiceInputAvailable,
-  ]);
+    if (complete || !voiceInputAvailable) return;
+    if (consumeIntakeTalkFromUserGesture()) {
+      runListenRef.current();
+    }
+  }, [complete, voiceInputAvailable]);
 
   useEffect(() => {
     if (!heard || submitting || transcribing || voiceTurnInFlightRef.current) return;
@@ -423,10 +472,24 @@ export function PublicIntakeVoicePanel({
     setHeard("");
     voiceTurnInFlightRef.current = true;
     const voiceSttPath = pendingVoiceSttPathRef.current;
+
+    // Start prefetching server TTS the moment assistantMessage finishes streaming
+    // (before the rest of the JSON and DB persistence complete).
+    const onAssistantDone = (streamedAssistantText: string) => {
+      const candidate = streamedAssistantText.trim();
+      if (!candidate || !meta.voice?.ttsAvailable) return;
+      ttsPrefetchRef.current?.prefetch.abort();
+      const prefetch = prefetchIntakeTtsPlayback(token, candidate);
+      if (prefetch) {
+        ttsPrefetchRef.current = { text: candidate, prefetch };
+      }
+    };
+
     const turnPayload = {
       fromVoice: true as const,
       voiceSttPath,
       errorSurface: "toast" as const,
+      onAssistantDone,
     };
     const questionsSnapshot = questions;
 
@@ -443,24 +506,30 @@ export function PublicIntakeVoicePanel({
           });
         }
         if (result.complete) {
+          ttsPrefetchRef.current?.prefetch.abort();
+          ttsPrefetchRef.current = null;
           await speak(intakeCompleteSpeech());
         } else {
           const line = speechForTurn(result);
-          const prefetch =
-            line && meta.voice?.ttsAvailable
-              ? prefetchIntakeTtsPlayback(token, line)
-              : null;
-          ttsPrefetchRef.current?.abort();
-          ttsPrefetchRef.current = prefetch;
+          let prefetch: IntakeTtsPrefetch | null = null;
+          if (line && ttsPrefetchRef.current?.text === line) {
+            prefetch = ttsPrefetchRef.current.prefetch;
+          } else if (line && meta.voice?.ttsAvailable) {
+            ttsPrefetchRef.current?.prefetch.abort();
+            prefetch = prefetchIntakeTtsPlayback(token, line);
+          }
+          ttsPrefetchRef.current = null;
+
           if (line) {
             await speak(line, { prefetched: prefetch });
-            ttsPrefetchRef.current = null;
           }
         }
         if (!result.complete) {
           runListen();
         }
       } catch {
+        ttsPrefetchRef.current?.prefetch.abort();
+        ttsPrefetchRef.current = null;
         // submitTurn surfaces errors via toast
       } finally {
         voiceTurnInFlightRef.current = false;
@@ -481,67 +550,56 @@ export function PublicIntakeVoicePanel({
   if (!voiceInputAvailable) {
     return (
       <p className="text-sm text-ink-600">
-        Voice input is not available in this browser. Use Type, or call the phone number your firm
-        shared.
+        Voice input is not available in this browser. Type your reply below, or call the phone
+        number your firm shared.
       </p>
     );
   }
 
   return (
-    <div className="space-y-5" aria-live="polite">
-      <div className="rounded-xl border border-navy-950/12 bg-white p-5">
-        <VoiceStatus
+    <div className="space-y-3" aria-live="polite">
+      <div className="flex flex-col gap-3 rounded-2xl border border-navy-950/12 bg-white px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 flex-1 space-y-1">
+          <VoiceStatus
+            listening={listening}
+            transcribing={transcribing}
+            speaking={speaking}
+            submitting={submitting}
+            listenMode={listenMode}
+          />
+          {interimHeard ? (
+            <p className="text-sm italic text-navy-950">&ldquo;{interimHeard}&rdquo;</p>
+          ) : null}
+        </div>
+
+        <VoiceControls
           listening={listening}
-          transcribing={transcribing}
           speaking={speaking}
-          submitting={submitting}
+          submitting={submitting || transcribing}
+          complete={complete}
+          onListen={runListen}
+          onStopListen={stopListening}
+          onRepeat={() => {
+            stopPlayback();
+            const text = questions[0]
+              ? formatQuestionForSpeech(questions[0])
+              : intakeOpeningSpeech(
+                  meta.firmName,
+                  (meta.pendingQuestions?.length ?? 0) > 0,
+                );
+            void speak(text);
+          }}
         />
-        {questions.length === 0 && !complete && (
-          <p className="mt-4 text-sm text-ink-600">
-            {listening
-              ? listenMode === "whisper"
-                ? "Recording… tap Stop when you are finished speaking."
-                : "Describe what happened. Speak clearly in a quiet place."
-              : "Tap the microphone and describe what happened. Speak clearly in a quiet place."}
-          </p>
-        )}
-        {heard && (
-          <p className="mt-3 text-sm text-ink-600">
-            Heard: <span className="text-navy-950">{heard}</span>
-          </p>
-        )}
       </div>
 
-      <VoiceControls
-        listening={listening}
-        speaking={speaking}
-        submitting={submitting || transcribing}
-        complete={complete}
-        onListen={runListen}
-        onStopListen={stopListening}
-        onRepeat={() => {
-          speakingGenerationRef.current += 1;
-          setSpeaking(false);
-          stopSpokenPlayback(playbackRef, playbackEndRef);
-          const text = questions[0]
-            ? formatQuestionForSpeech(questions[0])
-            : intakeOpeningSpeech(
-                meta.firmName,
-                (meta.pendingQuestions?.length ?? 0) > 0,
-              );
-          void speak(text);
-        }}
-      />
-
       {meta.voice?.phoneNumber && meta.voice.voicePin && (
-        <p className="text-xs leading-relaxed text-ink-600">
+        <p className="px-1 text-xs leading-relaxed text-ink-500">
           Prefer a phone call? Dial{" "}
-          <a className="font-medium text-navy-950" href={`tel:${meta.voice.phoneNumber}`}>
+          <a className="font-medium text-navy-950 underline-offset-2 hover:underline" href={`tel:${meta.voice.phoneNumber}`}>
             {meta.voice.phoneNumber}
           </a>{" "}
           and enter code{" "}
-          <span className="font-mono font-medium text-navy-950">{meta.voice.voicePin}</span> when
-          prompted.
+          <span className="font-mono font-medium text-navy-950">{meta.voice.voicePin}</span>.
         </p>
       )}
     </div>
@@ -553,21 +611,36 @@ function VoiceStatus({
   transcribing,
   speaking,
   submitting,
+  listenMode,
 }: {
   listening: boolean;
   transcribing: boolean;
   speaking: boolean;
   submitting: boolean;
+  listenMode: "whisper" | "browser" | null;
 }) {
-  let label = "Ready when you are — tap the mic";
-  if (submitting) label = transcribing ? "Understanding what you said…" : "Saving your answer…";
-  else if (speaking) label = "Speaking… Tap mic to reply.";
-  else if (listening) label = "Listening…";
+  let label = "Ready — tap the mic to talk";
+  if (transcribing) label = "Transcribing what you said…";
+  else if (submitting) label = "Thinking…";
+  else if (speaking) label = "Speaking — tap mic anytime to reply";
+  else if (listening) {
+    label =
+      listenMode === "whisper"
+        ? "Listening — tap Send when finished"
+        : "Listening — speak naturally…";
+  }
 
   return (
-    <div className="flex items-center gap-2 text-sm font-medium text-ink-700">
-      {(listening || speaking || submitting) && (
-        <Loader2 className="h-4 w-4 animate-spin text-navy-800" aria-hidden />
+    <div className="flex items-center gap-2 text-sm font-medium text-navy-950">
+      {listening ? (
+        <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden>
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand-600 opacity-60" />
+          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-brand-600" />
+        </span>
+      ) : speaking || submitting || transcribing ? (
+        <Loader2 className="h-4 w-4 shrink-0 animate-spin text-navy-800" aria-hidden />
+      ) : (
+        <Mic className="h-4 w-4 shrink-0 text-ink-500" aria-hidden />
       )}
       <span>{label}</span>
     </div>
@@ -592,45 +665,46 @@ function VoiceControls({
   onRepeat: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-2">
-      <Button
-        type="button"
-        className="h-11 w-full bg-navy-950 hover:bg-navy-900 sm:h-10 sm:w-auto"
-        disabled={complete || submitting || listening}
-        onClick={onListen}
-        aria-label={
-          listening
-            ? "Listening"
-            : speaking
-              ? "Stop speaking and listen for your reply"
-              : "Start speaking your answer"
-        }
-      >
-        <Mic className="mr-2 h-4 w-4" />
-        {listening ? "Listening…" : speaking ? "Tap to reply" : "Tap to speak"}
-      </Button>
-      {listening && (
+    <div className="flex shrink-0 items-center gap-2">
+      {listening ? (
         <Button
           type="button"
-          variant="outline"
-          className="h-11 w-full sm:h-10 sm:w-auto"
+          size="sm"
+          className="h-9 bg-navy-950 hover:bg-navy-900"
           onClick={onStopListen}
-          aria-label="Stop listening"
+          aria-label="Stop listening and send"
         >
-          <MicOff className="mr-2 h-4 w-4" />
-          Stop
+          <MicOff className="mr-1.5 h-3.5 w-3.5" />
+          Done
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          size="sm"
+          className="h-9 bg-navy-950 hover:bg-navy-900"
+          disabled={complete || submitting}
+          onClick={onListen}
+          aria-label={
+            speaking
+              ? "Stop speaking and listen for your reply"
+              : "Start speaking your answer"
+          }
+        >
+          <Mic className="mr-1.5 h-3.5 w-3.5" />
+          {speaking ? "Reply now" : "Speak"}
         </Button>
       )}
       <Button
         type="button"
         variant="outline"
-        className="h-11 w-full sm:h-10 sm:w-auto"
-        disabled={complete || (speaking && !listening)}
+        size="sm"
+        className="h-9"
+        disabled={complete || submitting}
         onClick={onRepeat}
         aria-label="Repeat the current question aloud"
       >
-        <Volume2 className="mr-2 h-4 w-4" />
-        Repeat question
+        <Volume2 className="h-3.5 w-3.5" />
+        <span className="sr-only sm:not-sr-only sm:ml-1.5">Repeat</span>
       </Button>
     </div>
   );

@@ -9,7 +9,6 @@ import { catalogFallbackQuestions } from "@/lib/adaptive-intake/fallback-questio
 import { normalizeNextQuestions } from "@/lib/adaptive-intake/normalize-next-questions";
 import { coerceFactCategory, normalizeCaseIntake } from "@/lib/ai/intake-schemas";
 import {
-  buildAdaptiveAnswerMergePrompt,
   buildAdaptiveIntakeSystemPrompt,
   buildAdaptiveIntakeUserPrompt,
 } from "@/lib/ai/adaptive-intake-prompts";
@@ -17,7 +16,6 @@ import {
   getDefendantIntakeQuestions,
   getIntakeQuestionsForClaims,
 } from "@/lib/legal/intake-requirements";
-import { parseAiJson } from "@/lib/drafting/resolve-ai-provider";
 import { parseCompletionJson } from "@/lib/ai/parse-completion-json";
 import {
   isPlatformClientIntakeAiConfigured,
@@ -44,6 +42,11 @@ import { resolveAssistantMessages } from "@/lib/client-intake/assistant-message"
 import { parseAdaptiveTurnJson } from "@/lib/adaptive-intake/parse-adaptive-turn";
 import { isRetryableAiCompletionError } from "@/lib/ai/completion-retry";
 import type { IAiProvider } from "@/lib/ai/provider";
+import {
+  generateAdaptiveCompletion,
+  type AdaptiveStreamCallbacks,
+} from "@/lib/adaptive-intake/stream-adaptive-completion";
+import { scheduleAfter } from "@/lib/server/schedule-after";
 
 function mergeAccumulated(
   base: AccumulatedClientIntake,
@@ -63,21 +66,40 @@ function readAccumulated(link: ClientIntakeLink): AccumulatedClientIntake {
   return mergeAccumulated(emptyAccumulatedIntake(), raw as AccumulatedClientIntake);
 }
 
+function parsePrefillFromCaseContent(
+  caseContent: string,
+  partyRole: ClientIntakeLink["partyRole"],
+): ClientIntakePrefill {
+  let suggestion;
+  try {
+    suggestion = normalizeCaseIntake(parseCompletionJson<unknown>(caseContent));
+  } catch {
+    console.warn("Client intake case prefill: could not parse model JSON");
+    suggestion = normalizeCaseIntake({
+      title: "New client intake",
+      claimTypes: [],
+    });
+  }
+  return {
+    ...suggestion,
+    title: suggestion.title || "New client intake",
+    jurisdiction: suggestion.jurisdiction || "unspecified",
+    partyRole,
+  };
+}
+
 export async function runClientIntakeTurn(
   link: ClientIntakeLink,
   input: { narrative?: string; answer?: { questionId: string; answer: string } },
+  options?: {
+    streamCallbacks?: AdaptiveStreamCallbacks;
+    schedulePostTask?: (task: () => Promise<void> | void) => void;
+  },
 ) {
-  await prisma.clientIntakeLink.update({
-    where: { id: link.id },
-    data: {
-      lastAccessedAt: new Date(),
-      status: link.status === "PENDING" ? "IN_PROGRESS" : link.status,
-    },
-  });
-
   if (link.caseId) {
     const result = await runAdaptiveIntakeTurn(link.caseId, link.organizationId, input, {
       getProvider: () => resolvePlatformClientIntakeProvider(),
+      streamCallbacks: options?.streamCallbacks,
     });
     const evidenceNeeds = (result.evidenceRequests ?? []) as EvidenceNeed[];
     if (result.complete) {
@@ -89,9 +111,12 @@ export async function runClientIntakeTurn(
       await prisma.clientIntakeLink.update({
         where: { id: link.id },
         data: {
-          intakePhase: result.complete ? "complete" : "active",
+          lastAccessedAt: new Date(),
+          status: link.status === "PENDING" ? "IN_PROGRESS" : link.status,
+          intakePhase: "active",
           evidenceNeeds: evidenceNeeds.length ? (evidenceNeeds as object) : undefined,
         },
+        select: { id: true },
       });
     }
     const sessionMessages =
@@ -112,7 +137,7 @@ export async function runClientIntakeTurn(
     };
   }
 
-  return runStandaloneClientIntakeTurn(link, input);
+  return runStandaloneClientIntakeTurn(link, input, options);
 }
 
 export type ClientIntakeTurnTiming = {
@@ -140,7 +165,7 @@ function catalogForPrefill(prefill: ClientIntakePrefill, linkPartyRole: ClientIn
     : getIntakeQuestionsForClaims(claimTypes);
 }
 
-async function runParallelFirstTurnCompletions(
+async function runFirstTurnAdaptiveAndCasePrefill(
   provider: IAiProvider,
   linkId: string,
   narrativeTrim: string,
@@ -148,11 +173,13 @@ async function runParallelFirstTurnCompletions(
   messages: ClientIntakeSessionMessage[],
   interimCatalog: ReturnType<typeof catalogForPrefill>,
   answeredIds: string[],
+  streamCallbacks?: AdaptiveStreamCallbacks,
 ): Promise<{
-  caseContent: string;
   adaptiveContent: string;
-  casePrefillMs: number;
   adaptiveMs: number;
+  caseContent: string | null;
+  casePrefillMs?: number;
+  pendingCasePrefill: Promise<string | null> | null;
   parallelFirstTurn: boolean;
 }> {
   const caseMessages = [
@@ -177,42 +204,70 @@ async function runParallelFirstTurnCompletions(
       }),
     },
   ];
-  const caseOptions = { temperature: 0.2, maxTokens: 1536 };
-  const adaptiveOptions = { temperature: 0.25, maxTokens: 2560 };
-
-  const runCase = () => provider.generateCompletion(caseMessages, caseOptions);
-  const runAdaptive = () =>
-    provider.generateCompletion(adaptiveMessages, adaptiveOptions);
+  const caseOptions = { temperature: 0.2, maxTokens: 1024 };
+  const adaptiveOptions = { temperature: 0.25, maxTokens: 2048 };
 
   const caseStarted = Date.now();
+  let settledCaseContent: string | null = null;
+  let settledCaseMs: number | undefined;
+  let caseSettled = false;
+
+  // Start case prefill concurrently, but never block the conversational reply if adaptive finishes first.
+  const casePromise: Promise<string | null> = provider
+    .generateCompletion(caseMessages, caseOptions)
+    .then((res) => {
+      settledCaseContent = res.content;
+      settledCaseMs = Date.now() - caseStarted;
+      caseSettled = true;
+      return res.content;
+    })
+    .catch((err) => {
+      caseSettled = true;
+      console.warn("client-intake case prefill failed; keeping interim prefill", {
+        linkId,
+        message: err instanceof Error ? err.message : String(err),
+      });
+      return null;
+    });
+
   const adaptiveStarted = Date.now();
   try {
-    const [caseResult, adaptiveResult] = await Promise.all([runCase(), runAdaptive()]);
+    const adaptiveResult = await generateAdaptiveCompletion(
+      provider,
+      adaptiveMessages,
+      adaptiveOptions,
+      streamCallbacks,
+    );
+    const adaptiveMs = Date.now() - adaptiveStarted;
     return {
-      caseContent: caseResult.content,
       adaptiveContent: adaptiveResult.content,
-      casePrefillMs: Date.now() - caseStarted,
-      adaptiveMs: Date.now() - adaptiveStarted,
+      adaptiveMs,
+      caseContent: caseSettled ? settledCaseContent : null,
+      casePrefillMs: settledCaseMs,
+      pendingCasePrefill: caseSettled ? null : casePromise,
       parallelFirstTurn: true,
     };
   } catch (parallelError) {
     if (!isRetryableAiCompletionError(parallelError)) {
       throw parallelError;
     }
-    console.warn("client-intake first turn: parallel AI failed; retrying sequential", {
+    console.warn("client-intake first turn: parallel AI failed; retrying adaptive sequentially", {
       linkId,
     });
-    const seqCaseStarted = Date.now();
-    const caseResult = await runCase();
-    const casePrefillMs = Date.now() - seqCaseStarted;
     const seqAdaptiveStarted = Date.now();
-    const adaptiveResult = await runAdaptive();
+    const adaptiveResult = await generateAdaptiveCompletion(
+      provider,
+      adaptiveMessages,
+      adaptiveOptions,
+      streamCallbacks,
+    );
     const adaptiveMs = Date.now() - seqAdaptiveStarted;
     return {
-      caseContent: caseResult.content,
       adaptiveContent: adaptiveResult.content,
-      casePrefillMs,
       adaptiveMs,
+      caseContent: caseSettled ? settledCaseContent : null,
+      casePrefillMs: settledCaseMs,
+      pendingCasePrefill: caseSettled ? null : casePromise,
       parallelFirstTurn: false,
     };
   }
@@ -221,20 +276,25 @@ async function runParallelFirstTurnCompletions(
 async function runStandaloneClientIntakeTurn(
   link: ClientIntakeLink,
   input: { narrative?: string; answer?: { questionId: string; answer: string } },
+  options?: {
+    streamCallbacks?: AdaptiveStreamCallbacks;
+    schedulePostTask?: (task: () => Promise<void> | void) => void;
+  },
 ) {
-  const messages = (link.intakeMessages as ClientIntakeSessionMessage[]) ?? [];
+  const messages = [...((link.intakeMessages as ClientIntakeSessionMessage[]) ?? [])];
   const coverage = (link.intakeCoverage as { answeredQuestionIds?: string[] }) ?? {
     answeredQuestionIds: [],
   };
   const answeredIds = [...(coverage.answeredQuestionIds ?? [])];
   let prefill = link.prefill as ClientIntakePrefill | null;
   let accumulated = readAccumulated(link);
-  let parallelParsed: ReturnType<typeof parseAdaptiveTurnJson> | null = null;
+  let firstTurnParsed: ReturnType<typeof parseAdaptiveTurnJson> | null = null;
+  let pendingCasePrefill: Promise<string | null> | null = null;
   const intakeTiming: ClientIntakeTurnTiming = {};
 
   const provider = await resolvePlatformClientIntakeProvider();
 
-  if (input.narrative?.trim()) {
+  if (input.narrative?.trim() && !prefill) {
     const narrativeTrim = input.narrative.trim();
     messages.push({ role: "user", content: `Narrative: ${narrativeTrim}` });
 
@@ -249,7 +309,7 @@ async function runStandaloneClientIntakeTurn(
     };
     const interimCatalog = catalogForPrefill(interimPrefill, partyRole);
 
-    const firstTurn = await runParallelFirstTurnCompletions(
+    const firstTurn = await runFirstTurnAdaptiveAndCasePrefill(
       provider,
       link.id,
       narrativeTrim,
@@ -257,37 +317,26 @@ async function runStandaloneClientIntakeTurn(
       messages,
       interimCatalog,
       answeredIds,
+      options?.streamCallbacks,
     );
     intakeTiming.parallelFirstTurn = firstTurn.parallelFirstTurn;
     intakeTiming.casePrefillMs = firstTurn.casePrefillMs;
     intakeTiming.adaptiveMs = firstTurn.adaptiveMs;
 
-    let suggestion;
-    try {
-      suggestion = normalizeCaseIntake(
-        parseCompletionJson<unknown>(firstTurn.caseContent),
-      );
-    } catch {
-      console.warn("Client intake case prefill: could not parse model JSON");
-      suggestion = normalizeCaseIntake({
-        title: "New client intake",
-        claimTypes: [],
-      });
-    }
-    prefill = {
-      ...suggestion,
-      title: suggestion.title || "New client intake",
-      jurisdiction: suggestion.jurisdiction || "unspecified",
-      partyRole: link.partyRole,
-    };
+    prefill = firstTurn.caseContent
+      ? parsePrefillFromCaseContent(firstTurn.caseContent, link.partyRole)
+      : interimPrefill;
+    pendingCasePrefill = firstTurn.pendingCasePrefill;
 
-    parallelParsed = parseAdaptiveTurnJson(firstTurn.adaptiveContent);
+    firstTurnParsed = parseAdaptiveTurnJson(firstTurn.adaptiveContent);
 
-    console.info("client-intake first turn (parallel)", {
+    console.info("client-intake first turn", {
       linkId: link.id,
-      casePrefillMs: intakeTiming.casePrefillMs,
+      casePrefillMs: intakeTiming.casePrefillMs ?? "deferred",
       adaptiveMs: intakeTiming.adaptiveMs,
     });
+  } else if (input.narrative?.trim()) {
+    messages.push({ role: "user", content: `Narrative: ${input.narrative.trim()}` });
   }
 
   if (!prefill) {
@@ -303,47 +352,6 @@ async function runStandaloneClientIntakeTurn(
       role: "user",
       content: `Q (${input.answer.questionId}): ${question?.prompt ?? input.answer.questionId}\nA: ${input.answer.answer}`,
     });
-
-    const mergeResult = await provider.generateCompletion(
-      [
-        { role: "system", content: "Return strict JSON only." },
-        {
-          role: "user",
-          content: buildAdaptiveAnswerMergePrompt({
-            questionId: input.answer.questionId,
-            question: question?.prompt ?? input.answer.questionId,
-            answer: input.answer.answer,
-            existingFacts: accumulated.facts.map((f) => f.statement),
-          }),
-        },
-      ],
-      { temperature: 0.2, maxTokens: 2048 },
-    );
-
-    let merged: {
-      factsToAdd?: Array<{ statement: string; category: string }>;
-      timelineToAdd?: Array<{ date: string | null; title: string; description: string }>;
-    } = {};
-    try {
-      merged = parseAiJson(mergeResult.content) as typeof merged;
-    } catch {
-      console.warn("Client intake merge: could not parse model JSON");
-    }
-
-    accumulated = mergeAccumulated(accumulated, {
-      facts: (merged.factsToAdd ?? [])
-        .filter((f) => typeof f.statement === "string" && f.statement.trim())
-        .map((f) => ({
-          statement: f.statement.trim(),
-          category: coerceFactCategory(f.category),
-        })),
-      timeline: (merged.timelineToAdd ?? []).map((t) => ({
-        date: t.date ?? new Date().toISOString().slice(0, 10),
-        title: t.title,
-        description: t.description,
-      })),
-    });
-
     if (!answeredIds.includes(input.answer.questionId)) {
       answeredIds.push(input.answer.questionId);
     }
@@ -356,10 +364,11 @@ async function runStandaloneClientIntakeTurn(
       ?.content.replace(/^Narrative:\s*/, "") ??
     accumulated.facts.map((f) => f.statement).join(" ");
 
-  let parsed = parallelParsed;
+  let parsed = firstTurnParsed;
   if (!parsed) {
     const adaptiveStarted = Date.now();
-    const adaptiveResult = await provider.generateCompletion(
+    const adaptiveResult = await generateAdaptiveCompletion(
+      provider,
       [
         {
           role: "system",
@@ -378,7 +387,8 @@ async function runStandaloneClientIntakeTurn(
           }),
         },
       ],
-      { temperature: 0.25, maxTokens: 2560 },
+      { temperature: 0.25, maxTokens: 2048 },
+      options?.streamCallbacks,
     );
     intakeTiming.adaptiveMs = Date.now() - adaptiveStarted;
     parsed = parseAdaptiveTurnJson(adaptiveResult.content);
@@ -391,12 +401,24 @@ async function runStandaloneClientIntakeTurn(
     Boolean(parsed.complete),
   );
 
-  if (parsed.suggestedFacts?.length) {
+  const factsToAdd = (parsed.suggestedFacts ?? [])
+    .filter((f) => typeof f.statement === "string" && f.statement.trim())
+    .map((f) => ({
+      statement: f.statement.trim(),
+      category: coerceFactCategory(f.category),
+    }));
+  const timelineToAdd = (parsed.suggestedTimeline ?? [])
+    .filter((t) => typeof t.title === "string" && t.title.trim())
+    .map((t) => ({
+      date: t.date ?? new Date().toISOString().slice(0, 10),
+      title: t.title.trim(),
+      description: typeof t.description === "string" ? t.description.trim() : "",
+    }));
+
+  if (factsToAdd.length || timelineToAdd.length) {
     accumulated = mergeAccumulated(accumulated, {
-      facts: parsed.suggestedFacts.map((f) => ({
-        statement: f.statement,
-        category: f.category,
-      })),
+      facts: factsToAdd,
+      timeline: timelineToAdd,
     });
   }
 
@@ -411,6 +433,16 @@ async function runStandaloneClientIntakeTurn(
   const phase = complete ? "complete" : "active";
   const evidenceNeeds = parsed.evidenceRequests ?? [];
 
+  // If the first turn completed intake immediately and casePrefill is still in flight,
+  // wait for it now so finalizeClientIntakeLink creates the case with full extracted metadata.
+  if (complete && pendingCasePrefill) {
+    const resolvedCaseContent = await pendingCasePrefill;
+    if (resolvedCaseContent) {
+      prefill = parsePrefillFromCaseContent(resolvedCaseContent, link.partyRole);
+    }
+    pendingCasePrefill = null;
+  }
+
   const { assistantMessage, spokenMessage } = resolveAssistantMessages({
     assistantMessage: parsed.assistantMessage,
     spokenMessage: parsed.spokenMessage ?? parsed.spokenVariant ?? null,
@@ -423,6 +455,7 @@ async function runStandaloneClientIntakeTurn(
   const updatedLink = await prisma.clientIntakeLink.update({
     where: { id: link.id },
     data: {
+      lastAccessedAt: new Date(),
       prefill: prefill as object,
       intakeMessages: messages as object,
       intakePendingQuestions: nextQuestionsResolved as object,
@@ -433,6 +466,27 @@ async function runStandaloneClientIntakeTurn(
       status: complete ? "COMPLETED" : "IN_PROGRESS",
     },
   });
+
+  if (pendingCasePrefill) {
+    const deferredCasePromise = pendingCasePrefill;
+    const linkId = link.id;
+    const partyRole = link.partyRole;
+    const persistDeferredPrefill = async () => {
+      const resolvedCaseContent = await deferredCasePromise;
+      if (!resolvedCaseContent) return;
+      const resolvedPrefill = parsePrefillFromCaseContent(resolvedCaseContent, partyRole);
+      await prisma.clientIntakeLink.update({
+        where: { id: linkId },
+        data: { prefill: resolvedPrefill as object },
+        select: { id: true },
+      });
+    };
+    if (options?.schedulePostTask) {
+      options.schedulePostTask(persistDeferredPrefill);
+    } else {
+      scheduleAfter(persistDeferredPrefill, "client-intake case prefill");
+    }
+  }
 
   if (complete) {
     await finalizeClientIntakeLink(updatedLink, evidenceNeeds);

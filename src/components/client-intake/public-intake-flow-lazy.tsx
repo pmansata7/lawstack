@@ -1,21 +1,9 @@
-import dynamic from "next/dynamic";
+import {
+  PublicIntakeFlow,
+  type PublicIntakeFlowProps,
+} from "@/components/client-intake/public-intake-flow";
 
-function PublicIntakeSkeleton() {
-  return (
-    <div
-      aria-busy
-      aria-label="Loading intake"
-      className="flex min-h-dvh items-center justify-center bg-paper px-4"
-    >
-      <div className="h-10 w-full max-w-md animate-pulse rounded-xl bg-tint" />
-    </div>
-  );
+/** Renders PublicIntakeFlow directly without an extra lazy JS waterfall on first paint. */
+export function PublicIntakeFlowLazy(props: PublicIntakeFlowProps) {
+  return <PublicIntakeFlow {...props} />;
 }
-
-export const PublicIntakeFlowLazy = dynamic(
-  () =>
-    import("@/components/client-intake/public-intake-flow").then((mod) => ({
-      default: mod.PublicIntakeFlow,
-    })),
-  { loading: () => <PublicIntakeSkeleton /> },
-);
