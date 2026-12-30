@@ -37,6 +37,19 @@ describe("getRetryableAiCompletionError", () => {
     assert.equal(getRetryableAiCompletionError(err).retryable, false);
   });
 
+  it("classifies nested-only credit_balance_exhausted as billing", () => {
+    const err = {
+      status: 429,
+      error: {
+        message: "You have no credits remaining.",
+        type: "insufficient_quota",
+        code: "credit_balance_exhausted",
+      },
+    };
+    assert.equal(isPlatformAiBillingOrAuthError(err), true);
+    assert.equal(getRetryableAiCompletionError(err).retryable, false);
+  });
+
   it("does not retry OpenAI credit_balance_exhausted (real quota shape)", () => {
     const err = {
       status: 429,

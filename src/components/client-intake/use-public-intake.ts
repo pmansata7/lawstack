@@ -4,6 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { IntakeTranscriptEntry } from "@/lib/client-intake/transcript";
 import { publicIntakeFetchErrorMessage } from "@/lib/client-intake/public-intake-fetch";
+import {
+  publicIntakeMetaShowsAppliedTurn,
+  turnPayloadFromPublicIntakeMeta,
+} from "@/lib/client-intake/public-intake-sync";
 
 export type { IntakeTranscriptEntry };
 
@@ -95,6 +99,14 @@ export function usePublicIntake(token: string) {
           });
         } catch (fetchError) {
           if (networkRetry < 1) {
+            const syncRes = await fetch(`/api/public/intake/${token}`).catch(() => null);
+            if (syncRes?.ok) {
+              const syncBody = await syncRes.json().catch(() => ({}));
+              const syncedMeta = syncBody.meta as IntakeMeta | undefined;
+              if (syncedMeta && publicIntakeMetaShowsAppliedTurn(syncedMeta)) {
+                return turnPayloadFromPublicIntakeMeta(syncedMeta);
+              }
+            }
             await new Promise((resolve) => setTimeout(resolve, 1500));
             return postTurn(allowRetryOn429, networkRetry + 1);
           }
