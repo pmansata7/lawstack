@@ -8,6 +8,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { getPlatformDefaultProvider } from "../src/lib/ai/provider-config";
 import { getProviderFromEnv } from "../src/lib/ai/provider";
 import { getEvalCatalog, isValidSuiteId, runEvals } from "../src/lib/evals/runner";
 import { formatEvalDuration } from "../src/lib/evals/scoring";
@@ -65,7 +66,7 @@ async function main() {
     mode,
     suiteId,
     provider,
-    providerName: wantsLive ? (process.env.AI_PROVIDER ?? "openai") : null,
+    providerName: wantsLive ? getPlatformDefaultProvider() : null,
     modelName: wantsLive ? (process.env.AI_MODEL ?? null) : null,
   });
 

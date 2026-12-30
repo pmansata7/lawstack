@@ -27,6 +27,18 @@ describe("resolvePlatformAiConfig env provider auto-detection", () => {
     assert.equal(resolved.model, "anthropic/claude-opus-5.5");
   });
 
+  it("prefers OpenRouter over OpenAI when both keys exist and AI_PROVIDER is unset", () => {
+    const resolved = resolvePlatformAiConfig({
+      env: {
+        OPENROUTER_API_KEY: "sk-or-primary",
+        OPENAI_API_KEY: "sk-openai",
+      },
+    });
+    assert.ok(resolved);
+    assert.equal(resolved.provider, "openrouter");
+    assert.equal(resolved.model, "anthropic/claude-opus-5.5");
+  });
+
   it("falls back to a configured provider when explicit AI_PROVIDER lacks credentials", () => {
     const resolved = resolvePlatformAiConfig({
       env: {

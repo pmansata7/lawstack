@@ -40,7 +40,7 @@ Public client intake uses **server environment variables only** (not per-firm AP
 
 | Capability | Env vars |
 |------------|----------|
-| Intake logic (text + Talk) | `AI_PROVIDER`, `OPENAI_API_KEY` and/or `OPENROUTER_API_KEY` / `ANTHROPIC_API_KEY` |
+| Intake logic (text + Talk) | Super Admin or env: `OPENROUTER_API_KEY` (platform default when `AI_PROVIDER` unset), optional `AI_PROVIDER` / `AI_MODEL`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` |
 | Browser Talk TTS | `CARTESIA_API_KEY` (preferred); fallback `OPENAI_API_KEY`. Optional `INTAKE_TTS_PROVIDER`, `INTAKE_CARTESIA_MODEL` / `INTAKE_CARTESIA_VOICE_ID`, or OpenAI `INTAKE_TTS_MODEL` / `INTAKE_TTS_VOICE` |
 | Browser Talk STT | `CARTESIA_API_KEY` (ink-whisper) preferred; fallback OpenAI Whisper — audio is transcribed and not stored |
 | Phone intake | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`, `TWILIO_WEBHOOK_BASE_URL` (or `NEXT_PUBLIC_SITE_URL` / `VERCEL_URL`) |
