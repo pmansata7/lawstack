@@ -13,49 +13,29 @@ export type AdaptiveTurnParsed = {
   evidenceRequests?: Array<{ title: string; reason: string }>;
 };
 
-const SALVAGEABLE_KEYS = new Set([
-  "assistantMessage",
-  "spokenMessage",
-  "spokenVariant",
-  "complete",
-  "nextQuestions",
-  "coverage",
-  "suggestedFacts",
-  "suggestedTimeline",
-  "evidenceRequests",
-]);
-
-function skipWhitespace(src: string, index: number): number {
-  let i = index;
-  while (i < src.length && /\s/.test(src[i]!)) i += 1;
-  return i;
+function extractJsonStringField(content: string, key: string): string | undefined {
+  const extractor = new StreamingJsonStringFieldExtractor(key, {
+    onDelta: () => {},
+  });
+  extractor.push(content);
+  if (!extractor.isComplete) return undefined;
+  const value = extractor.value.trim();
+  return value ? value : undefined;
 }
 
-function scanJsonStringEnd(src: string, startQuote: number): number {
-  let escaping = false;
-  for (let i = startQuote + 1; i < src.length; i += 1) {
-    const ch = src[i]!;
-    if (escaping) {
-      escaping = false;
-      continue;
-    }
-    if (ch === "\\") {
-      escaping = true;
-      continue;
-    }
-    if (ch === '"') {
-      return i;
-    }
-  }
-  return -1;
-}
+function extractBalancedJsonValue(content: string, key: string, openChar: "{" | "["): unknown {
+  const closeChar = openChar === "{" ? "}" : "]";
+  const keyPattern = new RegExp(`"${key}"\\s*:\\s*\\${openChar}`);
+  const match = keyPattern.exec(content);
+  if (!match) return undefined;
 
-function scanBalancedCompoundEnd(src: string, startIndex: number): number {
+  const start = match.index + match[0].length - 1;
   let depth = 0;
   let inString = false;
   let escaping = false;
-  for (let i = startIndex; i < src.length; i += 1) {
-    const ch = src[i]!;
+
+  for (let i = start; i < content.length; i += 1) {
+    const ch = content[i];
     if (inString) {
       if (escaping) {
         escaping = false;
@@ -68,151 +48,123 @@ function scanBalancedCompoundEnd(src: string, startIndex: number): number {
     }
     if (ch === '"') {
       inString = true;
-      continue;
-    }
-    if (ch === "{" || ch === "[") {
+    } else if (ch === openChar) {
       depth += 1;
-    } else if (ch === "}" || ch === "]") {
+    } else if (ch === closeChar) {
       depth -= 1;
-      if (depth === 0) return i;
+      if (depth === 0) {
+        const slice = content.slice(start, i + 1).replace(/,\s*([}\]])/g, "$1");
+        try {
+          return JSON.parse(slice);
+        } catch {
+          return undefined;
+        }
+      }
     }
   }
-  return -1;
+  return undefined;
+}
+
+function recoverPartialAdaptiveJson(content: string): AdaptiveTurnParsed {
+  const recovered: AdaptiveTurnParsed = {};
+  const assistantMessage = extractJsonStringField(content, "assistantMessage");
+  if (assistantMessage) recovered.assistantMessage = assistantMessage;
+
+  const spokenMessage = extractJsonStringField(content, "spokenMessage");
+  if (spokenMessage) recovered.spokenMessage = spokenMessage;
+
+  const completeMatch = content.match(/"complete"\s*:\s*(true|false)\b/);
+  if (completeMatch) {
+    recovered.complete = completeMatch[1] === "true";
+  }
+
+  const nextQuestions = extractBalancedJsonValue(content, "nextQuestions", "[");
+  if (Array.isArray(nextQuestions)) {
+    recovered.nextQuestions = nextQuestions as AdaptiveTurnParsed["nextQuestions"];
+  }
+
+  const coverage = extractBalancedJsonValue(content, "coverage", "{");
+  if (coverage && typeof coverage === "object" && !Array.isArray(coverage)) {
+    recovered.coverage = coverage as AdaptiveTurnParsed["coverage"];
+  }
+
+  const suggestedFacts = extractBalancedJsonValue(content, "suggestedFacts", "[");
+  if (Array.isArray(suggestedFacts)) {
+    recovered.suggestedFacts = suggestedFacts as AdaptiveTurnParsed["suggestedFacts"];
+  }
+
+  const suggestedTimeline = extractBalancedJsonValue(content, "suggestedTimeline", "[");
+  if (Array.isArray(suggestedTimeline)) {
+    recovered.suggestedTimeline = suggestedTimeline as AdaptiveTurnParsed["suggestedTimeline"];
+  }
+
+  const evidenceRequests = extractBalancedJsonValue(content, "evidenceRequests", "[");
+  if (Array.isArray(evidenceRequests)) {
+    recovered.evidenceRequests = evidenceRequests as AdaptiveTurnParsed["evidenceRequests"];
+  }
+
+  return recovered;
 }
 
 /**
- * Recovers complete top-level fields from a truncated or partially malformed
- * JSON object so an early truncation in `suggestedFacts`/`suggestedTimeline`
- * never discards `assistantMessage`, `complete`, `nextQuestions`, or `coverage`.
+ * Returns true when `parsed` contains at least one meaningful structured field
+ * from the adaptive intake schema (rather than an empty failed parse).
  */
-function salvagePartialAdaptiveTurnJson(raw: string): AdaptiveTurnParsed {
-  const firstBrace = raw.indexOf("{");
-  if (firstBrace === -1) return {};
-
-  const out: Record<string, unknown> = {};
-  let i = firstBrace + 1;
-
-  while (i < raw.length) {
-    i = skipWhitespace(raw, i);
-    if (i >= raw.length || raw[i] === "}") break;
-    if (raw[i] === ",") {
-      i += 1;
-      continue;
-    }
-    if (raw[i] !== '"') break;
-
-    const keyEnd = scanJsonStringEnd(raw, i);
-    if (keyEnd === -1) break;
-
-    let key: string;
-    try {
-      key = JSON.parse(raw.slice(i, keyEnd + 1)) as string;
-    } catch {
-      break;
-    }
-
-    i = skipWhitespace(raw, keyEnd + 1);
-    if (raw[i] !== ":") break;
-    i = skipWhitespace(raw, i + 1);
-    if (i >= raw.length) break;
-
-    const ch = raw[i]!;
-    if (ch === '"') {
-      const strEnd = scanJsonStringEnd(raw, i);
-      if (strEnd === -1) break;
-      if (SALVAGEABLE_KEYS.has(key)) {
-        try {
-          out[key] = JSON.parse(raw.slice(i, strEnd + 1));
-        } catch {
-          // Skip malformed string value
-        }
-      }
-      i = strEnd + 1;
-      continue;
-    }
-
-    if (ch === "{" || ch === "[") {
-      const end = scanBalancedCompoundEnd(raw, i);
-      if (end === -1) break;
-      if (SALVAGEABLE_KEYS.has(key)) {
-        try {
-          out[key] = JSON.parse(raw.slice(i, end + 1));
-        } catch {
-          // Skip malformed nested object/array
-        }
-      }
-      i = end + 1;
-      continue;
-    }
-
-    // Primitive value (boolean, null, number)
-    let end = i;
-    while (end < raw.length && !/[\s,}]/.test(raw[end]!)) {
-      end += 1;
-    }
-    if (SALVAGEABLE_KEYS.has(key)) {
-      try {
-        out[key] = JSON.parse(raw.slice(i, end));
-      } catch {
-        // Ignore unparseable primitive
-      }
-    }
-    i = end;
-  }
-
-  // Last-resort salvage for `assistantMessage` if it appeared after a broken field
-  // or was still streaming cleanly before truncation.
-  if (typeof out.assistantMessage !== "string" || !out.assistantMessage.trim()) {
-    const extractor = new StreamingJsonStringFieldExtractor("assistantMessage", {
-      onDelta: () => {},
-    });
-    extractor.push(raw);
-    if (extractor.isComplete && extractor.value.trim()) {
-      out.assistantMessage = extractor.value;
-    }
-  }
-
-  return out as AdaptiveTurnParsed;
-}
-
 export function hasUsableAdaptiveTurn(parsed: AdaptiveTurnParsed): boolean {
-  if (typeof parsed.assistantMessage === "string" && parsed.assistantMessage.trim()) {
-    return true;
-  }
-  if (typeof parsed.complete === "boolean") {
-    return true;
-  }
-  if (Array.isArray(parsed.nextQuestions) && parsed.nextQuestions.length > 0) {
-    return true;
-  }
-  if (
-    Array.isArray(parsed.coverage?.answeredQuestionIds) &&
-    parsed.coverage.answeredQuestionIds.length > 0
-  ) {
-    return true;
-  }
-  if (Array.isArray(parsed.suggestedFacts) && parsed.suggestedFacts.length > 0) {
-    return true;
-  }
-  if (Array.isArray(parsed.suggestedTimeline) && parsed.suggestedTimeline.length > 0) {
-    return true;
-  }
-  if (Array.isArray(parsed.evidenceRequests) && parsed.evidenceRequests.length > 0) {
-    return true;
-  }
-  return false;
+  return Boolean(
+    parsed.assistantMessage?.trim() ||
+      parsed.complete === true ||
+      (Array.isArray(parsed.nextQuestions) && parsed.nextQuestions.length > 0) ||
+      (Array.isArray(parsed.coverage?.answeredQuestionIds) &&
+        parsed.coverage.answeredQuestionIds.length > 0),
+  );
 }
 
 export function parseAdaptiveTurnJson(content: string): AdaptiveTurnParsed {
   try {
-    return parseCompletionJson<AdaptiveTurnParsed>(content);
-  } catch {
-    const salvaged = salvagePartialAdaptiveTurnJson(content);
-    if (hasUsableAdaptiveTurn(salvaged)) {
-      console.warn("Adaptive intake: salvaged partial fields from malformed/truncated model JSON");
-      return salvaged;
+    const parsed = parseCompletionJson<AdaptiveTurnParsed>(content);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return parsed;
     }
-    console.warn("Adaptive intake: could not parse model JSON");
+  } catch {
+    // Fall through to partial recovery.
+  }
+
+  const trimmed = content.trim();
+  if (!trimmed) {
+    console.warn("Adaptive intake: model returned empty content");
     return {};
   }
+
+  if (trimmed.includes("{")) {
+    const recovered = recoverPartialAdaptiveJson(trimmed);
+    if (hasUsableAdaptiveTurn(recovered)) {
+      console.warn("Adaptive intake: recovered partial fields from malformed/truncated JSON", {
+        length: trimmed.length,
+        hasAssistantMessage: Boolean(recovered.assistantMessage),
+        nextQuestionsCount: recovered.nextQuestions?.length ?? 0,
+        answeredIdsCount: recovered.coverage?.answeredQuestionIds?.length ?? 0,
+      });
+      return recovered;
+    }
+  }
+
+  // If the model ignored JSON formatting and replied directly in plain conversational prose
+  // (e.g. a real sentence with punctuation), preserve it instead of discarding into a stub.
+  if (
+    !trimmed.includes("{") &&
+    !trimmed.includes("```") &&
+    trimmed.length >= 16 &&
+    /[.?!]$/.test(trimmed)
+  ) {
+    console.warn("Adaptive intake: model returned plain conversational text instead of JSON", {
+      length: trimmed.length,
+    });
+    return { assistantMessage: trimmed };
+  }
+
+  console.warn("Adaptive intake: could not parse model JSON", {
+    length: trimmed.length,
+  });
+  return {};
 }

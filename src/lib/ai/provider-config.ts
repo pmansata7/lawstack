@@ -63,7 +63,7 @@ const CLAUDE_5_THINKING_MODEL_RE =
   /claude-(?:opus|sonnet|haiku|fable|mythos)-5/i;
 
 const OPENROUTER_REASONING_MODEL_RE =
-  /claude-(?:opus|sonnet|haiku|fable|mythos)-5|\b(?:o1|o3|o4|gpt-5|gpt-6|glm-5|deepseek-r1|qwq|qwen3|gemini-2\.5|gemini-3)/i;
+  /claude-(?:opus|sonnet|haiku|fable|mythos)-5|glm-5|\b(?:o1|o3|o4|gpt-5|gpt-6)\b|deepseek[-/]?r1|reasoner|thinking|qwq|qwen3|gemini-2\.5|gemini-3/i;
 
 export function modelDisallowsCustomTemperature(model: string): boolean {
   return NO_CUSTOM_TEMPERATURE_MODEL_RE.test(model);
@@ -97,7 +97,7 @@ export function buildOpenAIChatParams(
   }
 
   if (options?.maxTokens !== undefined) {
-    // Adaptive/reasoning models share max_tokens with hidden thinking tokens,
+    // Adaptive-thinking / reasoning models share max_tokens with the visible reply,
     // so small budgets (e.g. 2048) can exhaust tokens before emitting JSON.
     const effectiveMaxTokens =
       isClaude5 || isOpenRouterReasoning
@@ -115,7 +115,7 @@ export function buildOpenAIChatParams(
     options?.temperature !== undefined &&
     options.temperature <= 0.3
   ) {
-    // Keep structured JSON extraction turns fast on adaptive-thinking/reasoning models.
+    // Keep structured JSON extraction turns fast and prevent thinking exhaustion.
     params.reasoning = { effort: "low" };
   }
 

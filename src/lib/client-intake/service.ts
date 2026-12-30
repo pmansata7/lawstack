@@ -205,7 +205,7 @@ async function runFirstTurnAdaptiveAndCasePrefill(
       }),
     },
   ];
-  const caseOptions = { temperature: 0.2, maxTokens: 1024 };
+  const caseOptions = { temperature: 0.2, maxTokens: 1536 };
   const adaptiveOptions = { temperature: 0.25, maxTokens: 4096 };
 
   const caseStarted = Date.now();
@@ -291,6 +291,8 @@ async function runStandaloneClientIntakeTurn(
     answeredQuestionIds: [],
   };
   const answeredIds = [...(coverage.answeredQuestionIds ?? [])];
+  const priorPendingQuestions =
+    (link.intakePendingQuestions as ClientIntakeQuestion[] | null) ?? [];
   let prefill = link.prefill as ClientIntakePrefill | null;
   let accumulated = readAccumulated(link);
   let firstTurnParsed: AdaptiveTurnParsed | null = null;
@@ -357,7 +359,9 @@ async function runStandaloneClientIntakeTurn(
   const catalog = catalogForPrefill(prefill, link.partyRole);
 
   if (input.answer) {
-    const question = catalog.find((q) => q.id === input.answer!.questionId);
+    const question =
+      priorPendingQuestions.find((q) => q.id === input.answer!.questionId) ??
+      catalog.find((q) => q.id === input.answer!.questionId);
     messages.push({
       role: "user",
       content: `Q (${input.answer.questionId}): ${question?.prompt ?? input.answer.questionId}\nA: ${input.answer.answer}`,
@@ -376,6 +380,23 @@ async function runStandaloneClientIntakeTurn(
 
   let parsed = firstTurnParsed;
   if (!parsed) {
+    const knownParties = [
+      prefill.plaintiff?.trim() ? `Plaintiff: ${prefill.plaintiff.trim()}` : null,
+      prefill.defendant?.trim() ? `Defendant: ${prefill.defendant.trim()}` : null,
+      prefill.opposingParty?.trim() &&
+      prefill.opposingParty.trim() !== prefill.defendant?.trim()
+        ? `Opposing party: ${prefill.opposingParty.trim()}`
+        : null,
+    ].filter((item): item is string => Boolean(item));
+
+    const knownFacts = [
+      ...accumulated.facts.map((f) => f.statement.trim()).filter(Boolean),
+      ...accumulated.damages.map(
+        (d) =>
+          `Damage (${d.category}): $${d.amount}${d.description?.trim() ? ` — ${d.description.trim()}` : ""}`,
+      ),
+    ];
+
     const adaptiveStarted = Date.now();
     const adaptiveMessages: ChatMessage[] = [
       {
@@ -392,6 +413,8 @@ async function runStandaloneClientIntakeTurn(
           priorMessages: messages,
           questionCatalog: catalog,
           answeredIds,
+          knownParties,
+          knownFacts,
         }),
       },
     ];
@@ -402,13 +425,13 @@ async function runStandaloneClientIntakeTurn(
       adaptiveOptions,
       options?.streamCallbacks,
     );
-    intakeTiming.adaptiveMs = Date.now() - adaptiveStarted;
     parsed = await parseOrRetryAdaptiveTurn({
       provider,
       messages: adaptiveMessages,
       options: adaptiveOptions,
       rawContent: adaptiveResult.content,
     });
+    intakeTiming.adaptiveMs = Date.now() - adaptiveStarted;
   }
 
   const {

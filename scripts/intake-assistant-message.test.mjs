@@ -20,16 +20,29 @@ describe("resolveAssistantMessages", () => {
     assert.match(out.assistantMessage, /Long screen copy/);
   });
 
-  it("does not paste catalog prompt into assistantMessage fallback", () => {
+  it("uses conversational in-thread question when model omits assistantMessage", () => {
     const prompt = "When did the key incident or breach occur (exact or approximate date)?";
     const out = resolveAssistantMessages({
       complete: false,
       nextQuestions: [{ id: "incident_date", prompt }],
     });
-    assert.doesNotMatch(out.assistantMessage, /key incident/);
-    assert.match(out.assistantMessage, /one more question/i);
-    const legacy = resolveIntakeAssistantMessage({}, [{ id: "x", prompt }], false);
-    assert.equal(legacy, intakeAssistantMessageFallback(false, [{ id: "x", prompt }]));
+    assert.doesNotMatch(out.assistantMessage, /one more question for you below/i);
+    assert.doesNotMatch(out.assistantMessage, /\(exact or approximate date\)/i);
+    assert.match(out.assistantMessage, /\?$/);
+    const legacy = resolveIntakeAssistantMessage({}, [{ id: "incident_date", prompt }], false);
+    assert.equal(
+      legacy,
+      intakeAssistantMessageFallback(false, [{ id: "incident_date", prompt }]),
+    );
+
+    const custom = resolveAssistantMessages({
+      complete: false,
+      nextQuestions: [
+        { id: "custom_gap", prompt: "What damages are you seeking (categories and amounts)?" },
+      ],
+    });
+    assert.doesNotMatch(custom.assistantMessage, /\(categories and amounts\)/i);
+    assert.match(custom.assistantMessage, /What damages are you seeking\?$/);
   });
 
   it("falls back to clamped assistantMessage for speech", () => {

@@ -44,6 +44,7 @@ export function resolveAdaptiveTurnState(input: {
     parsed.nextQuestions,
     fallbackQuestions,
     complete,
+    mergedAnsweredIds,
   );
 
   // Prevent the conversation from ever stalling in an active state with zero questions.

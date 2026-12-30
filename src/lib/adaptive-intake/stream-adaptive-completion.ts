@@ -59,15 +59,42 @@ export async function generateAdaptiveCompletion(
       extractor.push(chunk);
     }
 
-    if (!content.trim() && !emittedAnyDelta) {
+    if (!content.trim()) {
       const fallback = await provider.generateCompletion(messages, options);
       if (fallback.content.trim()) {
+        if (!emittedAnyDelta) {
+          extractor.push(fallback.content);
+        }
         return fallback;
       }
       throw new Error("Model returned an empty response.");
     }
 
     return { content };
+  });
+}
+
+/**
+ * Single non-streaming recovery retry when an adaptive turn returns empty or
+ * unparseable output, reminding the model to respond with strict JSON only.
+ */
+export async function retryAdaptiveCompletionAsJson(
+  provider: IAiProvider,
+  messages: ChatMessage[],
+  options: CompletionOptions,
+): Promise<{ content: string }> {
+  const retryMessages: ChatMessage[] = [
+    ...messages,
+    {
+      role: "user",
+      content:
+        'Your previous response could not be parsed as JSON. Respond ONLY with a single valid JSON object starting with {"assistantMessage": "..."} matching the required schema (no markdown fences, no commentary).',
+    },
+  ];
+  return provider.generateCompletion(retryMessages, {
+    ...options,
+    temperature: Math.min(options.temperature ?? 0.25, 0.2),
+    maxTokens: Math.max(options.maxTokens ?? 4096, 4096),
   });
 }
 
@@ -87,19 +114,10 @@ export async function parseOrRetryAdaptiveTurn(input: {
     return initial;
   }
 
-  const retryResult = await input.provider.generateCompletion(
-    [
-      ...input.messages,
-      {
-        role: "user",
-        content:
-          'Your previous response could not be read as valid JSON. Return ONLY a single valid JSON object matching the schema above, with "assistantMessage" first.',
-      },
-    ],
-    {
-      ...input.options,
-      temperature: Math.min(input.options.temperature ?? 0.25, 0.2),
-    },
+  const retryResult = await retryAdaptiveCompletionAsJson(
+    input.provider,
+    input.messages,
+    input.options,
   );
 
   const retried = parseAdaptiveTurnJson(retryResult.content);

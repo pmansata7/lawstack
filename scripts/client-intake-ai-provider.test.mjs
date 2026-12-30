@@ -106,6 +106,27 @@ describe("buildOpenAIChatParams", () => {
     assert.equal("max_tokens" in params, false);
   });
 
+  it("expands max_tokens and sets low reasoning effort for GLM-5 and GPT-6 on OpenRouter", () => {
+    const glmParams = buildOpenAIChatParams(
+      "openrouter",
+      "z-ai/glm-5.3-flash",
+      [{ role: "user", content: "hello" }],
+      { temperature: 0.25, maxTokens: 2048 },
+    );
+    assert.equal(glmParams.max_tokens, 8192);
+    assert.deepEqual(glmParams.reasoning, { effort: "low" });
+
+    const gpt6Params = buildOpenAIChatParams(
+      "openrouter",
+      "openai/gpt-6-astra",
+      [{ role: "user", content: "hello" }],
+      { temperature: 0.25, maxTokens: 2048 },
+    );
+    assert.equal("temperature" in gpt6Params, false);
+    assert.equal(gpt6Params.max_tokens, 8192);
+    assert.deepEqual(gpt6Params.reasoning, { effort: "low" });
+  });
+
   it("keeps standard temperature and max_tokens for gpt-4o", () => {
     assert.equal(modelDisallowsCustomTemperature("gpt-4o"), false);
     const params = buildOpenAIChatParams(

@@ -69,13 +69,13 @@ describe("public intake turn contract", () => {
     );
   });
 
-  it("falls back when model omits assistantMessage without catalog prompt", () => {
+  it("falls back conversationally when model omits assistantMessage", () => {
     const line = resolveIntakeAssistantMessage(
       {},
       [{ id: "x", prompt: "What amount is at stake?" }],
       false,
     );
-    assert.doesNotMatch(line, /amount is at stake/);
-    assert.match(line, /one more question/i);
+    assert.doesNotMatch(line, /one more question for you below/i);
+    assert.match(line, /amount is at stake\?/i);
   });
 });
