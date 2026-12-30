@@ -55,6 +55,17 @@ The \`20990101000000_unknown_migration\` migration failed`;
       null,
     );
   });
+
+  it("detects P3018 when Supabase DDL already applied (cartesia column)", () => {
+    const sample = `Error: P3018
+Migration name: 20261230120000_platform_cartesia_api_key
+Database error:
+ERROR: column "cartesia_api_key" of relation "platform_ai_config" already exists`;
+    assert.equal(
+      getFailedMigrationToResolveAsApplied(sample),
+      "20261230120000_platform_cartesia_api_key",
+    );
+  });
 });
 
 describe("BASELINE_MIGRATION", () => {
