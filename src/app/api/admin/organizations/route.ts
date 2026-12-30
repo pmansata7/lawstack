@@ -6,6 +6,7 @@ import {
   isOrgAdminRole,
   resolveAccessTier,
 } from "@/lib/auth/roles";
+import { invalidateSessionUserCache } from "@/lib/auth/build-session-user";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -160,6 +161,7 @@ export async function PATCH(req: NextRequest) {
       createdAt: true,
     },
   });
+  invalidateSessionUserCache(updated.userId);
 
   const superAdmin = isSuperAdminEmail(updated.email);
   return NextResponse.json({

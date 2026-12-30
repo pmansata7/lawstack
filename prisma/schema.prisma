@@ -605,10 +605,26 @@ model PlatformAiConfig {
   defaultModel       String?  @map("default_model")
   openaiApiKey       String?  @map("openai_api_key") // encrypted
   openrouterApiKey   String?  @map("openrouter_api_key") // encrypted
+  cartesiaApiKey     String?  @map("cartesia_api_key") // encrypted (intake Talk TTS)
   anthropicApiKey    String?  @map("anthropic_api_key") // encrypted
   awsAccessKeyId     String?  @map("aws_access_key_id") // encrypted
   awsSecretAccessKey String?  @map("aws_secret_access_key") // encrypted
   awsRegion          String?  @map("aws_region")
+  intakeVoiceProvider      String? @map("intake_voice_provider")
+  intakeCartesiaModel      String? @map("intake_cartesia_model")
+  intakeCartesiaSttModel   String? @map("intake_cartesia_stt_model")
+  intakeCartesiaVoiceId    String? @map("intake_cartesia_voice_id")
+  intakeCartesiaApiVersion String? @map("intake_cartesia_api_version")
+  intakeOpenAiTtsModel     String? @map("intake_openai_tts_model")
+  intakeOpenAiTtsVoice     String? @map("intake_openai_tts_voice")
+  resendApiKey             String? @map("resend_api_key") // encrypted
+  emailFrom                String? @map("email_from")
+  emailReplyTo             String? @map("email_reply_to")
+  supabaseAuthHookSecret   String? @map("supabase_auth_hook_secret") // encrypted
+  twilioAccountSid         String? @map("twilio_account_sid") // encrypted
+  twilioAuthToken          String? @map("twilio_auth_token") // encrypted
+  twilioPhoneNumber        String? @map("twilio_phone_number")
+  twilioWebhookBaseUrl     String? @map("twilio_webhook_base_url")
   updatedByEmail     String?  @map("updated_by_email")
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")

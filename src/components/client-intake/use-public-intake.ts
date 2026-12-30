@@ -24,6 +24,7 @@ export type IntakeVoiceMeta = {
   phoneWebhookUrl: string | null;
   browserOnly?: boolean;
   ttsAvailable?: boolean;
+  sttAvailable?: boolean;
 };
 
 export type IntakeMeta = {
@@ -49,6 +50,7 @@ export type PublicIntakeTurnResponse = {
   spokenMessage?: string | null;
   transcript?: IntakeTranscriptEntry[];
   meta?: IntakeMeta;
+  error?: string;
 };
 
 export type UsePublicIntakeOptions = {
@@ -190,7 +192,6 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
               await new Promise((resolve) => setTimeout(resolve, 2000));
               return postTurn(false, networkRetry);
             }
-            // If connection dropped mid-stream, check if the server already saved the turn.
             if (!Number.isFinite(status) && networkRetry < 1) {
               const syncRes = await fetch(`/api/public/intake/${token}`, {
                 cache: "no-store",
@@ -207,9 +208,9 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
           }
         }
 
-        const data = await res.json().catch(() => ({}));
+        const data = (await res.json().catch(() => ({}))) as PublicIntakeTurnResponse;
         if (!res.ok) throw new Error(data.error ?? "Could not save your answers");
-        return data as PublicIntakeTurnResponse;
+        return data;
       };
 
       try {

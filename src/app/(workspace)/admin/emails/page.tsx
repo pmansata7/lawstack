@@ -30,7 +30,7 @@ export default async function AdminEmailsPage() {
     redirect("/dashboard");
   }
 
-  const configStatus = getEmailConfigStatus();
+  const configStatus = await getEmailConfigStatus();
 
   const previews: PreviewEmailRecord[] = EMAIL_TEMPLATE_CATALOG.map((meta) => {
     const sample = renderSampleEmail(meta.id, configStatus.siteUrl, session.email);

@@ -27,6 +27,11 @@ let cachedOrgMembers: {
 } | null = null;
 let inflightOrgMembers: Promise<OrgMemberOption[] | null> | null = null;
 
+export function invalidateOrgMembersCache(): void {
+  cachedOrgMembers = null;
+  inflightOrgMembers = null;
+}
+
 function readFreshOrgMembers(): OrgMemberOption[] | null {
   if (!cachedOrgMembers) return null;
   if (cachedOrgMembers.expiresAt <= Date.now()) {

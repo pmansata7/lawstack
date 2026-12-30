@@ -5,37 +5,16 @@ import { getAuthFetchHeaders } from "@/lib/auth/auth-fetch-headers";
 import { SignedInLandingLazy } from "@/components/dashboard/signed-in-landing-lazy";
 import { rollupMetricsFromDashboardCases } from "@/lib/workspace/rollup-case-metrics";
 import type { WorkspaceCaseSummary } from "@/lib/workspace/product-guide";
+import {
+  consumePendingDashboardHomePrefetch,
+  invalidateDashboardHomeCache,
+  prefetchDashboardHome,
+  readCachedDashboardHome,
+  writeCachedDashboardHome,
+  type DashboardHomePayload,
+} from "@/lib/workspace/dashboard-home-cache";
 
-type DashboardHomePayload = {
-  cases: WorkspaceCaseSummary[];
-  totalCaseCount: number;
-  truncated: boolean;
-  loadError: string | null;
-};
-
-const HOME_CACHE_TTL_MS = 30_000;
-const homeCacheByOrg = new Map<
-  string,
-  { payload: DashboardHomePayload; expiresAt: number }
->();
-
-export function invalidateDashboardHomeCache(orgId?: string): void {
-  if (orgId) {
-    homeCacheByOrg.delete(orgId);
-  } else {
-    homeCacheByOrg.clear();
-  }
-}
-
-function readCachedHome(orgId: string): DashboardHomePayload | null {
-  const entry = homeCacheByOrg.get(orgId);
-  if (!entry) return null;
-  if (entry.expiresAt <= Date.now()) {
-    homeCacheByOrg.delete(orgId);
-    return null;
-  }
-  return entry.payload;
-}
+export { invalidateDashboardHomeCache, prefetchDashboardHome };
 
 export function DashboardHomeView({
   orgId,
@@ -53,7 +32,7 @@ export function DashboardHomeView({
   canInviteTeammates: boolean;
 }) {
   const [payload, setPayload] = useState<DashboardHomePayload | null>(() =>
-    readCachedHome(orgId),
+    readCachedDashboardHome(orgId),
   );
 
   useEffect(() => {
@@ -63,6 +42,16 @@ export function DashboardHomeView({
 
     void (async () => {
       try {
+        const prefetched = consumePendingDashboardHomePrefetch();
+        if (prefetched) {
+          const prefetchedPayload = await prefetched;
+          if (!cancelled && prefetchedPayload && !prefetchedPayload.loadError) {
+            writeCachedDashboardHome(orgId, prefetchedPayload);
+            setPayload(prefetchedPayload);
+            return;
+          }
+        }
+
         const headers = await getAuthFetchHeaders();
         const res = await fetch("/api/workspace/home", {
           credentials: "same-origin",
@@ -91,10 +80,7 @@ export function DashboardHomeView({
           truncated: Boolean(data.truncated),
           loadError: null,
         };
-        homeCacheByOrg.set(orgId, {
-          payload: next,
-          expiresAt: Date.now() + HOME_CACHE_TTL_MS,
-        });
+        writeCachedDashboardHome(orgId, next);
         setPayload(next);
       } catch {
         if (!cancelled) {

@@ -5,17 +5,12 @@ import { flushSync } from "react-dom";
 import {
   ArrowUp,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Info,
   Loader2,
   Lock,
   Mic,
   Paperclip,
   PenLine,
-  X,
 } from "lucide-react";
-import { Logo } from "@/components/brand/logo";
 import {
   usePublicIntake,
   type IntakeMeta,
@@ -23,6 +18,8 @@ import {
 import { PublicIntakeVoicePanel } from "@/components/client-intake/public-intake-voice-panel";
 import { PublicIntakeEvidenceUpload } from "@/components/client-intake/public-intake-evidence-upload";
 import { PublicIntakeTranscript } from "@/components/client-intake/public-intake-transcript";
+import { PublicIntakeIntroPanel } from "@/components/client-intake/public-intake-intro-panel";
+import { PublicIntakeChrome } from "@/components/client-intake/public-intake-chrome";
 import { unlockIntakeAudioFromGesture } from "@/lib/client-intake/intake-audio-unlock";
 import {
   markIntakeTalkFromUserGesture,
@@ -68,7 +65,6 @@ export function PublicIntakeFlow({
   const [draft, setDraft] = useState("");
   const [localHint, setLocalHint] = useState<string | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [infoOpen, setInfoOpen] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -92,32 +88,38 @@ export function PublicIntakeFlow({
 
   if (loading) {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-paper px-6">
-        <Loader2 className="h-6 w-6 animate-spin text-navy-900" />
-        <p className="text-sm text-ink-600">Loading your intake conversation…</p>
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-navy-950 px-6">
+        <Loader2 className="h-8 w-8 animate-spin text-brand-400" aria-hidden />
+        <p className="text-sm font-medium text-white/70">Opening secure intake…</p>
       </div>
     );
   }
 
   if (unavailable || !meta) {
     return (
-      <div className="mx-auto max-w-lg px-6 py-24 text-center">
-        <h1 className="font-heading text-2xl font-semibold text-navy-950">Link unavailable</h1>
-        <p className="mt-3 text-sm text-ink-600">
-          This intake link may have expired or been revoked. Contact your attorney for a new link.
-        </p>
-      </div>
+      <PublicIntakeChrome firmName="Client intake">
+        <div className="intake-matter-sheet p-8 text-center sm:p-10">
+          <div className="mx-auto h-1 w-10 rounded-full bg-gold-400" aria-hidden />
+          <h1 className="heading-display mt-6 text-[22px]">Link unavailable</h1>
+          <p className="mt-3 text-[15px] leading-relaxed text-ink-600">
+            This intake link may have expired or been revoked. Contact your attorney for a new link.
+          </p>
+        </div>
+      </PublicIntakeChrome>
     );
   }
 
   if (meta.intakeAvailable === false && !meta.complete) {
     return (
-      <div className="mx-auto max-w-lg px-6 py-24 text-center">
-        <h1 className="font-heading text-2xl font-semibold text-navy-950">Intake unavailable</h1>
-        <p className="mt-3 text-sm text-ink-600">
-          Intake is temporarily unavailable. Please contact {meta.firmName} directly.
-        </p>
-      </div>
+      <PublicIntakeChrome firmName={meta.firmName}>
+        <div className="intake-matter-sheet p-8 text-center sm:p-10">
+          <div className="mx-auto h-1 w-10 rounded-full bg-gold-400" aria-hidden />
+          <h1 className="heading-display mt-6 text-[22px]">Intake unavailable</h1>
+          <p className="mt-3 text-[15px] leading-relaxed text-ink-600">
+            Intake is temporarily unavailable. Please contact {meta.firmName} directly.
+          </p>
+        </div>
+      </PublicIntakeChrome>
     );
   }
 
@@ -126,6 +128,7 @@ export function PublicIntakeFlow({
   const activeQuestion = questions[0] ?? null;
   const isFirstTurn = !hasUserTurns && questions.length === 0;
   const displayProgress = complete ? 100 : progress;
+  const showIntro = !complete;
 
   const switchToTalk = () => {
     unlockIntakeAudioFromGesture();
@@ -147,161 +150,110 @@ export function PublicIntakeFlow({
     const previousDraft = draft;
     setDraft("");
 
-    const turnPromise =
-      activeQuestion
-        ? submitTurn({ answer: { questionId: activeQuestion.id, answer: trimmed } })
-        : submitTurn({ narrative: trimmed });
+    const turnPromise = activeQuestion
+      ? submitTurn({ answer: { questionId: activeQuestion.id, answer: trimmed } })
+      : submitTurn({ narrative: trimmed });
 
     void turnPromise.catch(() => {
-      // Restore draft on failure so the client never loses their message.
       setDraft((current) => (current.trim() ? current : previousDraft));
     });
   };
 
   return (
-    <div className="flex min-h-dvh flex-col bg-paper pb-[env(safe-area-inset-bottom)]">
-      {/* Compact sticky header with integrated progress */}
-      <header className="sticky top-0 z-20 border-b border-navy-950/8 bg-paper/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-            <Logo />
-            <span className="h-4 w-px shrink-0 bg-navy-950/12" aria-hidden />
-            <span
-              className="truncate text-sm font-semibold text-navy-950"
-              title={meta.firmName}
-            >
-              {meta.firmName}
-            </span>
-          </div>
+    <PublicIntakeChrome
+      firmName={meta.firmName}
+      aside={
+        showIntro ? (
+          <PublicIntakeIntroPanel firmName={meta.firmName} variant="dark" />
+        ) : undefined
+      }
+    >
+      {showIntro ? (
+        <div className="mb-5 lg:hidden">
+          <PublicIntakeIntroPanel
+            firmName={meta.firmName}
+            collapsed
+            variant="light"
+          />
+        </div>
+      ) : null}
 
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+      <div className="intake-matter-sheet flex min-h-[min(74dvh,42rem)] flex-col overflow-hidden">
+        {/* Sheet header with integrated progress bar */}
+        <div className="border-b border-navy-950/8 px-5 py-4 sm:px-7">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="heading-display break-words text-[20px] leading-[1.15] sm:text-[24px]">
+                {meta.caseTitle ? meta.caseTitle : "Tell us what happened"}
+              </h1>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ink-500">
+                {meta.label && <span className="font-medium text-ink-700">For {meta.label}</span>}
+                <span className="inline-flex items-center gap-1">
+                  <Lock className="h-3 w-3" aria-hidden />
+                  Shared only with {meta.firmName}
+                </span>
+              </div>
+            </div>
             <span
-              className="inline-flex items-center gap-1.5 rounded-full bg-navy-950/[0.06] px-2.5 py-1 text-xs font-medium tabular-nums text-navy-950"
+              className="shrink-0 rounded-full bg-navy-950/[0.06] px-2.5 py-1 text-xs font-semibold tabular-nums text-navy-950"
               aria-label={`Intake progress ${displayProgress} percent`}
             >
-              <span>{complete ? "Complete" : `${displayProgress}%`}</span>
+              {complete ? "Complete" : `${displayProgress}%`}
             </span>
-            <button
-              type="button"
-              onClick={() => setInfoOpen((open) => !open)}
-              className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-xs font-medium text-ink-600 transition-colors hover:bg-navy-950/[0.05] hover:text-navy-950"
-              aria-expanded={infoOpen}
-              aria-controls="intake-how-it-works"
-            >
-              <Info className="h-3.5 w-3.5" aria-hidden />
-              <span className="hidden sm:inline">How it works</span>
-              {infoOpen ? (
-                <ChevronUp className="h-3.5 w-3.5" aria-hidden />
-              ) : (
-                <ChevronDown className="h-3.5 w-3.5" aria-hidden />
-              )}
-            </button>
+          </div>
+
+          <div className="mt-3 h-1 overflow-hidden rounded-full bg-navy-950/10">
+            <div
+              className="h-full bg-navy-950 transition-[width] duration-300 ease-out"
+              style={{ width: `${displayProgress}%` }}
+            />
           </div>
         </div>
 
-        {/* Hairline progress bar */}
-        <div className="h-0.5 w-full bg-navy-950/8">
-          <div
-            className="h-full bg-navy-950 transition-[width] duration-300 ease-out"
-            style={{ width: `${displayProgress}%` }}
+        {/* Scrollable conversation thread */}
+        <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-7">
+          <PublicIntakeTranscript
+            entries={transcript}
+            firmName={meta.firmName}
+            caseTitle={meta.caseTitle}
+            optimisticUserMessage={optimisticUserMessage}
+            streamingAssistantMessage={streamingAssistantMessage}
+            submitting={submitting}
+            activeQuestion={activeQuestion}
+            complete={complete}
           />
-        </div>
 
-        {infoOpen && (
-          <div
-            id="intake-how-it-works"
-            className="border-t border-navy-950/8 bg-white/95 px-4 py-4 sm:px-6"
-          >
-            <div className="mx-auto flex max-w-3xl flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div className="space-y-1.5 text-xs leading-relaxed text-ink-600">
-                <p className="font-semibold text-navy-950">
-                  Private intake for {meta.firmName}
-                </p>
-                <p>
-                  Share what happened in your own words by typing or talking. We ask brief
-                  follow-up questions one at a time so your legal team receives an organized
-                  summary—never shared with third-party lead brokers.
-                </p>
-                <p className="flex items-center gap-1.5 text-ink-500">
-                  <Lock className="h-3 w-3 shrink-0" aria-hidden />
-                  Encrypted in transit. Not legal advice; your attorneys review everything you share.
-                </p>
+          {isFirstTurn && !submitting && !complete && (
+            <div className="mt-4 pl-11">
+              <p className="text-xs font-medium text-ink-500">Helpful details to mention:</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {STARTER_TOPICS.map((topic) => (
+                  <span
+                    key={topic}
+                    className="rounded-full border border-navy-950/10 bg-paper px-3 py-1 text-xs text-ink-700"
+                  >
+                    {topic}
+                  </span>
+                ))}
               </div>
-              <button
-                type="button"
-                onClick={() => setInfoOpen(false)}
-                className="self-start rounded-lg p-1.5 text-ink-500 hover:bg-navy-950/5 hover:text-navy-950"
-                aria-label="Close overview"
-              >
-                <X className="h-4 w-4" />
-              </button>
             </div>
-          </div>
-        )}
-      </header>
+          )}
 
-      {/* Main conversation stream */}
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pb-6 pt-5 sm:px-6 sm:pt-7">
-        {(meta.caseTitle || meta.label) && (
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-navy-950/8 pb-3 text-xs text-ink-600">
-            <div className="flex flex-wrap items-center gap-2">
-              {meta.caseTitle && (
-                <span className="font-medium text-navy-950">{meta.caseTitle}</span>
-              )}
-              {meta.label && <span>For {meta.label}</span>}
-            </div>
-            <span className="inline-flex items-center gap-1 text-ink-500">
-              <Lock className="h-3 w-3" aria-hidden />
-              Confidential
-            </span>
-          </div>
-        )}
+          {complete && (
+            <CompleteCard
+              evidenceNeeds={evidenceNeeds}
+              documentUploadEnabled={Boolean(meta.documentUploadEnabled)}
+              token={token}
+            />
+          )}
+        </div>
 
-        <PublicIntakeTranscript
-          entries={transcript}
-          firmName={meta.firmName}
-          caseTitle={meta.caseTitle}
-          optimisticUserMessage={optimisticUserMessage}
-          streamingAssistantMessage={streamingAssistantMessage}
-          submitting={submitting}
-          activeQuestion={activeQuestion}
-          complete={complete}
-        />
-
-        {/* Gentle inspiration pills before the first turn */}
-        {isFirstTurn && !submitting && !complete && (
-          <div className="mt-4 pl-11">
-            <p className="text-xs font-medium text-ink-500">Helpful details to mention:</p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {STARTER_TOPICS.map((topic) => (
-                <span
-                  key={topic}
-                  className="rounded-full border border-navy-950/10 bg-white/80 px-3 py-1 text-xs text-ink-700"
-                >
-                  {topic}
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {complete && (
-          <CompleteCard
-            evidenceNeeds={evidenceNeeds}
-            documentUploadEnabled={Boolean(meta.documentUploadEnabled)}
-            token={token}
-          />
-        )}
-      </main>
-
-      {/* Pinned conversational composer */}
-      {!complete && (
-        <div className="sticky bottom-0 z-10 border-t border-navy-950/10 bg-paper/95 backdrop-blur-md">
-          <div className="mx-auto w-full max-w-3xl px-4 py-3 sm:px-6 sm:py-3.5">
-            {/* Compact toolbar: Type/Talk switcher + optional upload button */}
+        {/* Pinned conversational composer */}
+        {!complete && (
+          <div className="border-t border-navy-950/10 bg-paper/70 px-4 py-3.5 sm:px-6 sm:py-4">
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
               <div
-                className="inline-flex rounded-full border border-navy-950/10 bg-white p-0.5"
+                className="inline-flex rounded-full border border-navy-950/12 bg-white p-0.5"
                 role="tablist"
                 aria-label="Intake input mode"
               >
@@ -311,7 +263,7 @@ export function PublicIntakeFlow({
                   aria-selected={mode === "type"}
                   aria-controls="intake-type-panel"
                   onClick={() => setMode("type")}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-950/40 ${
                     mode === "type"
                       ? "bg-navy-950 text-white"
                       : "text-ink-600 hover:text-navy-950"
@@ -326,7 +278,7 @@ export function PublicIntakeFlow({
                   aria-selected={mode === "talk"}
                   aria-controls="intake-talk-panel"
                   onClick={switchToTalk}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-950/40 ${
                     mode === "talk"
                       ? "bg-navy-950 text-white"
                       : "text-ink-600 hover:text-navy-950"
@@ -339,7 +291,10 @@ export function PublicIntakeFlow({
 
               <div className="flex items-center gap-2">
                 {activeQuestion?.whyItMatters && mode === "type" && (
-                  <p className="hidden max-w-md truncate text-xs text-ink-500 sm:block" title={activeQuestion.whyItMatters}>
+                  <p
+                    className="hidden max-w-xs truncate text-xs text-ink-500 sm:block"
+                    title={activeQuestion.whyItMatters}
+                  >
                     {activeQuestion.whyItMatters}
                   </p>
                 )}
@@ -434,7 +389,7 @@ export function PublicIntakeFlow({
                       onClick={handleSend}
                       disabled={submitting || !draft.trim()}
                       aria-label="Send message"
-                      className="flex h-9 w-9 items-center justify-center rounded-xl bg-navy-950 text-white transition-colors hover:bg-navy-900 disabled:cursor-not-allowed disabled:opacity-35"
+                      className="flex h-9 w-9 items-center justify-center rounded-xl bg-navy-950 text-white transition-colors hover:bg-navy-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-950/40 disabled:cursor-not-allowed disabled:opacity-35"
                     >
                       {submitting ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
@@ -445,16 +400,15 @@ export function PublicIntakeFlow({
                   </div>
                 </div>
 
-                <p className="mt-1.5 flex items-center justify-between px-1 text-[11px] text-ink-500">
-                  <span>Press Enter to send · Shift+Enter for a new line</span>
-                  <span className="hidden sm:inline">Shared only with {meta.firmName}</span>
+                <p className="mt-1.5 px-1 text-[11px] text-ink-500">
+                  Press Enter to send · Shift+Enter for a new line
                 </p>
               </div>
             )}
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+    </PublicIntakeChrome>
   );
 }
 

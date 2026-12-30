@@ -3,20 +3,19 @@ import "server-only";
 import OpenAI from "openai";
 import { getEffectivePlatformEnv } from "@/lib/ai/platform-config";
 import type { TranscriptSegment } from "@/lib/transcripts/format-segments";
+import {
+  CartesiaSttNotConfiguredError,
+  transcribeCartesiaAudioBuffer,
+} from "@/lib/voice/cartesia-stt";
+import { resolveIntakeSttProvider } from "@/lib/voice/platform-voice-config";
 
 export class TranscriptionNotConfiguredError extends Error {
   constructor() {
     super(
-      "Audio transcription is not configured on this platform deployment. Please contact your Lawstack administrator.",
+      "Audio transcription requires Cartesia (CARTESIA_API_KEY) or OpenAI (OPENAI_API_KEY) on this platform deployment.",
     );
     this.name = "TranscriptionNotConfiguredError";
   }
-}
-
-async function resolvePlatformOpenAiKey(): Promise<string | null> {
-  const env = await getEffectivePlatformEnv();
-  const key = env.OPENAI_API_KEY?.trim();
-  return key ? key : null;
 }
 
 function whisperSegmentsToTranscript(
@@ -36,13 +35,13 @@ function whisperSegmentsToTranscript(
   return { content, segments };
 }
 
-export async function transcribeAudioBuffer(
-  _organizationId: string,
+async function transcribeOpenAiAudioBuffer(
   buffer: Buffer,
   fileName: string,
   mimeType?: string | null,
 ): Promise<{ content: string; segments: TranscriptSegment[] }> {
-  const apiKey = await resolvePlatformOpenAiKey();
+  const env = await getEffectivePlatformEnv();
+  const apiKey = env.OPENAI_API_KEY?.trim();
   if (!apiKey) {
     throw new TranscriptionNotConfiguredError();
   }
@@ -62,4 +61,30 @@ export async function transcribeAudioBuffer(
   });
 
   return whisperSegmentsToTranscript(result);
+}
+
+export async function transcribeAudioBuffer(
+  _organizationId: string,
+  buffer: Buffer,
+  fileName: string,
+  mimeType?: string | null,
+): Promise<{ content: string; segments: TranscriptSegment[] }> {
+  const env = await getEffectivePlatformEnv();
+  const provider = resolveIntakeSttProvider(env);
+  if (!provider) {
+    throw new TranscriptionNotConfiguredError();
+  }
+
+  if (provider === "cartesia") {
+    try {
+      return await transcribeCartesiaAudioBuffer(buffer, fileName, mimeType);
+    } catch (error) {
+      if (error instanceof CartesiaSttNotConfiguredError) {
+        throw new TranscriptionNotConfiguredError();
+      }
+      throw error;
+    }
+  }
+
+  return transcribeOpenAiAudioBuffer(buffer, fileName, mimeType);
 }

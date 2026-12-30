@@ -1,50 +1,82 @@
 import "server-only";
 
-import { isPlatformOpenAiTtsConfigured } from "@/lib/client-intake/resolve-ai-provider";
+import { getEffectivePlatformEnv } from "@/lib/ai/platform-config";
+import {
+  isPlatformIntakeSttConfigured,
+  isPlatformIntakeTtsConfigured,
+} from "@/lib/client-intake/resolve-ai-provider";
 
 export type PublicVoiceIntakeConfig = {
   phoneEnabled: boolean;
   phoneNumber: string | null;
   ttsAvailable: boolean;
+  sttAvailable: boolean;
   webhookBaseConfigured: boolean;
 };
 
-export function getTwilioWebhookBaseUrl(): string | null {
+export function getTwilioWebhookBaseUrlFromEnv(
+  env: NodeJS.ProcessEnv,
+): string | null {
   const raw =
-    process.env.TWILIO_WEBHOOK_BASE_URL?.trim() ||
-    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "");
+    env.TWILIO_WEBHOOK_BASE_URL?.trim() ||
+    env.NEXT_PUBLIC_SITE_URL?.trim() ||
+    (env.VERCEL_URL ? `https://${env.VERCEL_URL}` : "");
   if (!raw) return null;
   return raw.replace(/\/$/, "");
 }
 
-export function getTwilioPhoneNumber(): string | null {
-  const n = process.env.TWILIO_PHONE_NUMBER?.trim();
+export function getTwilioPhoneNumberFromEnv(
+  env: NodeJS.ProcessEnv,
+): string | null {
+  const n = env.TWILIO_PHONE_NUMBER?.trim();
   return n || null;
 }
 
-export function isTwilioVoiceConfigured(): boolean {
+export function isTwilioVoiceConfiguredFromEnv(env: NodeJS.ProcessEnv): boolean {
   return Boolean(
-    process.env.TWILIO_ACCOUNT_SID?.trim() &&
-      process.env.TWILIO_AUTH_TOKEN?.trim() &&
-      getTwilioPhoneNumber() &&
-      getTwilioWebhookBaseUrl(),
+    env.TWILIO_ACCOUNT_SID?.trim() &&
+      env.TWILIO_AUTH_TOKEN?.trim() &&
+      getTwilioPhoneNumberFromEnv(env) &&
+      getTwilioWebhookBaseUrlFromEnv(env),
   );
 }
 
-export function twilioIntakeWebhookUrl(token: string): string | null {
-  const base = getTwilioWebhookBaseUrl();
+export async function getTwilioWebhookBaseUrl(): Promise<string | null> {
+  const env = await getEffectivePlatformEnv();
+  return getTwilioWebhookBaseUrlFromEnv(env);
+}
+
+export async function getTwilioPhoneNumber(): Promise<string | null> {
+  const env = await getEffectivePlatformEnv();
+  return getTwilioPhoneNumberFromEnv(env);
+}
+
+export async function isTwilioVoiceConfigured(): Promise<boolean> {
+  const env = await getEffectivePlatformEnv();
+  return isTwilioVoiceConfiguredFromEnv(env);
+}
+
+export async function twilioIntakeWebhookUrl(
+  token: string,
+): Promise<string | null> {
+  const base = await getTwilioWebhookBaseUrl();
   if (!base) return null;
   return `${base}/api/twilio/voice/intake?token=${encodeURIComponent(token)}`;
 }
 
 export async function getPublicVoiceIntakeConfig(): Promise<PublicVoiceIntakeConfig> {
-  const phoneNumber = getTwilioPhoneNumber();
-  const webhookBaseConfigured = Boolean(getTwilioWebhookBaseUrl());
+  const env = await getEffectivePlatformEnv();
+  const phoneNumber = getTwilioPhoneNumberFromEnv(env);
+  const webhookBaseConfigured = Boolean(getTwilioWebhookBaseUrlFromEnv(env));
+  const [ttsAvailable, sttAvailable] = await Promise.all([
+    isPlatformIntakeTtsConfigured(),
+    isPlatformIntakeSttConfigured(),
+  ]);
   return {
-    phoneEnabled: isTwilioVoiceConfigured(),
+    phoneEnabled: isTwilioVoiceConfiguredFromEnv(env),
     phoneNumber,
-    ttsAvailable: await isPlatformOpenAiTtsConfigured(),
+    ttsAvailable,
+    sttAvailable,
     webhookBaseConfigured,
   };
 }

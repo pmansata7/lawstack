@@ -25,13 +25,14 @@ export async function GET(req: NextRequest) {
 
   const origin = req.nextUrl.origin;
   const slug = org.intakeSlug;
+  const voiceEnabled = await isTwilioVoiceConfigured();
   return NextResponse.json({
     intakeSlug: slug,
     publicIntakeEnabled: org.publicIntakeEnabled,
     publicUrl: slug && org.publicIntakeEnabled ? firmIntakeAbsoluteUrl(slug, origin) : null,
     voice: {
-      enabled: isTwilioVoiceConfigured(),
-      phoneNumber: getTwilioPhoneNumber(),
+      enabled: voiceEnabled,
+      phoneNumber: voiceEnabled ? await getTwilioPhoneNumber() : null,
     },
   });
 }

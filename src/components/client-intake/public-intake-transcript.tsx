@@ -15,8 +15,6 @@ function assistantMessageNeedsQuestionCard(
   if (!activeQuestion?.prompt?.trim()) return false;
   if (!lastAssistantText?.trim()) return true;
   const text = lastAssistantText.trim();
-  // If the assistant already asked a question (contains "?") and is not the generic fallback lead-in,
-  // don't duplicate the formal catalog question below it.
   if (text.includes("?") && !/one more question for you below/i.test(text)) {
     return false;
   }
@@ -105,7 +103,7 @@ export function PublicIntakeTranscript({
                 {isUser ? (
                   <p className="whitespace-pre-wrap break-words">{entry.text}</p>
                 ) : (
-                  <div className="rounded-2xl rounded-tl-sm bg-white px-4 py-3 text-[15px] leading-relaxed text-navy-950 ring-1 ring-navy-950/[0.08]">
+                  <div className="rounded-2xl rounded-tl-sm bg-paper px-4 py-3 text-[15px] leading-relaxed text-navy-950 ring-1 ring-navy-950/[0.08]">
                     <p className="whitespace-pre-wrap break-words">{entry.text}</p>
                   </div>
                 )}
@@ -133,7 +131,7 @@ export function PublicIntakeTranscript({
           >
             <AssistantAvatar />
             <div className="max-w-[88%] sm:max-w-[82%]">
-              <div className="rounded-2xl rounded-tl-sm bg-white px-4 py-3 text-[15px] leading-relaxed text-navy-950 ring-1 ring-navy-950/[0.08]">
+              <div className="rounded-2xl rounded-tl-sm bg-paper px-4 py-3 text-[15px] leading-relaxed text-navy-950 ring-1 ring-navy-950/[0.08]">
                 {streamingAssistantMessage ? (
                   <p className="whitespace-pre-wrap break-words">
                     {streamingAssistantMessage}

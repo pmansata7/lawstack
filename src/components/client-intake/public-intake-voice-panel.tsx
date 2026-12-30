@@ -111,10 +111,12 @@ export function PublicIntakeVoicePanel({
 }) {
   const Recognition = getSpeechRecognition();
   // Prefer instant native Web Speech Recognition (live interim words + automatic end-of-speech)
-  // whenever available, and automatically fall back to Whisper upload on unsupported browsers.
-  const canWhisper = Boolean(meta.voice?.ttsAvailable) && canUseMediaRecorder();
+  // whenever available, and automatically fall back to server STT (Cartesia/Whisper) on unsupported browsers.
+  const canServerStt =
+    Boolean(meta.voice?.sttAvailable ?? meta.voice?.ttsAvailable) &&
+    canUseMediaRecorder();
   const preferBrowserSpeech = Boolean(Recognition);
-  const voiceInputAvailable = preferBrowserSpeech || canWhisper;
+  const voiceInputAvailable = preferBrowserSpeech || canServerStt;
 
   const [listening, setListening] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
@@ -280,7 +282,7 @@ export function PublicIntakeVoicePanel({
     [token],
   );
 
-  const runWhisperListen = useCallback(async () => {
+  const runServerSttListen = useCallback(async () => {
     if (listening || transcribing || submitting || complete) return;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -333,8 +335,8 @@ export function PublicIntakeVoicePanel({
 
   const runBrowserSpeechListen = useCallback(() => {
     if (!Recognition) {
-      if (canWhisper) {
-        void runWhisperListen();
+      if (canServerStt) {
+        void runServerSttListen();
         return;
       }
       toast.error("Voice input is not supported in this browser. Type your reply instead.");
@@ -384,8 +386,8 @@ export function PublicIntakeVoicePanel({
         );
         return;
       }
-      if (canWhisper) {
-        void runWhisperListen();
+      if (canServerStt) {
+        void runServerSttListen();
         return;
       }
       toast.message("Could not hear you. Tap to speak again or switch to typing.");
@@ -412,11 +414,11 @@ export function PublicIntakeVoicePanel({
     } catch {
       setListening(false);
       setListenMode(null);
-      if (canWhisper) {
-        void runWhisperListen();
+      if (canServerStt) {
+        void runServerSttListen();
       }
     }
-  }, [Recognition, canWhisper, complete, listening, runWhisperListen, submitting, transcribing]);
+  }, [Recognition, canServerStt, complete, listening, runServerSttListen, submitting, transcribing]);
 
   const runListen = useCallback(() => {
     if (listening || transcribing || submitting || complete) return;
@@ -424,14 +426,14 @@ export function PublicIntakeVoicePanel({
     if (preferBrowserSpeech) {
       runBrowserSpeechListen();
     } else {
-      void runWhisperListen();
+      void runServerSttListen();
     }
   }, [
     complete,
     listening,
     preferBrowserSpeech,
     runBrowserSpeechListen,
-    runWhisperListen,
+    runServerSttListen,
     stopPlayback,
     submitting,
     transcribing,
@@ -449,7 +451,6 @@ export function PublicIntakeVoicePanel({
     return () => unregisterIntakeListenStarter();
   }, [voiceInputAvailable]);
 
-  // If Talk mounted via user gesture and startIntakeListenIfGestured didn't fire yet, start listening right away.
   useEffect(() => {
     if (complete || !voiceInputAvailable) return;
     if (consumeIntakeTalkFromUserGesture()) {
@@ -468,13 +469,10 @@ export function PublicIntakeVoicePanel({
       return;
     }
 
-    // Clear before await so a re-run cannot submit the same utterance twice.
     setHeard("");
     voiceTurnInFlightRef.current = true;
     const voiceSttPath = pendingVoiceSttPathRef.current;
 
-    // Start prefetching server TTS the moment assistantMessage finishes streaming
-    // (before the rest of the JSON and DB persistence complete).
     const onAssistantDone = (streamedAssistantText: string) => {
       const candidate = streamedAssistantText.trim();
       if (!candidate || !meta.voice?.ttsAvailable) return;
@@ -530,7 +528,6 @@ export function PublicIntakeVoicePanel({
       } catch {
         ttsPrefetchRef.current?.prefetch.abort();
         ttsPrefetchRef.current = null;
-        // submitTurn surfaces errors via toast
       } finally {
         voiceTurnInFlightRef.current = false;
       }
@@ -595,7 +592,10 @@ export function PublicIntakeVoicePanel({
       {meta.voice?.phoneNumber && meta.voice.voicePin && (
         <p className="px-1 text-xs leading-relaxed text-ink-500">
           Prefer a phone call? Dial{" "}
-          <a className="font-medium text-navy-950 underline-offset-2 hover:underline" href={`tel:${meta.voice.phoneNumber}`}>
+          <a
+            className="font-medium text-navy-950 underline-offset-2 hover:underline"
+            href={`tel:${meta.voice.phoneNumber}`}
+          >
             {meta.voice.phoneNumber}
           </a>{" "}
           and enter code{" "}
@@ -626,7 +626,7 @@ function VoiceStatus({
   else if (listening) {
     label =
       listenMode === "whisper"
-        ? "Listening — tap Send when finished"
+        ? "Listening — tap Done when finished"
         : "Listening — speak naturally…";
   }
 
