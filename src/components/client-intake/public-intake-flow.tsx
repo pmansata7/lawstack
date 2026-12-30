@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Loader2, CheckCircle2, MessageSquare, Mic } from "lucide-react";
+import { Loader2, CheckCircle2, Mic, PenLine } from "lucide-react";
 import { toast } from "sonner";
 import { Logo } from "@/components/brand/logo";
 import { usePublicIntake } from "@/components/client-intake/use-public-intake";
@@ -18,8 +18,6 @@ import {
   startIntakeListenIfGestured,
 } from "@/lib/client-intake/intake-talk-gesture";
 import { PublicIntakeIntroPanel } from "@/components/client-intake/public-intake-intro-panel";
-import { INTAKE_WELCOME_MESSAGE } from "@/lib/client-intake/transcript";
-
 type IntakeMode = "type" | "talk";
 
 export function PublicIntakeFlow({ token }: { token: string }) {
@@ -145,43 +143,42 @@ export function PublicIntakeFlow({ token }: { token: string }) {
         </div>
 
         {!complete && (
-          <PublicIntakeTranscript
-            entries={
-              transcript.length > 0
-                ? transcript
-                : [{ role: "assistant", text: INTAKE_WELCOME_MESSAGE }]
-            }
-            submitting={submitting}
-            className="mt-7 sm:mt-8"
-          />
+          <div className="mt-7 sm:mt-8">
+            <p className="text-sm font-medium text-navy-950">How would you like to respond?</p>
+            <div
+              className="mt-3 grid w-full grid-cols-2 rounded-xl border border-navy-950/12 bg-white p-1 sm:inline-flex sm:w-auto"
+              role="tablist"
+              aria-label="Intake input mode"
+            >
+              <ModeTab
+                active={mode === "talk"}
+                onClick={() => {
+                  unlockIntakeAudioFromGesture();
+                  markIntakeTalkFromUserGesture();
+                  flushSync(() => setMode("talk"));
+                  startIntakeListenIfGestured();
+                }}
+                icon={<Mic className="h-4 w-4" />}
+                label="Talk"
+                ariaControls="intake-talk-panel"
+              />
+              <ModeTab
+                active={mode === "type"}
+                onClick={() => setMode("type")}
+                icon={<PenLine className="h-4 w-4" />}
+                label="Type"
+                ariaControls="intake-type-panel"
+              />
+            </div>
+          </div>
         )}
 
-        {!complete && (
-          <div
-            className="mt-5 grid w-full grid-cols-2 rounded-xl border border-navy-950/12 bg-white p-1 sm:mt-6 sm:inline-flex sm:w-auto"
-            role="tablist"
-            aria-label="Intake input mode"
-          >
-            <ModeTab
-              active={mode === "talk"}
-              onClick={() => {
-                unlockIntakeAudioFromGesture();
-                markIntakeTalkFromUserGesture();
-                flushSync(() => setMode("talk"));
-                startIntakeListenIfGestured();
-              }}
-              icon={<Mic className="h-4 w-4" />}
-              label="Talk"
-              ariaControls="intake-talk-panel"
-            />
-            <ModeTab
-              active={mode === "type"}
-              onClick={() => setMode("type")}
-              icon={<MessageSquare className="h-4 w-4" />}
-              label="Type"
-              ariaControls="intake-type-panel"
-            />
-          </div>
+        {transcript.length > 0 && !complete && (
+          <PublicIntakeTranscript
+            entries={transcript}
+            submitting={submitting}
+            className="mt-6 sm:mt-7"
+          />
         )}
 
         {complete ? (
@@ -202,10 +199,14 @@ export function PublicIntakeFlow({ token }: { token: string }) {
             />
           </div>
         ) : questions.length === 0 ? (
-          <div id="intake-type-panel" className="mt-8 space-y-3 sm:mt-10" role="tabpanel" aria-label="Type intake">
+          <div id="intake-type-panel" className="mt-7 space-y-3 sm:mt-8" role="tabpanel" aria-label="Type intake">
             <Label htmlFor="client-narrative" className="text-sm font-medium text-navy-950">
               In your own words, what is this matter about?
             </Label>
+            <p className="text-sm leading-relaxed text-ink-600">
+              Include what happened, key dates, and what you hope to achieve. We only ask follow-up
+              questions if we need more detail.
+            </p>
             <Textarea
               id="client-narrative"
               rows={7}
@@ -239,33 +240,43 @@ export function PublicIntakeFlow({ token }: { token: string }) {
         ) : (
           <div id="intake-type-panel" className="mt-8 space-y-6 sm:mt-10" role="tabpanel" aria-label="Type intake">
             {transcript.length > 0 && questions[0] ? (
-              <TranscriptTypeReply
-                value={answers[questions[0].id] ?? ""}
-                onChange={(value) =>
-                  setAnswers((prev) => ({ ...prev, [questions[0].id]: value }))
-                }
-                submitting={submitting}
-                submitError={submitError}
-                onSubmit={() => {
-                  const q = questions[0];
-                  const text = (answers[q.id] ?? "").trim();
-                  if (!text) {
-                    toast.message("Type your reply to continue");
-                    return;
+              <div className="space-y-3">
+                <div>
+                  <p className="text-sm font-medium text-navy-950">Your answer</p>
+                  {questions[0].whyItMatters ? (
+                    <p className="mt-1 text-xs leading-relaxed text-ink-600">
+                      {questions[0].whyItMatters}
+                    </p>
+                  ) : null}
+                </div>
+                <TranscriptTypeReply
+                  value={answers[questions[0].id] ?? ""}
+                  onChange={(value) =>
+                    setAnswers((prev) => ({ ...prev, [questions[0].id]: value }))
                   }
-                  void submitTurn({
-                    answer: { questionId: q.id, answer: text },
-                  })
-                    .then(() => {
-                      setAnswers((prev) => {
-                        const next = { ...prev };
-                        delete next[q.id];
-                        return next;
-                      });
+                  submitting={submitting}
+                  submitError={submitError}
+                  onSubmit={() => {
+                    const q = questions[0];
+                    const text = (answers[q.id] ?? "").trim();
+                    if (!text) {
+                      toast.message("Type your reply to continue");
+                      return;
+                    }
+                    void submitTurn({
+                      answer: { questionId: q.id, answer: text },
                     })
-                    .catch(() => {});
-                }}
-              />
+                      .then(() => {
+                        setAnswers((prev) => {
+                          const next = { ...prev };
+                          delete next[q.id];
+                          return next;
+                        });
+                      })
+                      .catch(() => {});
+                  }}
+                />
+              </div>
             ) : (
               <>
                 {questions.map((q) => (
@@ -369,7 +380,7 @@ function TranscriptTypeReply({
         onClick={onSubmit}
       >
         {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-        Send
+        Continue
       </Button>
     </div>
   );
