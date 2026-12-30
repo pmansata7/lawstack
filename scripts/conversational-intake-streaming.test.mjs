@@ -9,6 +9,10 @@ import {
   formatIntakeSseEvent,
 } from "../src/lib/client-intake/intake-sse.ts";
 import { parseAdaptiveTurnJson } from "../src/lib/adaptive-intake/parse-adaptive-turn.ts";
+import {
+  buildAdaptiveIntakeSystemPrompt,
+  buildAdaptiveIntakeUserPrompt,
+} from "../src/lib/ai/adaptive-intake-prompts.ts";
 
 const root = process.cwd();
 const read = (rel) => readFileSync(path.join(root, rel), "utf8");
@@ -146,6 +150,41 @@ describe("generateAdaptiveCompletion", () => {
     );
     assert.equal(calls, 1);
   });
+
+  it("falls back to generateCompletion when streamCompletion yields empty output", async () => {
+    let generateCalled = 0;
+    const provider = {
+      name: "openrouter",
+      async generateCompletion() {
+        generateCalled += 1;
+        return {
+          content: '{"assistantMessage":"Thanks — roughly how much are you out?","complete":false}',
+        };
+      },
+      async *streamCompletion() {
+        // Yields nothing (e.g. reasoning exhaustion or empty stream).
+      },
+    };
+
+    const deltas = [];
+    let completed = "";
+    const res = await generateAdaptiveCompletion(
+      provider,
+      [{ role: "user", content: "hi" }],
+      { temperature: 0.25, maxTokens: 4096 },
+      {
+        onAssistantDelta: (d) => deltas.push(d),
+        onAssistantComplete: (full) => {
+          completed = full;
+        },
+      },
+    );
+
+    assert.equal(generateCalled, 1);
+    assert.equal(deltas.join(""), "Thanks — roughly how much are you out?");
+    assert.equal(completed, "Thanks — roughly how much are you out?");
+    assert.match(res.content, /roughly how much/);
+  });
 });
 
 describe("intake SSE encoding & consumption", () => {
@@ -267,5 +306,37 @@ describe("single-call adaptive parsing & intake latency contracts", () => {
     assert.match(flow, /e\.key === "Enter" && !e\.shiftKey/);
     assert.match(flow, /optimisticUserMessage=/);
     assert.match(flow, /streamingAssistantMessage=/);
+  });
+
+  it("audits already-mentioned details, filters answered catalog items, and passes known context in prompts", () => {
+    const sys = buildAdaptiveIntakeSystemPrompt("PLAINTIFF");
+    assert.match(sys, /NEVER re-ask details the client already mentioned/i);
+    assert.match(sys, /coverage\.answeredQuestionIds/);
+    assert.match(sys, /without duplicating nextQuestions\[0\]\.prompt/);
+    assert.match(sys, /good vs bad/);
+    assert.match(sys, /legal advice/);
+
+    const user = buildAdaptiveIntakeUserPrompt({
+      caseTitle: "Client v. Northstar Logistics",
+      jurisdiction: "ca-state",
+      claimTypes: ["breach_of_contract"],
+      narrative: "On March 18 in San Jose, CA, Northstar Logistics breached our contract.",
+      priorMessages: [],
+      questionCatalog: [
+        { id: "incident_date", prompt: "When did it happen?", category: "facts" },
+        { id: "damages_amount", prompt: "What damages?", category: "damages" },
+      ],
+      answeredIds: ["incident_date"],
+      knownParties: ["Defendant: Northstar Logistics Private Limited"],
+      knownFacts: ["Shipment delayed on March 18 in San Jose, CA"],
+      uploadedDocuments: ["Signed-MSA.pdf (CONTRACT)"],
+    });
+
+    assert.match(user, /Already answered question ids: incident_date/);
+    assert.match(user, /damages_amount/);
+    assert.doesNotMatch(user, /"id":"incident_date"/);
+    assert.match(user, /Northstar Logistics Private Limited/);
+    assert.match(user, /Signed-MSA\.pdf/);
+    assert.match(user, /max 3 at a time/);
   });
 });

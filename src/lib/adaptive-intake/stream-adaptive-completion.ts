@@ -46,6 +46,37 @@ export async function generateAdaptiveCompletion(
       extractor.push(chunk);
     }
 
+    if (!content.trim()) {
+      const fallback = await provider.generateCompletion(messages, options);
+      if (fallback.content.trim() && !emittedAnyDelta) {
+        extractor.push(fallback.content);
+      }
+      return fallback;
+    }
+
     return { content };
+  });
+}
+
+/**
+ * Single non-streaming recovery retry when an adaptive turn returns empty or
+ * unparseable output, reminding the model to respond with strict JSON only.
+ */
+export async function retryAdaptiveCompletionAsJson(
+  provider: IAiProvider,
+  messages: ChatMessage[],
+  options: CompletionOptions,
+): Promise<{ content: string }> {
+  const retryMessages: ChatMessage[] = [
+    ...messages,
+    {
+      role: "user",
+      content:
+        'Your previous response could not be parsed as JSON. Respond ONLY with a single valid JSON object starting with {"assistantMessage": "..."} matching the required schema (no markdown fences, no commentary).',
+    },
+  ];
+  return provider.generateCompletion(retryMessages, {
+    ...options,
+    maxTokens: Math.max(options.maxTokens ?? 4096, 4096),
   });
 }

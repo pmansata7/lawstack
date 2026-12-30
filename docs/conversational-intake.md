@@ -56,7 +56,7 @@ This tracks the **human-like intake voice** plan in the Grok Build Project store
 | **First reply wait** | Two LLM calls in series (case prefill, then adaptive) on the first narrative turn. | Adaptive reply streams live while `casePrefill` runs concurrently (deferred via `after()` if slower) — and follow-up turns run a single LLM call instead of two. |
 | **Talk tab start** | Static welcome in transcript only; mic waited for a tap or long spoken disclaimer. | Tapping **Talk** starts listening immediately inside the user gesture; replies stream text and begin progressive TTS audio on the first chunk. |
 | **Transcript** | Static form layout; no optimistic user bubble or live streaming. | Live conversational thread with instant optimistic user messages, streaming assistant tokens, and Enter-to-send composer. |
-| **Tone when AI omits a reply line** | Fallback stitched catalog text: “Thanks for sharing that. [exact form question]”. | Fallback is a short **lead-in** only; active question safety net ensures the client always sees what is being asked. |
+| **Tone when AI omits a reply line** | Fallback stitched catalog text: “Thanks for sharing that. [exact form question]” or repeated a generic “one more question below” stub. | Resilient JSON/partial-turn recovery + retry prevents silent fallbacks; when fallback is ever needed, it asks a natural conversational question right in the thread and audits already-mentioned details so answered topics are skipped. |
 
 **How to verify manually**
 

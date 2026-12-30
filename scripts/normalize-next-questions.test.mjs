@@ -27,4 +27,29 @@ describe("normalizeNextQuestions", () => {
     );
     assert.deepEqual(out, [{ id: "q1", prompt: "Valid?", whyItMatters: "matters" }]);
   });
+
+  it("filters out already-answered and duplicate question ids from model output and fallback", () => {
+    const out = normalizeNextQuestions(
+      [
+        { id: "incident_date", prompt: "When did it happen?" },
+        { id: "damages_amount", prompt: "What are your damages?" },
+        { id: "damages_amount", prompt: "Duplicate?" },
+      ],
+      [
+        { id: "incident_date", prompt: "When?" },
+        { id: "key_documents", prompt: "Docs?" },
+      ],
+      false,
+      ["incident_date"],
+    );
+    assert.deepEqual(out, [{ id: "damages_amount", prompt: "What are your damages?" }]);
+
+    const allAnswered = normalizeNextQuestions(
+      [{ id: "incident_date", prompt: "When?" }],
+      [{ id: "incident_date", prompt: "When?" }],
+      false,
+      ["incident_date"],
+    );
+    assert.deepEqual(allAnswered, []);
+  });
 });
