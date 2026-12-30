@@ -6,6 +6,10 @@ import {
   type IAiProvider,
 } from "@/lib/ai/provider";
 import { getEffectivePlatformEnv } from "@/lib/ai/platform-config";
+import {
+  resolveIntakeSttProvider,
+  resolveIntakeTtsProvider,
+} from "@/lib/voice/platform-voice-config";
 
 /** Shown to clients when platform intake AI is not configured on the deployment. */
 export const CLIENT_INTAKE_UNAVAILABLE_MESSAGE =
@@ -25,9 +29,19 @@ export async function isPlatformClientIntakeAiConfigured(): Promise<boolean> {
   return hasPlatformAiCredentials(effectiveEnv);
 }
 
-export async function isPlatformOpenAiTtsConfigured(): Promise<boolean> {
+export async function isPlatformIntakeTtsConfigured(): Promise<boolean> {
   const effectiveEnv = await getEffectivePlatformEnv();
-  return Boolean(effectiveEnv.OPENAI_API_KEY?.trim());
+  return resolveIntakeTtsProvider(effectiveEnv) !== null;
+}
+
+export async function isPlatformIntakeSttConfigured(): Promise<boolean> {
+  const effectiveEnv = await getEffectivePlatformEnv();
+  return resolveIntakeSttProvider(effectiveEnv) !== null;
+}
+
+/** @deprecated Use isPlatformIntakeTtsConfigured */
+export async function isPlatformOpenAiTtsConfigured(): Promise<boolean> {
+  return isPlatformIntakeTtsConfigured();
 }
 
 /**

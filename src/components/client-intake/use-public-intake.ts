@@ -23,6 +23,7 @@ export type IntakeVoiceMeta = {
   phoneWebhookUrl: string | null;
   browserOnly?: boolean;
   ttsAvailable?: boolean;
+  sttAvailable?: boolean;
 };
 
 export type IntakeMeta = {

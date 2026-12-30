@@ -15,6 +15,7 @@ import {
   PLATFORM_AI_CONFIG_ID,
   seedPlatformAiConfigCache,
 } from "@/lib/ai/platform-config";
+import { hasCartesiaVoiceCredentials } from "@/lib/voice/platform-voice-config";
 import type {
   MergedPlatformEnvResult,
   PlatformProviderCredentialStatus,
@@ -33,6 +34,7 @@ export interface PlatformEnvStatus {
   providers: {
     openai: boolean;
     openrouter: boolean;
+    cartesia: boolean;
     anthropic: boolean;
     bedrock: boolean;
     resend: boolean;
@@ -41,6 +43,7 @@ export interface PlatformEnvStatus {
   aiKeyStatus: {
     openai: PlatformProviderCredentialStatus;
     openrouter: PlatformProviderCredentialStatus;
+    cartesia: PlatformProviderCredentialStatus;
     anthropic: PlatformProviderCredentialStatus;
     bedrock: PlatformProviderCredentialStatus;
   };
@@ -54,6 +57,8 @@ export interface UpdatePlatformAiConfigInput {
   clearOpenaiSecret?: boolean;
   openrouterSecret?: string;
   clearOpenrouterSecret?: boolean;
+  cartesiaSecret?: string;
+  clearCartesiaSecret?: boolean;
   anthropicSecret?: string;
   clearAnthropicSecret?: boolean;
   awsAccessKeyId?: string;
@@ -101,6 +106,7 @@ function buildPlatformEnvStatusFromDetails(
     providers: {
       openai: hasPlatformCredentialsForProvider("openai", effectiveEnv),
       openrouter: hasPlatformCredentialsForProvider("openrouter", effectiveEnv),
+      cartesia: hasCartesiaVoiceCredentials(effectiveEnv),
       anthropic: hasPlatformCredentialsForProvider("anthropic", effectiveEnv),
       bedrock: hasPlatformCredentialsForProvider("bedrock", effectiveEnv),
       resend: Boolean(effectiveEnv.RESEND_API_KEY?.trim()),
@@ -121,6 +127,12 @@ function buildPlatformEnvStatusFromDetails(
         source: details.sources.openrouter,
         hasDbKey: details.hasDbKeys.openrouter,
         hasEnvKey: details.hasEnvKeys.openrouter,
+      },
+      cartesia: {
+        configured: details.sources.cartesia !== "none",
+        source: details.sources.cartesia,
+        hasDbKey: details.hasDbKeys.cartesia,
+        hasEnvKey: details.hasEnvKeys.cartesia,
       },
       anthropic: {
         configured: details.sources.anthropic !== "none",
@@ -188,6 +200,10 @@ export async function updatePlatformAiConfigForSuperAdmin(
     input.openrouterSecret,
     input.clearOpenrouterSecret,
   );
+  const cartesiaUpdate = resolveEncryptedUpdate(
+    input.cartesiaSecret,
+    input.clearCartesiaSecret,
+  );
   const anthropicUpdate = resolveEncryptedUpdate(
     input.anthropicSecret,
     input.clearAnthropicSecret,
@@ -209,6 +225,7 @@ export async function updatePlatformAiConfigForSuperAdmin(
       defaultModel: defaultModelUpdate ?? null,
       openaiApiKey: openaiUpdate ?? null,
       openrouterApiKey: openrouterUpdate ?? null,
+      cartesiaApiKey: cartesiaUpdate ?? null,
       anthropicApiKey: anthropicUpdate ?? null,
       awsAccessKeyId: awsAccessKeyIdUpdate ?? null,
       awsSecretAccessKey: awsSecretAccessKeyUpdate ?? null,
@@ -220,6 +237,7 @@ export async function updatePlatformAiConfigForSuperAdmin(
       defaultModel: defaultModelUpdate,
       openaiApiKey: openaiUpdate,
       openrouterApiKey: openrouterUpdate,
+      cartesiaApiKey: cartesiaUpdate,
       anthropicApiKey: anthropicUpdate,
       awsAccessKeyId: awsAccessKeyIdUpdate,
       awsSecretAccessKey: awsSecretAccessKeyUpdate,

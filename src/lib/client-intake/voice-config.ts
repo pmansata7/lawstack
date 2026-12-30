@@ -1,11 +1,15 @@
 import "server-only";
 
-import { isPlatformOpenAiTtsConfigured } from "@/lib/client-intake/resolve-ai-provider";
+import {
+  isPlatformIntakeSttConfigured,
+  isPlatformIntakeTtsConfigured,
+} from "@/lib/client-intake/resolve-ai-provider";
 
 export type PublicVoiceIntakeConfig = {
   phoneEnabled: boolean;
   phoneNumber: string | null;
   ttsAvailable: boolean;
+  sttAvailable: boolean;
   webhookBaseConfigured: boolean;
 };
 
@@ -41,10 +45,15 @@ export function twilioIntakeWebhookUrl(token: string): string | null {
 export async function getPublicVoiceIntakeConfig(): Promise<PublicVoiceIntakeConfig> {
   const phoneNumber = getTwilioPhoneNumber();
   const webhookBaseConfigured = Boolean(getTwilioWebhookBaseUrl());
+  const [ttsAvailable, sttAvailable] = await Promise.all([
+    isPlatformIntakeTtsConfigured(),
+    isPlatformIntakeSttConfigured(),
+  ]);
   return {
     phoneEnabled: isTwilioVoiceConfigured(),
     phoneNumber,
-    ttsAvailable: await isPlatformOpenAiTtsConfigured(),
+    ttsAvailable,
+    sttAvailable,
     webhookBaseConfigured,
   };
 }

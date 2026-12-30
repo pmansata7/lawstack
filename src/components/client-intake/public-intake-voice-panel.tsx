@@ -136,7 +136,9 @@ export function PublicIntakeVoicePanel({
   }>;
 }) {
   const Recognition = getSpeechRecognition();
-  const preferWhisper = Boolean(meta.voice?.ttsAvailable) && canUseMediaRecorder();
+  const preferWhisper =
+    Boolean(meta.voice?.sttAvailable ?? meta.voice?.ttsAvailable) &&
+    canUseMediaRecorder();
   const voiceInputAvailable = preferWhisper || Boolean(Recognition);
 
   const [listening, setListening] = useState(false);

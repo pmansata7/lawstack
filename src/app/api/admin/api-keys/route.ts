@@ -85,6 +85,9 @@ export async function PUT(req: NextRequest) {
           ? body.openrouterSecret
           : undefined,
       clearOpenrouterSecret: Boolean(body.clearOpenrouterSecret),
+      cartesiaSecret:
+        typeof body.cartesiaSecret === "string" ? body.cartesiaSecret : undefined,
+      clearCartesiaSecret: Boolean(body.clearCartesiaSecret),
       anthropicSecret:
         typeof body.anthropicSecret === "string"
           ? body.anthropicSecret

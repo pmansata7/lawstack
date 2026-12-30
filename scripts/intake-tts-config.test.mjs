@@ -1,6 +1,6 @@
 import { describe, it, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { getIntakeTtsModel, getIntakeTtsVoice } from "../src/lib/voice/intake-tts-config.ts";
+import { getIntakeTtsModel, getIntakeTtsVoice } from "../src/lib/voice/platform-voice-config.ts";
 
 describe("intake TTS env config", () => {
   const priorModel = process.env.INTAKE_TTS_MODEL;
