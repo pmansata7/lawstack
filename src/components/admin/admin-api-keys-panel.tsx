@@ -50,6 +50,12 @@ import type {
 } from "@/lib/admin/ai-settings-admin";
 import type { PlatformProviderCredentialStatus } from "@/lib/ai/platform-config-core";
 import type { AiProvider } from "@/lib/ai/provider";
+import {
+  CARTESIA_STT_MODEL_OPTIONS,
+  CARTESIA_TTS_MODEL_OPTIONS,
+  CARTESIA_VOICE_PRESETS,
+  PLATFORM_VOICE_BACKEND_OPTIONS,
+} from "@/lib/voice/platform-voice-config";
 
 const PROVIDERS: ReadonlyArray<{
   value: AiProvider;
@@ -174,6 +180,19 @@ const EDITABLE_AI_KEY_ROWS: Array<{
 ];
 
 const AUTO_MODEL_VALUE = "__auto__";
+const VOICE_AUTO_VALUE = "__auto__";
+const CUSTOM_CARTESIA_VOICE_VALUE = "__custom_voice__";
+
+function cartesiaVoiceSelectValue(voiceId: string): string {
+  const trimmed = voiceId.trim();
+  if (!trimmed) {
+    return VOICE_AUTO_VALUE;
+  }
+  if (CARTESIA_VOICE_PRESETS.some((preset) => preset.id === trimmed)) {
+    return trimmed;
+  }
+  return CUSTOM_CARTESIA_VOICE_VALUE;
+}
 
 function getProviderLabel(value: string): string {
   return PROVIDERS.find((p) => p.value === value)?.label ?? value;
@@ -677,45 +696,126 @@ export function AdminApiKeysPanel({
                 <Label htmlFor="intake-voice-provider" className="text-xs">
                   Voice provider override
                 </Label>
-                <Input
-                  id="intake-voice-provider"
-                  placeholder="cartesia or openai"
-                  value={intakeVoiceProvider}
-                  onChange={(e) => setIntakeVoiceProvider(e.target.value)}
-                />
+                <Select
+                  value={intakeVoiceProvider.trim() || VOICE_AUTO_VALUE}
+                  onValueChange={(v) =>
+                    setIntakeVoiceProvider(
+                      v === VOICE_AUTO_VALUE ? "" : v,
+                    )
+                  }
+                >
+                  <SelectTrigger id="intake-voice-provider">
+                    <SelectValue placeholder="Use env / automatic" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={VOICE_AUTO_VALUE}>
+                      Automatic (Cartesia when keyed, else OpenAI)
+                    </SelectItem>
+                    {PLATFORM_VOICE_BACKEND_OPTIONS.map((backend) => (
+                      <SelectItem key={backend} value={backend}>
+                        {backend === "cartesia"
+                          ? "Cartesia"
+                          : "OpenAI"}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="intake-cartesia-model" className="text-xs">
                   Cartesia TTS model
                 </Label>
-                <Input
-                  id="intake-cartesia-model"
-                  placeholder="sonic-3.5"
-                  value={intakeCartesiaModel}
-                  onChange={(e) => setIntakeCartesiaModel(e.target.value)}
-                />
+                <Select
+                  value={intakeCartesiaModel.trim() || VOICE_AUTO_VALUE}
+                  onValueChange={(v) =>
+                    setIntakeCartesiaModel(v === VOICE_AUTO_VALUE ? "" : v)
+                  }
+                >
+                  <SelectTrigger id="intake-cartesia-model">
+                    <SelectValue placeholder="Built-in default" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={VOICE_AUTO_VALUE}>
+                      Built-in default (sonic-3.5)
+                    </SelectItem>
+                    {CARTESIA_TTS_MODEL_OPTIONS.map((model) => (
+                      <SelectItem key={model} value={model}>
+                        {model}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="intake-cartesia-stt" className="text-xs">
                   Cartesia STT model
                 </Label>
-                <Input
-                  id="intake-cartesia-stt"
-                  placeholder="ink-whisper"
-                  value={intakeCartesiaSttModel}
-                  onChange={(e) => setIntakeCartesiaSttModel(e.target.value)}
-                />
+                <Select
+                  value={intakeCartesiaSttModel.trim() || VOICE_AUTO_VALUE}
+                  onValueChange={(v) =>
+                    setIntakeCartesiaSttModel(v === VOICE_AUTO_VALUE ? "" : v)
+                  }
+                >
+                  <SelectTrigger id="intake-cartesia-stt">
+                    <SelectValue placeholder="Built-in default" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={VOICE_AUTO_VALUE}>
+                      Built-in default (ink-whisper)
+                    </SelectItem>
+                    {CARTESIA_STT_MODEL_OPTIONS.map((model) => (
+                      <SelectItem key={model} value={model}>
+                        {model}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="intake-cartesia-voice-id" className="text-xs">
                   Cartesia voice ID
                 </Label>
-                <Input
-                  id="intake-cartesia-voice-id"
-                  placeholder="UUID"
-                  value={intakeCartesiaVoiceId}
-                  onChange={(e) => setIntakeCartesiaVoiceId(e.target.value)}
-                />
+                <Select
+                  value={cartesiaVoiceSelectValue(intakeCartesiaVoiceId)}
+                  onValueChange={(v) => {
+                    if (v === VOICE_AUTO_VALUE) {
+                      setIntakeCartesiaVoiceId("");
+                    } else if (v === CUSTOM_CARTESIA_VOICE_VALUE) {
+                      if (!intakeCartesiaVoiceId.trim()) {
+                        setIntakeCartesiaVoiceId("");
+                      }
+                    } else {
+                      setIntakeCartesiaVoiceId(v);
+                    }
+                  }}
+                >
+                  <SelectTrigger id="intake-cartesia-voice-id">
+                    <SelectValue placeholder="Built-in default" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={VOICE_AUTO_VALUE}>
+                      Built-in default voice
+                    </SelectItem>
+                    {CARTESIA_VOICE_PRESETS.map((preset) => (
+                      <SelectItem key={preset.id} value={preset.id}>
+                        {preset.label}
+                      </SelectItem>
+                    ))}
+                    <SelectItem value={CUSTOM_CARTESIA_VOICE_VALUE}>
+                      Custom voice ID…
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+                {cartesiaVoiceSelectValue(intakeCartesiaVoiceId) ===
+                CUSTOM_CARTESIA_VOICE_VALUE ? (
+                  <Input
+                    aria-label="Custom Cartesia voice UUID"
+                    placeholder="00000000-0000-0000-0000-000000000000"
+                    value={intakeCartesiaVoiceId}
+                    onChange={(e) => setIntakeCartesiaVoiceId(e.target.value)}
+                    className="font-mono text-xs"
+                  />
+                ) : null}
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="email-from" className="text-xs">
