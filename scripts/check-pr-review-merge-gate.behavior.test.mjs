@@ -52,12 +52,18 @@ exit 2
   }
 }
 
-const riskReview = (score) => [
-  {
-    body: `## PR risk review\n\n**Risk:** high · **Score:** ${score}/100`,
-    submitted_at: "2026-01-01T00:00:00Z",
-  },
-];
+const riskReview = (score, { blockers = [] } = {}) => {
+  const lines = [`## PR risk review`, "", `**Risk:** high · **Score:** ${score}/100`];
+  if (blockers.length > 0) {
+    lines.push("", "### Blockers", ...blockers.map((b) => `- ${b}`));
+  }
+  return [
+    {
+      body: lines.join("\n"),
+      submitted_at: "2026-01-01T00:00:00Z",
+    },
+  ];
+};
 
 describe("check-pr-review-merge-gate.sh behavior", () => {
   it("passes when reviewDecision is not CHANGES_REQUESTED", () => {
@@ -77,6 +83,17 @@ describe("check-pr-review-merge-gate.sh behavior", () => {
         decision: "CHANGES_REQUESTED",
         labels: ["review-false-low"],
         reviewsJson: JSON.stringify(riskReview(96)),
+      }),
+      1,
+    );
+  });
+
+  it("fails on CHANGES_REQUESTED when PR risk review lists blockers even with low score", () => {
+    assert.equal(
+      runGate({
+        decision: "CHANGES_REQUESTED",
+        labels: [],
+        reviewsJson: JSON.stringify(riskReview(50, { blockers: ["failing check"] })),
       }),
       1,
     );
