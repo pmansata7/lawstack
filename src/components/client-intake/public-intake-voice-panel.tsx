@@ -127,6 +127,7 @@ export function PublicIntakeVoicePanel({
     answer?: { questionId: string; answer: string };
     fromVoice?: boolean;
     voiceSttPath?: "browser" | "whisper";
+    errorSurface?: "inline" | "toast";
   }) => Promise<{
     complete: boolean;
     nextQuestions: IntakeQuestion[];
@@ -425,6 +426,7 @@ export function PublicIntakeVoicePanel({
     const turnPayload = {
       fromVoice: true as const,
       voiceSttPath,
+      errorSurface: "toast" as const,
     };
     const questionsSnapshot = questions;
 

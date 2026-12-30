@@ -24,6 +24,22 @@ describe("classifyPublicIntakeTurnError", () => {
     assert.equal(out?.status, 429);
   });
 
+  it("maps insufficient_quota to platform AI message, not busy", () => {
+    const out = classifyPublicIntakeTurnError({
+      status: 429,
+      error: { code: "insufficient_quota", type: "insufficient_quota" },
+    });
+    assert.equal(out?.status, 503);
+    assert.match(out?.error ?? "", /platform AI|credits|Super Admin/i);
+    assert.doesNotMatch(out?.error ?? "", /busy/i);
+  });
+
+  it("maps 402 payment required to platform AI message", () => {
+    const out = classifyPublicIntakeTurnError({ status: 402 });
+    assert.equal(out?.status, 503);
+    assert.match(out?.error ?? "", /platform AI/i);
+  });
+
   it("maps OpenAI-style rate_limit_error without status to 429", () => {
     const out = classifyPublicIntakeTurnError({
       type: "rate_limit_error",

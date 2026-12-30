@@ -77,7 +77,10 @@ export function usePublicIntake(token: string) {
       answer?: { questionId: string; answer: string };
       fromVoice?: boolean;
       voiceSttPath?: "browser" | "whisper";
+      /** Inline banner (Type tab) vs toast (Talk). Defaults to inline only. */
+      errorSurface?: "inline" | "toast";
     }) => {
+      const { errorSurface = "inline", ...turnBody } = payload;
       setSubmitting(true);
       setSubmitError(null);
 
@@ -85,7 +88,7 @@ export function usePublicIntake(token: string) {
         const res = await fetch(`/api/public/intake/${token}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+          body: JSON.stringify(turnBody),
         });
         if (res.status === 429 && allowRetryOn429) {
           const retryAfterRaw = res.headers.get("Retry-After");
@@ -125,8 +128,11 @@ export function usePublicIntake(token: string) {
         };
       } catch (e) {
         const message = e instanceof Error ? e.message : "Something went wrong";
-        setSubmitError(message);
-        toast.error(message);
+        if (errorSurface === "inline") {
+          setSubmitError(message);
+        } else {
+          toast.error(message);
+        }
         throw e;
       } finally {
         setSubmitting(false);
