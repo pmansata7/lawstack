@@ -278,8 +278,8 @@ export function mergePlatformEnvWithDb(
   const dbTwilioReady = Boolean(dbTwilioSid && dbTwilioToken);
   const envTwilioReady = Boolean(envTwilioSid && envTwilioToken);
   if (dbTwilioReady) {
-    merged.TWILIO_ACCOUNT_SID = dbTwilioSid;
-    merged.TWILIO_AUTH_TOKEN = dbTwilioToken;
+    merged.TWILIO_ACCOUNT_SID = dbTwilioSid ?? undefined;
+    merged.TWILIO_AUTH_TOKEN = dbTwilioToken ?? undefined;
   }
   const twilioSource: CredentialSource = dbTwilioReady
     ? "database"
