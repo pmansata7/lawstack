@@ -110,7 +110,13 @@ export async function POST(
     return NextResponse.json(buildPublicIntakeTurnResponse(result));
   }
 
-  const validationError = publicIntakeTurnValidationError(turnInput);
+  const hasPriorNarrative =
+    Boolean(link.prefill) ||
+    (Array.isArray(link.intakeMessages) && link.intakeMessages.length > 0) ||
+    link.status !== "PENDING";
+  const validationError = publicIntakeTurnValidationError(turnInput, {
+    hasPriorNarrative,
+  });
   if (validationError) {
     return NextResponse.json({ error: validationError }, { status: 400 });
   }

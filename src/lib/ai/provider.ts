@@ -193,7 +193,20 @@ export class OpenAIProvider implements IAiProvider {
     );
 
     for await (const chunk of stream) {
-      const delta = chunk.choices[0]?.delta?.content;
+      const streamError = (
+        chunk as unknown as {
+          error?: { message?: string; code?: unknown; status?: unknown };
+        }
+      ).error;
+      if (streamError) {
+        const err = new Error(
+          streamError.message || "AI stream returned an upstream error.",
+        ) as Error & { code?: unknown; status?: unknown };
+        if (streamError.code !== undefined) err.code = streamError.code;
+        if (streamError.status !== undefined) err.status = streamError.status;
+        throw err;
+      }
+      const delta = chunk.choices?.[0]?.delta?.content;
       if (delta) yield delta;
     }
   }

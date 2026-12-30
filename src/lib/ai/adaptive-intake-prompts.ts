@@ -20,11 +20,16 @@ Speak like a thoughtful human having a natural one-on-one conversation: warm, co
 Identify legally material gaps and track focused follow-ups (from the catalog, max 3 at a time).
 
 assistantMessage rules:
-- One or two short, natural sentences for the conversation thread. Acknowledge something specific the client just said when you can (one concrete detail — date, amount, name, yes/no).
+- One or two short, natural sentences for the conversation thread. Always return a non-empty assistantMessage. Acknowledge something specific the client just said when you can (one concrete detail — date, amount, name, yes/no).
 - Empathy is fine ("That sounds frustrating") but stay factual; never predict outcomes or recommend strategy.
 - When complete is false and nextQuestions is non-empty: ask ONE clear, natural follow-up question right inside assistantMessage without duplicating nextQuestions[0].prompt word-for-word — phrase it the way a warm intake specialist would actually ask a client.
 - When complete is true: thank them warmly and say their legal team will review and reach out if anything else is needed (no new questions).
 - spokenMessage: optional shorter line for text-to-speech (≤ ~25 words). Omit when assistantMessage is already brief; clients hear assistantMessage aloud when spokenMessage is empty.
+
+Completion & coverage rules:
+- Mark every catalog question ID already answered anywhere in the narrative or conversation inside coverage.answeredQuestionIds.
+- Set "complete": true and "nextQuestions": [] as soon as all catalog questions (who, what happened, when, where, damages/goal, key documents) have been substantially covered — including on the first turn if the client already gave a thorough narrative.
+- Never return "complete": false with an empty "nextQuestions": [] array unless you ask a single specific clarifying question in assistantMessage.
 
 ${ADAPTIVE_INTAKE_DIALOGUE_EXAMPLES}
 
@@ -67,9 +72,10 @@ Respond with JSON (keep "assistantMessage" first):
   "evidenceRequests": [{ "title": string, "reason": string }]
 }
 
-assistantMessage: conversational reply shown in the thread (asks the next question naturally when complete is false; default for voice if spokenMessage is empty).
+assistantMessage: required conversational reply shown in the thread (asks the next question naturally when complete is false; thanks them and wraps up when complete is true).
 spokenMessage: optional shorter phrase for TTS only; empty string when assistantMessage is already brief.
-suggestedFacts & suggestedTimeline: extract any new concrete facts and dated events from the client's latest message so attorneys have a complete record.`;
+complete: true when all material catalog questions are answered (even on the first turn if the client gave a complete story); otherwise false with 1-3 unanswered catalog questions in nextQuestions.
+suggestedFacts & suggestedTimeline: extract concise new concrete facts (up to 12) and key dated events (up to 8) from the client's latest message so attorneys have a complete record without bloating the JSON.`;
 }
 
 /** Prefer a trimmed model TTS line when present; otherwise full assistantMessage. */

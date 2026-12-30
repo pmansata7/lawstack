@@ -62,12 +62,19 @@ const NO_CUSTOM_TEMPERATURE_MODEL_RE =
 const CLAUDE_5_THINKING_MODEL_RE =
   /claude-(?:opus|sonnet|haiku|fable|mythos)-5/i;
 
+const OPENROUTER_REASONING_MODEL_RE =
+  /claude-(?:opus|sonnet|haiku|fable|mythos)-5|\b(?:o1|o3|o4|gpt-5|gpt-6|glm-5|deepseek-r1|qwq|qwen3|gemini-2\.5|gemini-3)/i;
+
 export function modelDisallowsCustomTemperature(model: string): boolean {
   return NO_CUSTOM_TEMPERATURE_MODEL_RE.test(model);
 }
 
 export function isClaude5ThinkingModel(model: string): boolean {
   return CLAUDE_5_THINKING_MODEL_RE.test(model);
+}
+
+export function isOpenRouterReasoningModel(model: string): boolean {
+  return OPENROUTER_REASONING_MODEL_RE.test(model);
 }
 
 export function buildOpenAIChatParams(
@@ -78,6 +85,8 @@ export function buildOpenAIChatParams(
 ): Record<string, unknown> {
   const disallowTemp = modelDisallowsCustomTemperature(model);
   const isClaude5 = isClaude5ThinkingModel(model);
+  const isOpenRouterReasoning =
+    providerName === "openrouter" && isOpenRouterReasoningModel(model);
   const params: Record<string, unknown> = {
     model,
     messages,
@@ -88,11 +97,12 @@ export function buildOpenAIChatParams(
   }
 
   if (options?.maxTokens !== undefined) {
-    // Claude 5.x adaptive thinking shares max_tokens with the visible reply,
+    // Adaptive/reasoning models share max_tokens with hidden thinking tokens,
     // so small budgets (e.g. 2048) can exhaust tokens before emitting JSON.
-    const effectiveMaxTokens = isClaude5
-      ? Math.max(options.maxTokens, 8192)
-      : options.maxTokens;
+    const effectiveMaxTokens =
+      isClaude5 || isOpenRouterReasoning
+        ? Math.max(options.maxTokens, 8192)
+        : options.maxTokens;
     if (providerName === "openai" && disallowTemp) {
       params.max_completion_tokens = effectiveMaxTokens;
     } else {
@@ -101,12 +111,11 @@ export function buildOpenAIChatParams(
   }
 
   if (
-    providerName === "openrouter" &&
-    isClaude5 &&
+    isOpenRouterReasoning &&
     options?.temperature !== undefined &&
     options.temperature <= 0.3
   ) {
-    // Keep structured JSON extraction turns fast on adaptive-thinking models.
+    // Keep structured JSON extraction turns fast on adaptive-thinking/reasoning models.
     params.reasoning = { effort: "low" };
   }
 

@@ -7,18 +7,16 @@ import {
   getDefendantIntakeQuestions,
   getIntakeQuestionsForClaims,
 } from "@/lib/legal/intake-requirements";
-import { catalogFallbackQuestions } from "@/lib/adaptive-intake/fallback-questions";
-import { normalizeNextQuestions } from "@/lib/adaptive-intake/normalize-next-questions";
 import { persistSuggestedFacts } from "@/lib/adaptive-intake/persist-suggested-facts";
 import { persistSuggestedTimelineEntries } from "@/lib/adaptive-intake/persist-suggested-timeline";
 import { resolveOrgAiProvider } from "@/lib/drafting/resolve-ai-provider";
 import type { IAiProvider } from "@/lib/ai/provider";
-import { resolveAssistantMessages } from "@/lib/client-intake/assistant-message";
-import { parseAdaptiveTurnJson } from "@/lib/adaptive-intake/parse-adaptive-turn";
 import {
   generateAdaptiveCompletion,
+  parseOrRetryAdaptiveTurn,
   type AdaptiveStreamCallbacks,
 } from "@/lib/adaptive-intake/stream-adaptive-completion";
+import { resolveAdaptiveTurnState } from "@/lib/adaptive-intake/resolve-turn-state";
 import { buildIntakeTranscript } from "@/lib/client-intake/transcript";
 
 type SessionMessage = { role: "user" | "assistant" | "system"; content: string };
@@ -91,51 +89,50 @@ export async function runAdaptiveIntakeTurn(
     messages.push({ role: "user", content: `Narrative: ${input.narrative}` });
   }
 
+  const adaptiveMessages = [
+    {
+      role: "system" as const,
+      content: buildAdaptiveIntakeSystemPrompt(caseData.partyRole),
+    },
+    {
+      role: "user" as const,
+      content: buildAdaptiveIntakeUserPrompt({
+        caseTitle: caseData.title,
+        jurisdiction: caseData.jurisdiction,
+        claimTypes,
+        narrative,
+        priorMessages: messages,
+        questionCatalog: catalog,
+        answeredIds,
+      }),
+    },
+  ];
+  const adaptiveOptions = { temperature: 0.3, maxTokens: 4096 };
+
   const result = await generateAdaptiveCompletion(
     provider,
-    [
-      {
-        role: "system",
-        content: buildAdaptiveIntakeSystemPrompt(caseData.partyRole),
-      },
-      {
-        role: "user",
-        content: buildAdaptiveIntakeUserPrompt({
-          caseTitle: caseData.title,
-          jurisdiction: caseData.jurisdiction,
-          claimTypes,
-          narrative,
-          priorMessages: messages,
-          questionCatalog: catalog,
-          answeredIds,
-        }),
-      },
-    ],
-    { temperature: 0.3, maxTokens: 2048 },
+    adaptiveMessages,
+    adaptiveOptions,
     options?.streamCallbacks,
   );
 
-  const parsed = parseAdaptiveTurnJson(result.content);
-  const fallbackQuestions = catalogFallbackQuestions(catalog, answeredIds);
-  const nextQuestions = normalizeNextQuestions(
-    parsed.nextQuestions,
-    fallbackQuestions,
-    Boolean(parsed.complete),
-  );
+  const parsed = await parseOrRetryAdaptiveTurn({
+    provider,
+    messages: adaptiveMessages,
+    options: adaptiveOptions,
+    rawContent: result.content,
+  });
 
-  const nextCoverage = {
-    answeredQuestionIds: [
-      ...new Set([...answeredIds, ...(parsed.coverage?.answeredQuestionIds ?? [])]),
-    ],
-    missingCategories: parsed.coverage?.missingCategories ?? [],
-  };
-
-  const complete = Boolean(parsed.complete);
-  const { assistantMessage, spokenMessage } = resolveAssistantMessages({
-    assistantMessage: parsed.assistantMessage,
-    spokenMessage: parsed.spokenMessage ?? parsed.spokenVariant ?? null,
+  const {
     complete,
     nextQuestions,
+    nextCoverage,
+    assistantMessage,
+    spokenMessage,
+  } = resolveAdaptiveTurnState({
+    parsed,
+    catalog,
+    answeredIds,
   });
 
   messages.push({ role: "assistant", content: assistantMessage });
