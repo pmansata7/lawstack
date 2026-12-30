@@ -58,7 +58,7 @@ export function PublicIntakeChrome({
       </div>
 
       <p className="relative z-10 pb-4 text-center text-[11px] font-medium tracking-wide text-white/40 lg:pb-6">
-        Powered by Lawstack · Encrypted client intake
+        Powered by Lawstack · Private client intake
       </p>
     </div>
   );

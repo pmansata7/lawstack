@@ -108,6 +108,7 @@ export function PublicIntakeIntroPanel({
           </p>
         </div>
 
+        {/* Desktop navy rail skips video to keep the left column text-first; mobile light panel keeps it. */}
         {!dark ? (
           <ExplainerVideo
             src={INTAKE_VIDEO.src}

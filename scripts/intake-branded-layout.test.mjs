@@ -1,0 +1,28 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+describe("branded public intake layout", () => {
+  it("renders intro in aside on desktop and a single mobile intro (lg:hidden)", () => {
+    const flow = readFileSync(
+      join(root, "src/components/client-intake/public-intake-flow.tsx"),
+      "utf8",
+    );
+    assert.match(flow, /aside=\{/);
+    assert.match(flow, /PublicIntakeIntroPanel[\s\S]*variant="dark"/);
+    assert.match(flow, /className="[^"]*lg:hidden/);
+    assert.match(flow, /PublicIntakeChrome/);
+  });
+
+  it("uses shared intake chrome footer copy", () => {
+    const chrome = readFileSync(
+      join(root, "src/components/client-intake/public-intake-chrome.tsx"),
+      "utf8",
+    );
+    assert.match(chrome, /Private client intake/);
+  });
+});

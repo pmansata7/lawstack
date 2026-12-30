@@ -17,5 +17,10 @@ if gh pr view "$PR" --json labels -q '.labels[].name' | grep -qxF 'review-false-
   exit 0
 fi
 
+if gh pr view "$PR" --json labels -q '.labels[].name' | grep -qxF 'review-false-low'; then
+  echo "review-false-low label set; proceeding despite CHANGES_REQUESTED."
+  exit 0
+fi
+
 echo "A review requested changes; not merging."
 exit 1

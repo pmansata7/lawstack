@@ -9,6 +9,7 @@ describe("check-pr-review-merge-gate.sh", () => {
       "utf8",
     );
     assert.match(script, /review-false-high/);
+    assert.match(script, /review-false-low/);
     assert.match(script, /CHANGES_REQUESTED/);
   });
 
