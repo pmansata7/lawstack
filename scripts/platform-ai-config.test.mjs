@@ -185,4 +185,31 @@ describe("mergePlatformEnvWithDb + resolvePlatformAiConfig integration", () => {
     assert.equal(merged.email.resend.source, "database");
     assert.equal(merged.twilio.phoneNumber, "+15551234567");
   });
+
+  it("does not mix DB Twilio SID with env auth token when only one DB field is set", () => {
+    const merged = mergePlatformEnvWithDb(
+      {
+        defaultProvider: null,
+        defaultModel: null,
+        openaiApiKey: null,
+        openrouterApiKey: null,
+        cartesiaApiKey: null,
+        anthropicApiKey: null,
+        awsAccessKeyId: null,
+        awsSecretAccessKey: null,
+        awsRegion: null,
+        twilioAccountSid: encryptSecret("ACdb_only", { secrets }),
+        twilioAuthToken: null,
+      },
+      {
+        TWILIO_ACCOUNT_SID: "ACenv",
+        TWILIO_AUTH_TOKEN: "tok_env",
+      },
+      { secrets },
+    );
+
+    assert.equal(merged.env.TWILIO_ACCOUNT_SID, "ACenv");
+    assert.equal(merged.env.TWILIO_AUTH_TOKEN, "tok_env");
+    assert.equal(merged.sources.twilio, "env");
+  });
 });

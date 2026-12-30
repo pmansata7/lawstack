@@ -1,4 +1,5 @@
 -- Super-admin configurable integrations (voice, email, Twilio)
+-- Rollback (dev only): DROP COLUMN each added column on platform_ai_config
 ALTER TABLE "platform_ai_config" ADD COLUMN "intake_voice_provider" TEXT;
 ALTER TABLE "platform_ai_config" ADD COLUMN "intake_cartesia_model" TEXT;
 ALTER TABLE "platform_ai_config" ADD COLUMN "intake_cartesia_stt_model" TEXT;
