@@ -128,3 +128,19 @@ describe("settings and admin scope clarity invariants", () => {
     }
   });
 });
+
+describe("dashboard onboarding SSR defer", () => {
+  it("omits SSR onboarding seed so the panel client-fetches", () => {
+    const page = read("src/app/(workspace)/dashboard/page.tsx");
+    assert.doesNotMatch(page, /getWorkspaceOnboarding/);
+    assert.doesNotMatch(page, /initialOnboarding/);
+
+    const panel = read("src/components/dashboard/getting-started-panel.tsx");
+    assert.match(
+      panel,
+      /initialData === undefined/,
+      "undefined initialData triggers client load",
+    );
+    assert.match(panel, /\/api\/onboarding/);
+  });
+});
