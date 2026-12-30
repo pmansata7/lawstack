@@ -18,6 +18,14 @@ describe("branded public intake layout", () => {
     assert.match(flow, /PublicIntakeChrome/);
   });
 
+  it("forces light headline copy on the dark intro rail", () => {
+    const intro = readFileSync(
+      join(root, "src/components/client-intake/public-intake-intro-panel.tsx"),
+      "utf8",
+    );
+    assert.match(intro, /dark && "!text-white"/);
+  });
+
   it("uses shared intake chrome footer copy", () => {
     const chrome = readFileSync(
       join(root, "src/components/client-intake/public-intake-chrome.tsx"),

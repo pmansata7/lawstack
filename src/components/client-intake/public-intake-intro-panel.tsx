@@ -92,7 +92,7 @@ export function PublicIntakeIntroPanel({
           <h2
             className={cn(
               "heading-display mt-3 text-balance text-[24px] leading-[1.12] sm:text-[28px]",
-              dark && "text-white",
+              dark && "!text-white",
             )}
           >
             A direct line to {firmName}
