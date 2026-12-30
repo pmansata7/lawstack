@@ -408,7 +408,7 @@ function ModeTab({
       role="tab"
       aria-selected={active}
       aria-controls={ariaControls}
-      className={`flex min-h-11 items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition-colors ${
+      className={`intake-mode-tab flex min-h-11 items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition-colors ${
         active
           ? "bg-navy-950 text-white shadow-soft"
           : "text-ink-600 hover:bg-white/80 hover:text-navy-950"

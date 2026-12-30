@@ -231,10 +231,14 @@
   }
 
   .intake-primary-btn {
-    @apply h-12 rounded-full bg-navy-950 px-8 text-[14px] font-semibold text-white hover:bg-navy-900;
+    @apply h-12 rounded-full bg-navy-950 px-8 text-[14px] font-semibold text-white hover:bg-navy-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 focus-visible:ring-offset-paper;
     box-shadow:
       0 2px 6px rgba(19, 43, 86, 0.05),
       0 12px 28px -8px rgba(19, 43, 86, 0.14);
+  }
+
+  .intake-mode-tab {
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 focus-visible:ring-offset-surface;
   }
 
   .intake-mode-tabs {
