@@ -89,7 +89,21 @@ export function usePublicIntake(token: string) {
       setSubmitting(true);
       setSubmitError(null);
 
-      const postTurn = async (allowRetryOn429: boolean, networkRetry = 0): Promise<unknown> => {
+      type PublicTurnResponse = {
+        complete: boolean;
+        nextQuestions?: IntakeQuestion[];
+        progress?: number;
+        evidenceRequests?: Array<{ title: string; reason: string }>;
+        assistantMessage?: string | null;
+        spokenMessage?: string | null;
+        transcript?: IntakeTranscriptEntry[];
+        error?: string;
+      };
+
+      const postTurn = async (
+        allowRetryOn429: boolean,
+        networkRetry = 0,
+      ): Promise<PublicTurnResponse> => {
         let res: Response;
         try {
           res = await fetch(`/api/public/intake/${token}`, {
@@ -121,7 +135,7 @@ export function usePublicIntake(token: string) {
           await new Promise((resolve) => setTimeout(resolve, waitMs));
           return postTurn(false, networkRetry);
         }
-        const data = await res.json().catch(() => ({}));
+        const data = (await res.json().catch(() => ({}))) as PublicTurnResponse;
         if (!res.ok) throw new Error(data.error ?? "Could not save your answers");
         return data;
       };
