@@ -72,6 +72,17 @@ ERROR: column "foo" of relation "bar" already exists`;
     assert.equal(getFailedMigrationToResolveAsApplied(sample), null);
   });
 
+  it("detects P3018 when Supabase DDL already applied (integrations admin)", () => {
+    const sample = `Error: P3018
+Migration name: 20261230140000_platform_integrations_admin
+Database error:
+ERROR: column "intake_voice_provider" of relation "platform_ai_config" already exists`;
+    assert.equal(
+      getFailedMigrationToResolveAsApplied(sample),
+      "20261230140000_platform_integrations_admin",
+    );
+  });
+
   it("detects P3018 when Supabase DDL already applied (cartesia column)", () => {
     const sample = `Error: P3018
 Migration name: 20261230120000_platform_cartesia_api_key
