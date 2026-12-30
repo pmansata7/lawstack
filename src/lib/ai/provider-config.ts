@@ -4,6 +4,17 @@
 
 export type AiProvider = "openai" | "openrouter" | "anthropic" | "bedrock";
 
+/** Platform default when `AI_PROVIDER` / Super Admin default is unset. */
+export const PLATFORM_PRIMARY_AI_PROVIDER: AiProvider = "openrouter";
+
+/** Credential scan order when the configured provider has no key. */
+export const PLATFORM_PROVIDER_FALLBACK_ORDER: readonly AiProvider[] = [
+  "openrouter",
+  "openai",
+  "anthropic",
+  "bedrock",
+] as const;
+
 export const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 
 /** Suggested OpenRouter model IDs for litigation workflows (not on GLM-Legal). */
@@ -172,7 +183,7 @@ export function getPlatformDefaultProvider(
   if (isValidAiProvider(configured)) {
     return configured;
   }
-  return "openai";
+  return PLATFORM_PRIMARY_AI_PROVIDER;
 }
 
 export function getPlatformDefaultModel(
@@ -194,11 +205,8 @@ export function hasPlatformAiCredentials(
   if (hasPlatformCredentialsForProvider(defaultProvider, env)) {
     return true;
   }
-  return (
-    hasPlatformCredentialsForProvider("openai", env) ||
-    hasPlatformCredentialsForProvider("openrouter", env) ||
-    hasPlatformCredentialsForProvider("anthropic", env) ||
-    hasPlatformCredentialsForProvider("bedrock", env)
+  return PLATFORM_PROVIDER_FALLBACK_ORDER.some((candidate) =>
+    hasPlatformCredentialsForProvider(candidate, env),
   );
 }
 
@@ -301,13 +309,7 @@ export function resolvePlatformAiConfig(options: {
 
   const explicitProvider = Boolean(env.AI_PROVIDER?.trim());
   const envModel = env.AI_MODEL?.trim() || null;
-  const fallbackOrder: AiProvider[] = [
-    "openai",
-    "openrouter",
-    "anthropic",
-    "bedrock",
-  ];
-  for (const candidate of fallbackOrder) {
+  for (const candidate of PLATFORM_PROVIDER_FALLBACK_ORDER) {
     if (hasPlatformCredentialsForProvider(candidate, env)) {
       return {
         provider: candidate,

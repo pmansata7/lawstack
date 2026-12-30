@@ -40,7 +40,7 @@ Public client intake uses **server environment variables only** (not per-firm AP
 
 | Capability | Env vars |
 |------------|----------|
-| Intake logic (text + Talk) | `AI_PROVIDER`, `OPENAI_API_KEY` and/or `OPENROUTER_API_KEY` / `ANTHROPIC_API_KEY` |
+| Intake logic (text + Talk) | `OPENROUTER_API_KEY` (platform default when `AI_PROVIDER` unset), optional `AI_PROVIDER` / `AI_MODEL`, and/or `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` |
 | Browser Talk TTS | `OPENAI_API_KEY`; optional `INTAKE_TTS_MODEL` (default `tts-1-hd`), `INTAKE_TTS_VOICE` |
 | Browser Talk STT (Whisper) | Same `OPENAI_API_KEY` — short audio clips are transcribed and not stored |
 | Phone intake | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`, `TWILIO_WEBHOOK_BASE_URL` (or `NEXT_PUBLIC_SITE_URL` / `VERCEL_URL`) |
