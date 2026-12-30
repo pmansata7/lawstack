@@ -88,6 +88,23 @@ describe("check-pr-review-merge-gate.sh behavior", () => {
     );
   });
 
+  it("passes when only procedural CI-wait blockers are listed", () => {
+    assert.equal(
+      runGate({
+        decision: "CHANGES_REQUESTED",
+        labels: [],
+        reviewsJson: JSON.stringify(
+          riskReview(22, {
+            blockers: [
+              "Required checks still pending (review, merge-when-ready); early opened review — do not auto-approve until green.",
+            ],
+          }),
+        ),
+      }),
+      0,
+    );
+  });
+
   it("fails on CHANGES_REQUESTED when PR risk review lists blockers even with low score", () => {
     assert.equal(
       runGate({
