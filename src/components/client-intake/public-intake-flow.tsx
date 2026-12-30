@@ -1,30 +1,50 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
-import { Loader2, CheckCircle2, Mic, PenLine } from "lucide-react";
-import { toast } from "sonner";
-import { usePublicIntake } from "@/components/client-intake/use-public-intake";
+import {
+  ArrowUp,
+  CheckCircle2,
+  Loader2,
+  Lock,
+  Mic,
+  Paperclip,
+  PenLine,
+} from "lucide-react";
+import {
+  usePublicIntake,
+  type IntakeMeta,
+} from "@/components/client-intake/use-public-intake";
 import { PublicIntakeVoicePanel } from "@/components/client-intake/public-intake-voice-panel";
 import { PublicIntakeEvidenceUpload } from "@/components/client-intake/public-intake-evidence-upload";
 import { PublicIntakeTranscript } from "@/components/client-intake/public-intake-transcript";
+import { PublicIntakeIntroPanel } from "@/components/client-intake/public-intake-intro-panel";
+import { PublicIntakeChrome } from "@/components/client-intake/public-intake-chrome";
 import { unlockIntakeAudioFromGesture } from "@/lib/client-intake/intake-audio-unlock";
 import {
   markIntakeTalkFromUserGesture,
   startIntakeListenIfGestured,
 } from "@/lib/client-intake/intake-talk-gesture";
-import { PublicIntakeIntroPanel } from "@/components/client-intake/public-intake-intro-panel";
-import { PublicIntakeChrome } from "@/components/client-intake/public-intake-chrome";
 
 type IntakeMode = "type" | "talk";
 
-const INTAKE_TEXTAREA =
-  "intake-field resize-y text-base shadow-none md:text-[15px] min-h-[8.5rem]";
+export type PublicIntakeFlowProps = {
+  token: string;
+  initialMeta?: IntakeMeta | null;
+  initialUnavailable?: boolean;
+};
 
-export function PublicIntakeFlow({ token }: { token: string }) {
+const STARTER_TOPICS = [
+  "What happened and roughly when",
+  "Who was involved",
+  "What outcome you're hoping for",
+] as const;
+
+export function PublicIntakeFlow({
+  token,
+  initialMeta,
+  initialUnavailable = false,
+}: PublicIntakeFlowProps) {
   const {
     meta,
     loading,
@@ -36,17 +56,40 @@ export function PublicIntakeFlow({ token }: { token: string }) {
     unavailable,
     submitError,
     transcript,
+    optimisticUserMessage,
+    streamingAssistantMessage,
     submitTurn,
-  } = usePublicIntake(token);
+  } = usePublicIntake(token, { initialMeta, initialUnavailable });
 
   const [mode, setMode] = useState<IntakeMode>("type");
-  const [narrative, setNarrative] = useState("");
-  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [draft, setDraft] = useState("");
+  const [localHint, setLocalHint] = useState<string | null>(null);
+  const [uploadOpen, setUploadOpen] = useState(false);
+
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const adjustTextareaHeight = useCallback(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 168)}px`;
+  }, []);
+
+  useEffect(() => {
+    adjustTextareaHeight();
+  }, [draft, adjustTextareaHeight]);
+
+  // Refocus the composer cleanly after each assistant turn finishes in Type mode.
+  useEffect(() => {
+    if (!submitting && !complete && mode === "type") {
+      textareaRef.current?.focus();
+    }
+  }, [submitting, complete, mode]);
 
   if (loading) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-navy-950 px-6">
-        <Loader2 className="h-9 w-9 animate-spin text-brand-400" aria-hidden />
+        <Loader2 className="h-8 w-8 animate-spin text-brand-400" aria-hidden />
         <p className="text-sm font-medium text-white/70">Opening secure intake…</p>
       </div>
     );
@@ -56,7 +99,7 @@ export function PublicIntakeFlow({ token }: { token: string }) {
     return (
       <PublicIntakeChrome firmName="Client intake">
         <div className="intake-matter-sheet p-8 text-center sm:p-10">
-          <IntakeGoldBar />
+          <div className="mx-auto h-1 w-10 rounded-full bg-gold-400" aria-hidden />
           <h1 className="heading-display mt-6 text-[22px]">Link unavailable</h1>
           <p className="mt-3 text-[15px] leading-relaxed text-ink-600">
             This intake link may have expired or been revoked. Contact your attorney for a new link.
@@ -70,7 +113,7 @@ export function PublicIntakeFlow({ token }: { token: string }) {
     return (
       <PublicIntakeChrome firmName={meta.firmName}>
         <div className="intake-matter-sheet p-8 text-center sm:p-10">
-          <IntakeGoldBar />
+          <div className="mx-auto h-1 w-10 rounded-full bg-gold-400" aria-hidden />
           <h1 className="heading-display mt-6 text-[22px]">Intake unavailable</h1>
           <p className="mt-3 text-[15px] leading-relaxed text-ink-600">
             Intake is temporarily unavailable. Please contact {meta.firmName} directly.
@@ -80,344 +123,292 @@ export function PublicIntakeFlow({ token }: { token: string }) {
     );
   }
 
-  const intakeStarted = transcript.length > 0;
+  const hasUserTurns =
+    transcript.some((entry) => entry.role === "user") || Boolean(optimisticUserMessage);
+  const activeQuestion = questions[0] ?? null;
+  const isFirstTurn = !hasUserTurns && questions.length === 0;
+  const displayProgress = complete ? 100 : progress;
   const showIntro = !complete;
+
+  const switchToTalk = () => {
+    unlockIntakeAudioFromGesture();
+    markIntakeTalkFromUserGesture();
+    flushSync(() => setMode("talk"));
+    startIntakeListenIfGestured();
+  };
+
+  const handleSend = () => {
+    const trimmed = draft.trim();
+    if (!trimmed || submitting || complete) return;
+
+    if (isFirstTurn && trimmed.length < 20) {
+      setLocalHint("Add a sentence or two (at least 20 characters) so we have enough context.");
+      return;
+    }
+
+    setLocalHint(null);
+    const previousDraft = draft;
+    setDraft("");
+
+    const turnPromise = activeQuestion
+      ? submitTurn({ answer: { questionId: activeQuestion.id, answer: trimmed } })
+      : submitTurn({ narrative: trimmed });
+
+    void turnPromise.catch(() => {
+      setDraft((current) => (current.trim() ? current : previousDraft));
+    });
+  };
 
   return (
     <PublicIntakeChrome
       firmName={meta.firmName}
       aside={
         showIntro ? (
-          <PublicIntakeIntroPanel
-            firmName={meta.firmName}
-            variant="dark"
-            collapsed={intakeStarted}
-          />
+          <PublicIntakeIntroPanel firmName={meta.firmName} variant="dark" />
         ) : undefined
       }
     >
       {showIntro ? (
-        <PublicIntakeIntroPanel
-          firmName={meta.firmName}
-          collapsed={intakeStarted}
-          className="mb-8 lg:hidden"
-        />
+        <div className="mb-5 lg:hidden">
+          <PublicIntakeIntroPanel
+            firmName={meta.firmName}
+            collapsed
+            variant="light"
+          />
+        </div>
       ) : null}
 
-      <div className="intake-matter-sheet">
-        <IntakeGoldBar />
-        <div className="p-5 sm:p-8 sm:pt-7">
-          <p className="section-kicker">Matter intake</p>
-          {!showIntro ? (
-            <p className="mt-2 text-sm font-medium text-ink-600">{meta.firmName}</p>
-          ) : null}
-          <h1 className="heading-display mt-2 break-words text-[26px] leading-[1.1] sm:text-[32px]">
-            {meta.caseTitle ? `Tell us about ${meta.caseTitle}` : "Tell us what happened"}
-          </h1>
-          {meta.label ? (
-            <p className="mt-2 text-sm font-medium text-ink-600">For {meta.label}</p>
-          ) : null}
-          <p className="mt-3 max-w-xl text-[15px] leading-[1.65] text-ink-600 sm:mt-4">
-            Share at your own pace—type or talk. Everything stays with your legal team only.
-          </p>
-
-          <div className="mt-7 border-y border-navy-950/[0.06] py-5 sm:mt-8">
-            <div className="flex items-end justify-between gap-4">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-500">
-                  Progress
-                </p>
-                <p className="mt-1 font-heading text-2xl font-semibold tabular-nums tracking-tight text-navy-950">
-                  {complete ? 100 : progress}
-                  <span className="text-base font-semibold text-ink-500">%</span>
-                </p>
-              </div>
-              <div className="h-2 max-w-[14rem] flex-1 overflow-hidden rounded-full bg-surface ring-1 ring-navy-950/[0.06]">
-                <div
-                  className="h-full rounded-full bg-brand-600 transition-[width] duration-300 ease-out"
-                  style={{ width: `${complete ? 100 : progress}%` }}
-                />
+      <div className="intake-matter-sheet flex min-h-[min(74dvh,42rem)] flex-col overflow-hidden">
+        {/* Sheet header with integrated progress bar */}
+        <div className="border-b border-navy-950/8 px-5 py-4 sm:px-7">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="heading-display break-words text-[20px] leading-[1.15] sm:text-[24px]">
+                {meta.caseTitle ? meta.caseTitle : "Tell us what happened"}
+              </h1>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ink-500">
+                {meta.label && <span className="font-medium text-ink-700">For {meta.label}</span>}
+                <span className="inline-flex items-center gap-1">
+                  <Lock className="h-3 w-3" aria-hidden />
+                  Shared only with {meta.firmName}
+                </span>
               </div>
             </div>
+            <span
+              className="shrink-0 rounded-full bg-navy-950/[0.06] px-2.5 py-1 text-xs font-semibold tabular-nums text-navy-950"
+              aria-label={`Intake progress ${displayProgress} percent`}
+            >
+              {complete ? "Complete" : `${displayProgress}%`}
+            </span>
           </div>
 
-        {!complete && (
-          <div className="mt-7 sm:mt-8">
-            <p className="text-[13px] font-semibold text-navy-950">How would you like to respond?</p>
-            <div className="intake-mode-tabs mt-3" role="tablist" aria-label="Intake input mode">
-              <ModeTab
-                active={mode === "talk"}
-                onClick={() => {
-                  unlockIntakeAudioFromGesture();
-                  markIntakeTalkFromUserGesture();
-                  flushSync(() => setMode("talk"));
-                  startIntakeListenIfGestured();
-                }}
-                icon={<Mic className="h-4 w-4" />}
-                label="Talk"
-                ariaControls="intake-talk-panel"
-              />
-              <ModeTab
-                active={mode === "type"}
-                onClick={() => setMode("type")}
-                icon={<PenLine className="h-4 w-4" />}
-                label="Type"
-                ariaControls="intake-type-panel"
-              />
-            </div>
+          <div className="mt-3 h-1 overflow-hidden rounded-full bg-navy-950/10">
+            <div
+              className="h-full bg-navy-950 transition-[width] duration-300 ease-out"
+              style={{ width: `${displayProgress}%` }}
+            />
           </div>
-        )}
+        </div>
 
-        {(transcript.length > 0 || submitting) && !complete && (
+        {/* Scrollable conversation thread */}
+        <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-7">
           <PublicIntakeTranscript
             entries={transcript}
+            firmName={meta.firmName}
+            caseTitle={meta.caseTitle}
+            optimisticUserMessage={optimisticUserMessage}
+            streamingAssistantMessage={streamingAssistantMessage}
             submitting={submitting}
-            className="mt-6 sm:mt-7"
+            activeQuestion={activeQuestion}
+            complete={complete}
           />
-        )}
 
-        {complete ? (
-          <CompleteCard
-            evidenceNeeds={evidenceNeeds}
-            documentUploadEnabled={Boolean(meta.documentUploadEnabled)}
-            token={token}
-          />
-        ) : mode === "talk" ? (
-          <div id="intake-talk-panel" className="mt-7 sm:mt-8" role="tabpanel" aria-label="Talk intake">
-            <PublicIntakeVoicePanel
+          {isFirstTurn && !submitting && !complete && (
+            <div className="mt-4 pl-11">
+              <p className="text-xs font-medium text-ink-500">Helpful details to mention:</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {STARTER_TOPICS.map((topic) => (
+                  <span
+                    key={topic}
+                    className="rounded-full border border-navy-950/10 bg-paper px-3 py-1 text-xs text-ink-700"
+                  >
+                    {topic}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {complete && (
+            <CompleteCard
+              evidenceNeeds={evidenceNeeds}
+              documentUploadEnabled={Boolean(meta.documentUploadEnabled)}
               token={token}
-              meta={meta}
-              questions={questions}
-              complete={complete}
-              submitting={submitting}
-              onSubmitTurn={submitTurn}
             />
-          </div>
-        ) : questions.length === 0 ? (
-          <div id="intake-type-panel" className="mt-7 space-y-3 sm:mt-8" role="tabpanel" aria-label="Type intake">
-            <Label htmlFor="client-narrative" className="text-sm font-medium text-navy-950">
-              In your own words, what is this matter about?
-            </Label>
-            <p className="text-sm leading-relaxed text-ink-600">
-              Include what happened, key dates, and what you hope to achieve. We only ask follow-up
-              questions if we need more detail.
-            </p>
-            <Textarea
-              id="client-narrative"
-              rows={7}
-              className={INTAKE_TEXTAREA}
-              placeholder="Include key dates, names, amounts owed or damages, and what you want to achieve…"
-              value={narrative}
-              onChange={(e) => setNarrative(e.target.value)}
-            />
-            {narrative.trim().length > 0 && narrative.trim().length < 20 && (
-              <p className="text-xs text-ink-600">
-                Add a bit more detail (at least 20 characters) to continue.
-              </p>
+          )}
+        </div>
+
+        {/* Pinned conversational composer */}
+        {!complete && (
+          <div className="border-t border-navy-950/10 bg-paper/70 px-4 py-3.5 sm:px-6 sm:py-4">
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div
+                className="inline-flex rounded-full border border-navy-950/12 bg-white p-0.5"
+                role="tablist"
+                aria-label="Intake input mode"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === "type"}
+                  aria-controls="intake-type-panel"
+                  onClick={() => setMode("type")}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-950/40 ${
+                    mode === "type"
+                      ? "bg-navy-950 text-white"
+                      : "text-ink-600 hover:text-navy-950"
+                  }`}
+                >
+                  <PenLine className="h-3.5 w-3.5" aria-hidden />
+                  Type
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === "talk"}
+                  aria-controls="intake-talk-panel"
+                  onClick={switchToTalk}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-950/40 ${
+                    mode === "talk"
+                      ? "bg-navy-950 text-white"
+                      : "text-ink-600 hover:text-navy-950"
+                  }`}
+                >
+                  <Mic className="h-3.5 w-3.5" aria-hidden />
+                  Talk
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {activeQuestion?.whyItMatters && mode === "type" && (
+                  <p
+                    className="hidden max-w-xs truncate text-xs text-ink-500 sm:block"
+                    title={activeQuestion.whyItMatters}
+                  >
+                    {activeQuestion.whyItMatters}
+                  </p>
+                )}
+                {meta.documentUploadEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => setUploadOpen((prev) => !prev)}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                      uploadOpen
+                        ? "border-navy-950 bg-navy-950 text-white"
+                        : "border-navy-950/12 bg-white text-ink-700 hover:bg-navy-950/[0.04]"
+                    }`}
+                    aria-expanded={uploadOpen}
+                  >
+                    <Paperclip className="h-3.5 w-3.5" aria-hidden />
+                    Attach files
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {meta.documentUploadEnabled && uploadOpen && (
+              <div className="mb-3 rounded-2xl border border-navy-950/12 bg-white p-4">
+                <PublicIntakeEvidenceUpload token={token} />
+              </div>
             )}
-            {submitError && (
-              <p role="alert" className="text-sm text-red-700">
-                {submitError}
-              </p>
-            )}
-            <Button
-              type="button"
-              className="intake-primary-btn w-full sm:w-auto"
-              disabled={submitting || narrative.trim().length < 20}
-              onClick={() => {
-                void submitTurn({ narrative: narrative.trim() }).catch(() => {});
-              }}
-            >
-              {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Continue
-            </Button>
-          </div>
-        ) : (
-          <div id="intake-type-panel" className="mt-8 space-y-6 sm:mt-10" role="tabpanel" aria-label="Type intake">
-            {transcript.length > 0 && questions[0] ? (
-              <div className="space-y-3">
-                <div>
-                  <p className="text-sm font-medium text-navy-950">Your answer</p>
-                  {questions[0].whyItMatters ? (
-                    <p className="mt-1 text-xs leading-relaxed text-ink-600">
-                      {questions[0].whyItMatters}
-                    </p>
-                  ) : null}
-                </div>
-                <TranscriptTypeReply
-                  value={answers[questions[0].id] ?? ""}
-                  onChange={(value) =>
-                    setAnswers((prev) => ({ ...prev, [questions[0].id]: value }))
-                  }
+
+            {mode === "talk" ? (
+              <div id="intake-talk-panel" role="tabpanel" aria-label="Talk intake">
+                <PublicIntakeVoicePanel
+                  token={token}
+                  meta={meta}
+                  questions={questions}
+                  complete={complete}
                   submitting={submitting}
-                  submitError={submitError}
-                  onSubmit={() => {
-                    const q = questions[0];
-                    const text = (answers[q.id] ?? "").trim();
-                    if (!text) {
-                      toast.message("Type your reply to continue");
-                      return;
-                    }
-                    void submitTurn({
-                      answer: { questionId: q.id, answer: text },
-                    })
-                      .then(() => {
-                        setAnswers((prev) => {
-                          const next = { ...prev };
-                          delete next[q.id];
-                          return next;
-                        });
-                      })
-                      .catch(() => {});
-                  }}
+                  onSubmitTurn={submitTurn}
                 />
               </div>
             ) : (
-              <>
-                {questions.map((q) => (
-                  <div key={q.id} className="space-y-2">
-                    <Label className="text-sm font-medium text-navy-950">{q.prompt}</Label>
-                    {q.whyItMatters && (
-                      <p className="text-xs leading-relaxed text-ink-600">{q.whyItMatters}</p>
-                    )}
-                    <Textarea
-                      rows={3}
-                      className="intake-field min-h-[5.5rem] shadow-none"
-                      value={answers[q.id] ?? ""}
-                      onChange={(e) =>
-                        setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
-                      }
-                    />
-                  </div>
-                ))}
-                {submitError && (
-                  <p role="alert" className="text-sm text-red-700">
-                    {submitError}
+              <div id="intake-type-panel" role="tabpanel" aria-label="Type intake">
+                {(localHint || submitError) && (
+                  <p
+                    role="alert"
+                    className={`mb-2 text-xs ${submitError ? "text-red-700" : "text-ink-600"}`}
+                  >
+                    {submitError ?? localHint}
                   </p>
                 )}
-                <Button
-                  type="button"
-                  className="intake-primary-btn w-full sm:w-auto"
-                  disabled={submitting}
-                  onClick={() => {
-                    const first = questions.find((q) => (answers[q.id] ?? "").trim());
-                    if (!first) {
-                      toast.message("Answer at least one question to continue");
-                      return;
+
+                <div className="flex items-end gap-2 rounded-2xl border border-navy-950/15 bg-white p-2 shadow-[0_1px_2px_rgba(19,43,86,0.04)] transition-colors focus-within:border-navy-950/40">
+                  <label htmlFor="intake-chat-input" className="sr-only">
+                    {isFirstTurn ? "Tell us what happened" : "Your reply"}
+                  </label>
+                  <textarea
+                    ref={textareaRef}
+                    id="intake-chat-input"
+                    rows={isFirstTurn ? 2 : 1}
+                    placeholder={
+                      isFirstTurn
+                        ? "Tell us what happened in your own words…"
+                        : "Type your reply…"
                     }
-                    void submitTurn({
-                      answer: { questionId: first.id, answer: answers[first.id] },
-                    }).catch(() => {});
-                  }}
-                >
-                  {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                  Submit answers
-                </Button>
-              </>
+                    value={draft}
+                    disabled={submitting}
+                    onChange={(e) => {
+                      setDraft(e.target.value);
+                      if (localHint && e.target.value.trim().length >= 20) {
+                        setLocalHint(null);
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        handleSend();
+                      }
+                    }}
+                    className="max-h-42 min-h-[2.5rem] flex-1 resize-none bg-transparent px-2.5 py-2 text-[15px] leading-relaxed text-navy-950 placeholder:text-ink-400 focus:outline-none disabled:opacity-60"
+                  />
+                  <div className="flex shrink-0 items-center gap-1 pb-0.5 pr-0.5">
+                    <button
+                      type="button"
+                      onClick={switchToTalk}
+                      disabled={submitting}
+                      title="Switch to voice conversation"
+                      aria-label="Switch to voice conversation"
+                      className="flex h-9 w-9 items-center justify-center rounded-xl text-ink-500 transition-colors hover:bg-navy-950/[0.06] hover:text-navy-950 disabled:opacity-40"
+                    >
+                      <Mic className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSend}
+                      disabled={submitting || !draft.trim()}
+                      aria-label="Send message"
+                      className="flex h-9 w-9 items-center justify-center rounded-xl bg-navy-950 text-white transition-colors hover:bg-navy-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-950/40 disabled:cursor-not-allowed disabled:opacity-35"
+                    >
+                      {submitting ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <ArrowUp className="h-4 w-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <p className="mt-1.5 px-1 text-[11px] text-ink-500">
+                  Press Enter to send · Shift+Enter for a new line
+                </p>
+              </div>
             )}
           </div>
         )}
-
-        {meta.documentUploadEnabled && !complete && (
-          <div className="mt-10 border-t border-navy-950/[0.06] pt-10">
-            <PublicIntakeEvidenceUpload token={token} />
-          </div>
-        )}
-        </div>
       </div>
     </PublicIntakeChrome>
-  );
-}
-
-function IntakeGoldBar() {
-  return (
-    <div
-      aria-hidden
-      className="h-[3px] bg-[linear-gradient(90deg,#9a6b1f_0%,#d4a84a_45%,#9a6b1f_100%)]"
-    />
-  );
-}
-
-function TranscriptTypeReply({
-  value,
-  onChange,
-  submitting,
-  submitError,
-  onSubmit,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  submitting: boolean;
-  submitError: string | null;
-  onSubmit: () => void;
-}) {
-  const trimmed = value.trim();
-  return (
-    <div className="space-y-3">
-      <Label htmlFor="intake-type-reply" className="sr-only">
-        Your reply
-      </Label>
-      <Textarea
-        id="intake-type-reply"
-        rows={4}
-        className="intake-field min-h-[6rem] shadow-none"
-        placeholder="Your reply…"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && trimmed && !submitting) {
-            e.preventDefault();
-            onSubmit();
-          }
-        }}
-      />
-      {submitError && (
-        <p role="alert" className="text-sm text-red-700">
-          {submitError}
-        </p>
-      )}
-      <Button
-        type="button"
-        className="intake-primary-btn w-full sm:w-auto"
-        disabled={submitting || !trimmed}
-        onClick={onSubmit}
-      >
-        {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-        Continue
-      </Button>
-    </div>
-  );
-}
-
-function ModeTab({
-  active,
-  onClick,
-  icon,
-  label,
-  ariaControls,
-}: {
-  active: boolean;
-  onClick: () => void;
-  icon: ReactNode;
-  label: string;
-  ariaControls: string;
-}) {
-  return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={active}
-      aria-controls={ariaControls}
-      className={`intake-mode-tab flex min-h-11 items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition-colors ${
-        active
-          ? "bg-navy-950 text-white shadow-soft"
-          : "text-ink-600 hover:bg-white/80 hover:text-navy-950"
-      }`}
-      onClick={onClick}
-    >
-      {icon}
-      {label}
-    </button>
   );
 }
 
@@ -431,31 +422,30 @@ function CompleteCard({
   token: string;
 }) {
   return (
-    <div className="mt-8 overflow-hidden rounded-2xl bg-surface ring-1 ring-navy-950/[0.08]">
-      <div aria-hidden className="h-1 bg-success-500/80" />
-      <div className="flex items-start gap-3 p-6 sm:p-8">
-        <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-success-500" />
-        <div>
-          <h2 className="font-heading text-lg font-semibold text-navy-950">
+    <div className="mt-6 rounded-2xl border border-emerald-900/15 bg-emerald-50/80 p-5 sm:p-6">
+      <div className="flex items-start gap-3">
+        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-800" />
+        <div className="min-w-0 flex-1">
+          <h2 className="font-heading text-base font-semibold text-emerald-950 sm:text-lg">
             Thank you — we have what we need for now
           </h2>
-          <p className="mt-2 text-sm leading-relaxed text-ink-600">
-            Your legal team will review your answers and reach out if anything else is needed.
+          <p className="mt-1.5 text-sm leading-relaxed text-emerald-900/90">
+            Your legal team will review your conversation and reach out if anything else is needed.
           </p>
           {evidenceNeeds.length > 0 && (
-            <div className="mt-6">
-              <p className="text-sm font-semibold text-navy-950">
+            <div className="mt-5">
+              <p className="text-sm font-semibold text-emerald-950">
                 Documents to gather (if you have them)
               </p>
-              <ul className="mt-3 space-y-2">
+              <ul className="mt-2.5 space-y-2">
                 {evidenceNeeds.map((item) => (
                   <li
                     key={item.title}
-                    className="rounded-xl bg-white px-3 py-2.5 text-sm text-ink-800 ring-1 ring-navy-950/[0.06]"
+                    className="rounded-xl border border-emerald-900/10 bg-white/75 px-3.5 py-2.5 text-sm text-ink-800"
                   >
-                    <span className="font-medium">{item.title}</span>
+                    <span className="font-medium text-navy-950">{item.title}</span>
                     {item.reason && (
-                      <span className="mt-0.5 block text-ink-600">{item.reason}</span>
+                      <span className="mt-0.5 block text-xs text-ink-600">{item.reason}</span>
                     )}
                   </li>
                 ))}
@@ -466,7 +456,7 @@ function CompleteCard({
             <PublicIntakeEvidenceUpload
               token={token}
               variant="complete"
-              className="mt-6"
+              className="mt-5"
             />
           )}
         </div>

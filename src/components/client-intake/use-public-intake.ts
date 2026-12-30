@@ -8,6 +8,7 @@ import {
   publicIntakeMetaReflectsPendingTurn,
   turnPayloadFromPublicIntakeMeta,
 } from "@/lib/client-intake/public-intake-sync";
+import { consumeIntakeSseStream } from "@/lib/client-intake/intake-sse";
 
 export type { IntakeTranscriptEntry };
 
@@ -40,20 +41,49 @@ export type IntakeMeta = {
   voice?: IntakeVoiceMeta;
 };
 
-export function usePublicIntake(token: string) {
-  const [meta, setMeta] = useState<IntakeMeta | null>(null);
-  const [loading, setLoading] = useState(true);
+export type PublicIntakeTurnResponse = {
+  complete: boolean;
+  nextQuestions: IntakeQuestion[];
+  progress: number;
+  evidenceRequests?: Array<{ title: string; reason: string }>;
+  assistantMessage?: string | null;
+  spokenMessage?: string | null;
+  transcript?: IntakeTranscriptEntry[];
+  meta?: IntakeMeta;
+  error?: string;
+};
+
+export type UsePublicIntakeOptions = {
+  initialMeta?: IntakeMeta | null;
+  initialUnavailable?: boolean;
+};
+
+export function usePublicIntake(token: string, options?: UsePublicIntakeOptions) {
+  const hasServerState =
+    options?.initialMeta !== undefined || Boolean(options?.initialUnavailable);
+  const initialMeta = options?.initialMeta ?? null;
+
+  const [meta, setMeta] = useState<IntakeMeta | null>(initialMeta);
+  const [loading, setLoading] = useState(!hasServerState);
   const [submitting, setSubmitting] = useState(false);
-  const [questions, setQuestions] = useState<IntakeQuestion[]>([]);
-  const [complete, setComplete] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [evidenceNeeds, setEvidenceNeeds] = useState<IntakeMeta["evidenceNeeds"]>([]);
-  const [unavailable, setUnavailable] = useState(false);
+  const [questions, setQuestions] = useState<IntakeQuestion[]>(
+    initialMeta?.pendingQuestions ?? [],
+  );
+  const [complete, setComplete] = useState(Boolean(initialMeta?.complete));
+  const [progress, setProgress] = useState(initialMeta?.progress ?? 0);
+  const [evidenceNeeds, setEvidenceNeeds] = useState<IntakeMeta["evidenceNeeds"]>(
+    initialMeta?.evidenceNeeds ?? [],
+  );
+  const [unavailable, setUnavailable] = useState(Boolean(options?.initialUnavailable));
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [transcript, setTranscript] = useState<IntakeTranscriptEntry[]>([]);
+  const [transcript, setTranscript] = useState<IntakeTranscriptEntry[]>(
+    initialMeta?.transcript ?? [],
+  );
+  const [optimisticUserMessage, setOptimisticUserMessage] = useState<string | null>(null);
+  const [streamingAssistantMessage, setStreamingAssistantMessage] = useState<string>("");
 
   const loadMeta = useCallback(async () => {
-    const res = await fetch(`/api/public/intake/${token}`);
+    const res = await fetch(`/api/public/intake/${token}`, { cache: "no-store" });
     if (!res.ok) {
       setUnavailable(true);
       return;
@@ -70,12 +100,13 @@ export function usePublicIntake(token: string) {
   }, [token]);
 
   useEffect(() => {
+    if (hasServerState) return;
     void (async () => {
       setLoading(true);
       await loadMeta();
       setLoading(false);
     })();
-  }, [loadMeta]);
+  }, [hasServerState, loadMeta]);
 
   const submitTurn = useCallback(
     async (payload: {
@@ -85,36 +116,37 @@ export function usePublicIntake(token: string) {
       voiceSttPath?: "browser" | "whisper";
       /** Inline banner (Type tab) vs toast (Talk). Defaults to inline only. */
       errorSurface?: "inline" | "toast";
+      /** Fired as soon as assistantMessage finishes streaming (before DB persistence finishes). */
+      onAssistantDone?: (assistantMessage: string) => void;
     }) => {
-      const { errorSurface = "inline", ...turnBody } = payload;
+      const { errorSurface = "inline", onAssistantDone, ...turnBody } = payload;
+      const pendingUserText =
+        turnBody.narrative?.trim() || turnBody.answer?.answer?.trim() || null;
+
       setSubmitting(true);
       setSubmitError(null);
-
-      type PublicTurnResponse = {
-        complete: boolean;
-        nextQuestions?: IntakeQuestion[];
-        progress?: number;
-        evidenceRequests?: Array<{ title: string; reason: string }>;
-        assistantMessage?: string | null;
-        spokenMessage?: string | null;
-        transcript?: IntakeTranscriptEntry[];
-        error?: string;
-      };
+      setOptimisticUserMessage(pendingUserText);
+      setStreamingAssistantMessage("");
 
       const postTurn = async (
         allowRetryOn429: boolean,
         networkRetry = 0,
-      ): Promise<PublicTurnResponse> => {
+      ): Promise<PublicIntakeTurnResponse> => {
         let res: Response;
         try {
           res = await fetch(`/api/public/intake/${token}`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(turnBody),
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "text/event-stream, application/json",
+            },
+            body: JSON.stringify({ ...turnBody, stream: true }),
           });
         } catch (fetchError) {
           if (networkRetry < 1) {
-            const syncRes = await fetch(`/api/public/intake/${token}`).catch(() => null);
+            const syncRes = await fetch(`/api/public/intake/${token}`, {
+              cache: "no-store",
+            }).catch(() => null);
             if (syncRes?.ok) {
               const syncBody = await syncRes.json().catch(() => ({}));
               const syncedMeta = syncBody.meta as IntakeMeta | undefined;
@@ -127,6 +159,7 @@ export function usePublicIntake(token: string) {
           }
           throw fetchError;
         }
+
         if (res.status === 429 && allowRetryOn429) {
           const retryAfterRaw = res.headers.get("Retry-After");
           const retryAfterSec = retryAfterRaw ? Number(retryAfterRaw) : NaN;
@@ -136,33 +169,74 @@ export function usePublicIntake(token: string) {
           await new Promise((resolve) => setTimeout(resolve, waitMs));
           return postTurn(false, networkRetry);
         }
-        const data = (await res.json().catch(() => ({}))) as PublicTurnResponse;
+
+        const contentType = res.headers.get("content-type") ?? "";
+        if (res.ok && contentType.includes("text/event-stream") && res.body) {
+          try {
+            return await consumeIntakeSseStream<PublicIntakeTurnResponse>(res.body, {
+              onDelta: (delta) => {
+                setStreamingAssistantMessage((prev) => prev + delta);
+              },
+              onAssistantDone: (fullAssistantMessage) => {
+                setStreamingAssistantMessage(fullAssistantMessage);
+                onAssistantDone?.(fullAssistantMessage);
+              },
+            });
+          } catch (streamError) {
+            const status =
+              streamError && typeof streamError === "object" && "status" in streamError
+                ? Number((streamError as { status?: unknown }).status)
+                : NaN;
+            if (status === 429 && allowRetryOn429) {
+              setStreamingAssistantMessage("");
+              await new Promise((resolve) => setTimeout(resolve, 2000));
+              return postTurn(false, networkRetry);
+            }
+            if (!Number.isFinite(status) && networkRetry < 1) {
+              const syncRes = await fetch(`/api/public/intake/${token}`, {
+                cache: "no-store",
+              }).catch(() => null);
+              if (syncRes?.ok) {
+                const syncBody = await syncRes.json().catch(() => ({}));
+                const syncedMeta = syncBody.meta as IntakeMeta | undefined;
+                if (syncedMeta && publicIntakeMetaReflectsPendingTurn(syncedMeta, turnBody)) {
+                  return turnPayloadFromPublicIntakeMeta(syncedMeta);
+                }
+              }
+            }
+            throw streamError;
+          }
+        }
+
+        const data = (await res.json().catch(() => ({}))) as PublicIntakeTurnResponse;
         if (!res.ok) throw new Error(data.error ?? "Could not save your answers");
         return data;
       };
 
       try {
         const data = await postTurn(true);
-        setQuestions(data.nextQuestions ?? []);
-        setComplete(Boolean(data.complete));
-        setProgress(data.progress ?? (data.complete ? 100 : progress));
-        if (data.evidenceRequests?.length) {
-          setEvidenceNeeds(data.evidenceRequests);
+        const resolvedMeta = data.meta;
+        if (resolvedMeta) {
+          setMeta(resolvedMeta);
+          setQuestions(resolvedMeta.pendingQuestions ?? []);
+          setComplete(Boolean(resolvedMeta.complete));
+          setProgress(resolvedMeta.progress ?? 100);
+          setEvidenceNeeds(resolvedMeta.evidenceNeeds ?? []);
+          if (Array.isArray(resolvedMeta.transcript)) {
+            setTranscript(resolvedMeta.transcript);
+          }
+        } else {
+          setQuestions(data.nextQuestions ?? []);
+          setComplete(Boolean(data.complete));
+          setProgress((prev) => data.progress ?? (data.complete ? 100 : prev));
+          if (data.evidenceRequests?.length) {
+            setEvidenceNeeds(data.evidenceRequests);
+          }
+          if (Array.isArray(data.transcript)) {
+            setTranscript(data.transcript);
+          }
         }
-        if (Array.isArray(data.transcript)) {
-          setTranscript(data.transcript);
-        }
-        if (data.complete) {
-          await loadMeta();
-        }
-        return data as {
-          complete: boolean;
-          nextQuestions: IntakeQuestion[];
-          progress: number;
-          assistantMessage?: string | null;
-          spokenMessage?: string | null;
-          transcript?: IntakeTranscriptEntry[];
-        };
+        return data;
       } catch (e) {
         const message = publicIntakeFetchErrorMessage(e);
         if (errorSurface === "inline") {
@@ -172,10 +246,12 @@ export function usePublicIntake(token: string) {
         }
         throw e;
       } finally {
+        setOptimisticUserMessage(null);
+        setStreamingAssistantMessage("");
         setSubmitting(false);
       }
     },
-    [token, loadMeta, progress],
+    [token],
   );
 
   return {
@@ -189,6 +265,8 @@ export function usePublicIntake(token: string) {
     unavailable,
     submitError,
     transcript,
+    optimisticUserMessage,
+    streamingAssistantMessage,
     loadMeta,
     submitTurn,
     setQuestions,

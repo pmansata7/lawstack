@@ -173,37 +173,39 @@ export async function finalizeClientIntakeLink(
 
   const messages = (link.intakeMessages as ClientIntakeSessionMessage[]) ?? [];
 
-  if (hasAccumulated) {
-    await applyFactsIntakeSuggestion(newCase.id, toFactsSuggestion(accumulated));
-  }
-  await prisma.intakeSession.upsert({
-    where: { caseId: newCase.id },
-    create: {
-      caseId: newCase.id,
-      messages,
-      pendingQuestions: link.intakePendingQuestions ?? [],
-      coverage: link.intakeCoverage ?? {},
-      phase: "complete",
-    },
-    update: {
-      messages,
-      pendingQuestions: link.intakePendingQuestions ?? [],
-      coverage: link.intakeCoverage ?? {},
-      phase: "complete",
-    },
-    select: { id: true },
-  });
-  await prisma.clientIntakeLink.update({
-    where: { id: link.id },
-    data: {
-      caseId: newCase.id,
-      status: "COMPLETED",
-      completedAt: now,
-      intakePhase: "complete",
-      evidenceNeeds: evidenceNeeds as object,
-    },
-    select: { id: true },
-  });
+  await Promise.all([
+    hasAccumulated
+      ? applyFactsIntakeSuggestion(newCase.id, toFactsSuggestion(accumulated))
+      : Promise.resolve(),
+    prisma.intakeSession.upsert({
+      where: { caseId: newCase.id },
+      create: {
+        caseId: newCase.id,
+        messages,
+        pendingQuestions: link.intakePendingQuestions ?? [],
+        coverage: link.intakeCoverage ?? {},
+        phase: "complete",
+      },
+      update: {
+        messages,
+        pendingQuestions: link.intakePendingQuestions ?? [],
+        coverage: link.intakeCoverage ?? {},
+        phase: "complete",
+      },
+      select: { id: true },
+    }),
+    prisma.clientIntakeLink.update({
+      where: { id: link.id },
+      data: {
+        caseId: newCase.id,
+        status: "COMPLETED",
+        completedAt: now,
+        intakePhase: "complete",
+        evidenceNeeds: evidenceNeeds as object,
+      },
+      select: { id: true },
+    }),
+  ]);
 
   scheduleAttorneyIntakeCompleted({
     link,

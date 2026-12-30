@@ -17,6 +17,7 @@ import {
   PlatformClientIntakeNotConfiguredError,
 } from "@/lib/client-intake/resolve-ai-provider";
 import { publicIntakeTurnValidationError } from "@/lib/client-intake/public-turn-validation";
+import type { AdaptiveStreamCallbacks } from "@/lib/adaptive-intake/stream-adaptive-completion";
 
 export type PublicIntakeTurnInput = {
   narrative?: string;
@@ -45,6 +46,10 @@ export type PublicIntakeTurnResult =
 export async function executePublicIntakeTurn(
   link: ClientIntakeLink,
   input: PublicIntakeTurnInput,
+  options?: {
+    streamCallbacks?: AdaptiveStreamCallbacks;
+    schedulePostTask?: (task: () => Promise<void> | void) => void;
+  },
 ): Promise<PublicIntakeTurnResult> {
   const narrative = input.narrative?.trim();
   const answer = input.answer
@@ -62,55 +67,62 @@ export async function executePublicIntakeTurn(
   try {
     const turnStarted = Date.now();
     const wasPending = link.status === "PENDING";
-    const result = await runClientIntakeTurn(link, { narrative, answer });
+    const result = await runClientIntakeTurn(link, { narrative, answer }, options);
     const latencyMs = Date.now() - turnStarted;
     const sttPath = resolveIntakeVoiceSttPathForTelemetry(input);
 
-    void logIntakeVoiceSttPath(link.organizationId, link.createdByUserId, sttPath, {
-      linkId: link.id,
-      caseId: link.caseId,
-    });
-    const timing = "intakeTiming" in result ? result.intakeTiming : undefined;
-    void logIntakeTurnLatency(link.organizationId, link.createdByUserId, latencyMs, {
-      linkId: link.id,
-      caseId: link.caseId,
-      complete: result.complete,
-      casePrefillMs: timing?.casePrefillMs,
-      adaptiveMs: timing?.adaptiveMs,
-      parallelFirstTurn: timing?.parallelFirstTurn,
-    });
+    const logTurnTelemetry = async () => {
+      const timing = "intakeTiming" in result ? result.intakeTiming : undefined;
+      await Promise.allSettled([
+        logIntakeVoiceSttPath(link.organizationId, link.createdByUserId, sttPath, {
+          linkId: link.id,
+          caseId: link.caseId,
+        }),
+        logIntakeTurnLatency(link.organizationId, link.createdByUserId, latencyMs, {
+          linkId: link.id,
+          caseId: link.caseId,
+          complete: result.complete,
+          casePrefillMs: timing?.casePrefillMs,
+          adaptiveMs: timing?.adaptiveMs,
+          parallelFirstTurn: timing?.parallelFirstTurn,
+        }),
+      ]);
+    };
 
-    if (wasPending || result.complete) {
-      const logEvents = async () => {
-        const tasks: Promise<unknown>[] = [];
-        if (wasPending) {
-          tasks.push(
-            logAnalyticsEvent(
-              link.organizationId,
-              link.createdByUserId,
-              "intake.client_submission_started",
-              { linkId: link.id, caseId: link.caseId },
-            ),
-          );
-        }
-        if (result.complete) {
-          tasks.push(
-            logAnalyticsEvent(
-              link.organizationId,
-              link.createdByUserId,
-              "intake.client_submission_completed",
-              { linkId: link.id, caseId: link.caseId },
-            ),
-            logAnalyticsEvent(
-              link.organizationId,
-              link.createdByUserId,
-              "intake.session_completed",
-              { caseId: link.caseId, clientLinkId: link.id, source: "client" },
-            ),
-          );
-        }
-        await Promise.allSettled(tasks);
-      };
+    const logEvents = async () => {
+      const tasks: Promise<unknown>[] = [logTurnTelemetry()];
+      if (wasPending) {
+        tasks.push(
+          logAnalyticsEvent(
+            link.organizationId,
+            link.createdByUserId,
+            "intake.client_submission_started",
+            { linkId: link.id, caseId: link.caseId },
+          ),
+        );
+      }
+      if (result.complete) {
+        tasks.push(
+          logAnalyticsEvent(
+            link.organizationId,
+            link.createdByUserId,
+            "intake.client_submission_completed",
+            { linkId: link.id, caseId: link.caseId },
+          ),
+          logAnalyticsEvent(
+            link.organizationId,
+            link.createdByUserId,
+            "intake.session_completed",
+            { caseId: link.caseId, clientLinkId: link.id, source: "client" },
+          ),
+        );
+      }
+      await Promise.allSettled(tasks);
+    };
+
+    if (options?.schedulePostTask) {
+      options.schedulePostTask(logEvents);
+    } else {
       try {
         after(logEvents);
       } catch {
