@@ -240,10 +240,12 @@ async function runStandaloneClientIntakeTurn(
 
     const partyRole = link.partyRole;
     const interimPrefill: ClientIntakePrefill = {
-      title: "New client intake",
-      jurisdiction: "unspecified",
+      ...normalizeCaseIntake({
+        title: "New client intake",
+        jurisdiction: "unspecified",
+        claimTypes: [],
+      }),
       partyRole,
-      claimTypes: [],
     };
     const interimCatalog = catalogForPrefill(interimPrefill, partyRole);
 
