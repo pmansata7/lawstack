@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Geist_Mono } from "next/font/google";
+import { preconnect } from "react-dom";
 import "./globals.css";
 import { LazyToaster } from "@/components/ui/lazy-toaster";
 import { BRAND_COLORS } from "@/lib/brand/mark";
@@ -43,16 +44,15 @@ const supabaseOrigin = (() => {
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  if (supabaseOrigin) {
+    preconnect(supabaseOrigin, { crossOrigin: "anonymous" });
+  }
+
   return (
     <html
       lang="en"
       className={`${inter.variable} ${geistMono.variable} h-full overflow-x-clip antialiased`}
     >
-      {supabaseOrigin ? (
-        <head>
-          <link rel="preconnect" href={supabaseOrigin} crossOrigin="anonymous" />
-        </head>
-      ) : null}
       <body className="min-h-full flex flex-col overflow-x-clip bg-background text-foreground selection:bg-navy-950/12 selection:text-navy-950">
         {children}
         <LazyToaster richColors position="top-right" />

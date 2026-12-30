@@ -25,6 +25,7 @@ import { Loader2, MailCheck, ArrowLeft } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { toast } from "sonner";
 import { isValidOtpCode, normalizeOtpCode } from "@/lib/auth/otp";
+import { sanitizeLoginRedirect } from "@/lib/auth/login-redirect";
 import { prefetchDashboardHome } from "@/lib/workspace/dashboard-home-cache";
 
 async function loadSupabaseBrowserClient() {
@@ -50,11 +51,7 @@ export default function LoginPage() {
     [urlSearch],
   );
   const initialEmail = searchParams.get("email") ?? "";
-  const redirectParam = searchParams.get("redirect");
-  const redirectTarget =
-    redirectParam && redirectParam.startsWith("/")
-      ? redirectParam
-      : "/dashboard";
+  const redirectTarget = sanitizeLoginRedirect(searchParams.get("redirect"));
 
   const [emailOverride, setEmailOverride] = useState<string | null>(null);
   const email = emailOverride ?? initialEmail;
@@ -86,7 +83,7 @@ export default function LoginPage() {
     }
   }, [searchParams]);
 
-  const navigateAfterSignIn = (accessToken?: string) => {
+  const navigateAfterSignIn = (accessToken: string) => {
     if (redirectTarget === "/dashboard") {
       prefetchDashboardHome(accessToken);
     }
@@ -111,7 +108,13 @@ export default function LoginPage() {
         return;
       }
 
-      navigateAfterSignIn(data.session?.access_token);
+      if (!data.session) {
+        toast.error("Please confirm your email before signing in.");
+        setLoading(false);
+        return;
+      }
+
+      navigateAfterSignIn(data.session.access_token);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not sign in");
       setLoading(false);
@@ -178,7 +181,15 @@ export default function LoginPage() {
         return;
       }
 
-      navigateAfterSignIn(data.session?.access_token);
+      if (!data.session) {
+        toast.error(
+          "Could not establish a session. Please try signing in again.",
+        );
+        setVerifyingCode(false);
+        return;
+      }
+
+      navigateAfterSignIn(data.session.access_token);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not verify code");
       setVerifyingCode(false);

@@ -14,8 +14,10 @@ const sessionUserCache = new Map<
   { session: SessionUser; expiresAt: number }
 >();
 const inflightSessionLookups = new Map<string, Promise<SessionUser | null>>();
+let cacheGeneration = 0;
 
 export function invalidateSessionUserCache(userId?: string): void {
+  cacheGeneration += 1;
   if (userId) {
     sessionUserCache.delete(userId);
     inflightSessionLookups.delete(userId);
@@ -26,11 +28,13 @@ export function invalidateSessionUserCache(userId?: string): void {
 }
 
 export function invalidateSessionUserCacheForOrg(orgId: string): void {
+  cacheGeneration += 1;
   for (const [key, entry] of sessionUserCache.entries()) {
     if (entry.session.orgId === orgId) {
       sessionUserCache.delete(key);
     }
   }
+  inflightSessionLookups.clear();
 }
 
 function readCachedSessionUser(userId: string): SessionUser | null {
@@ -74,6 +78,7 @@ export async function buildSessionUserFromIds(
     return existing;
   }
 
+  const generationAtStart = cacheGeneration;
   const lookup = (async (): Promise<SessionUser | null> => {
     const member = await prisma.orgMember.findFirst({
       where: { userId },
@@ -109,10 +114,14 @@ export async function buildSessionUserFromIds(
       accessTier,
     };
 
-    writeCachedSessionUser(userId, session);
+    if (cacheGeneration === generationAtStart) {
+      writeCachedSessionUser(userId, session);
+    }
     return session;
   })().finally(() => {
-    inflightSessionLookups.delete(userId);
+    if (inflightSessionLookups.get(userId) === lookup) {
+      inflightSessionLookups.delete(userId);
+    }
   });
 
   inflightSessionLookups.set(userId, lookup);

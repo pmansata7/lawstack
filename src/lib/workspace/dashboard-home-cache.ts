@@ -57,7 +57,7 @@ export async function fetchDashboardHomePayload(
  */
 export function prefetchDashboardHome(accessToken?: string): void {
   if (typeof window === "undefined") return;
-  void import("@/components/dashboard/signed-in-landing");
+  void import("@/components/dashboard/signed-in-landing").catch(() => {});
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
@@ -98,6 +98,7 @@ export function writeCachedDashboardHome(
   orgId: string,
   payload: DashboardHomePayload,
 ): void {
+  if (payload.loadError) return;
   homeCacheByOrg.set(orgId, {
     payload,
     expiresAt: Date.now() + DASHBOARD_HOME_CACHE_TTL_MS,
