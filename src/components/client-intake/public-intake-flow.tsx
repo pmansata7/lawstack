@@ -54,29 +54,29 @@ export function PublicIntakeFlow({ token }: { token: string }) {
 
   if (unavailable || !meta) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-navy-950 px-6 py-16">
-        <div className="intake-matter-sheet max-w-md p-8 text-center">
+      <PublicIntakeChrome firmName="Client intake">
+        <div className="intake-matter-sheet p-8 text-center sm:p-10">
           <IntakeGoldBar />
           <h1 className="heading-display mt-6 text-[22px]">Link unavailable</h1>
           <p className="mt-3 text-[15px] leading-relaxed text-ink-600">
             This intake link may have expired or been revoked. Contact your attorney for a new link.
           </p>
         </div>
-      </div>
+      </PublicIntakeChrome>
     );
   }
 
   if (meta.intakeAvailable === false && !meta.complete) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-navy-950 px-6 py-16">
-        <div className="intake-matter-sheet max-w-md p-8 text-center">
+      <PublicIntakeChrome firmName={meta.firmName}>
+        <div className="intake-matter-sheet p-8 text-center sm:p-10">
           <IntakeGoldBar />
           <h1 className="heading-display mt-6 text-[22px]">Intake unavailable</h1>
           <p className="mt-3 text-[15px] leading-relaxed text-ink-600">
             Intake is temporarily unavailable. Please contact {meta.firmName} directly.
           </p>
         </div>
-      </div>
+      </PublicIntakeChrome>
     );
   }
 
