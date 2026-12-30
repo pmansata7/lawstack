@@ -2,22 +2,9 @@
 
 import { Loader2 } from "lucide-react";
 import {
-  INTAKE_WELCOME_MESSAGE,
   type IntakeTranscriptEntry,
+  visibleTranscriptEntries,
 } from "@/lib/client-intake/transcript";
-
-function visibleTranscriptEntries(entries: IntakeTranscriptEntry[]): IntakeTranscriptEntry[] {
-  const withoutStaleWelcome = entries.filter(
-    (entry, index) =>
-      !(
-        index === 0 &&
-        entry.role === "assistant" &&
-        entry.text === INTAKE_WELCOME_MESSAGE &&
-        entries.length > 1
-      ),
-  );
-  return withoutStaleWelcome;
-}
 
 export function PublicIntakeTranscript({
   entries,
@@ -30,6 +17,19 @@ export function PublicIntakeTranscript({
 }) {
   const visible = visibleTranscriptEntries(entries);
   if (visible.length === 0 && !submitting) return null;
+
+  if (visible.length === 0 && submitting) {
+    return (
+      <div
+        className={`flex items-center gap-2 rounded-xl border border-navy-950/12 bg-navy-950/[0.02] px-4 py-3 text-sm text-ink-600 sm:px-5 ${className}`}
+        aria-live="polite"
+        aria-label="Saving your answer"
+      >
+        <Loader2 className="h-4 w-4 shrink-0 animate-spin text-navy-800" aria-hidden />
+        <span>Saving your answer…</span>
+      </div>
+    );
+  }
 
   return (
     <section
