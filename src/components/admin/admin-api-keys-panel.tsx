@@ -109,12 +109,20 @@ const EDITABLE_AI_KEY_ROWS: Array<{
   description: string;
 }> = [
   {
+    key: "cartesia",
+    label: "Cartesia (platform voice)",
+    envVar: "CARTESIA_API_KEY",
+    placeholder: "sk_car_...",
+    description:
+      "Primary voice stack: intake Talk TTS, uploaded-audio STT (ink-whisper), case transcript transcription, and Twilio phone playback.",
+  },
+  {
     key: "openai",
     label: "OpenAI & Whisper",
     envVar: "OPENAI_API_KEY",
     placeholder: "sk-...",
     description:
-      "Powers OpenAI chat/drafting, Whisper audio transcription, and public intake voice TTS.",
+      "Powers OpenAI chat/drafting and Whisper transcription. OpenAI TTS is a fallback when Cartesia is unset.",
   },
   {
     key: "openrouter",
@@ -213,6 +221,7 @@ export function AdminApiKeysPanel({
     initialPlatformEnv.defaultModel ?? AUTO_MODEL_VALUE,
   );
   const [expandedSlot, setExpandedSlot] = useState<EditableAiSlot | null>(null);
+  const [cartesiaSecret, setCartesiaSecret] = useState("");
   const [openaiSecret, setOpenaiSecret] = useState("");
   const [openrouterSecret, setOpenrouterSecret] = useState("");
   const [anthropicSecret, setAnthropicSecret] = useState("");
@@ -282,6 +291,7 @@ export function AdminApiKeysPanel({
     : [];
 
   const pendingPlatformKeyCount = [
+    cartesiaSecret.trim(),
     openaiSecret.trim(),
     openrouterSecret.trim(),
     anthropicSecret.trim(),
@@ -289,6 +299,7 @@ export function AdminApiKeysPanel({
   ].filter(Boolean).length;
 
   const clearDraftPlatformSecrets = () => {
+    setCartesiaSecret("");
     setOpenaiSecret("");
     setOpenrouterSecret("");
     setAnthropicSecret("");
@@ -305,6 +316,7 @@ export function AdminApiKeysPanel({
       const headers = await getAuthFetchHeaders();
       const payload: Record<string, unknown> = clearAction
         ? {
+            clearCartesiaSecret: clearAction.slot === "cartesia",
             clearOpenaiSecret: clearAction.slot === "openai",
             clearOpenrouterSecret: clearAction.slot === "openrouter",
             clearAnthropicSecret: clearAction.slot === "anthropic",
@@ -315,6 +327,7 @@ export function AdminApiKeysPanel({
             defaultModel:
               platformModel === AUTO_MODEL_VALUE ? null : platformModel,
             clearDefaultModel: platformModel === AUTO_MODEL_VALUE,
+            cartesiaSecret: cartesiaSecret.trim() || undefined,
             openaiSecret: openaiSecret.trim() || undefined,
             openrouterSecret: openrouterSecret.trim() || undefined,
             anthropicSecret: anthropicSecret.trim() || undefined,
@@ -584,15 +597,18 @@ export function AdminApiKeysPanel({
                 const badge = getCredentialBadge(status);
                 const isExpanded = expandedSlot === row.key;
                 const hasPendingInput =
-                  row.key === "openai"
-                    ? Boolean(openaiSecret.trim())
-                    : row.key === "openrouter"
-                      ? Boolean(openrouterSecret.trim())
-                      : row.key === "anthropic"
-                        ? Boolean(anthropicSecret.trim())
-                        : Boolean(
-                            awsAccessKeyId.trim() || awsSecretAccessKey.trim(),
-                          );
+                  row.key === "cartesia"
+                    ? Boolean(cartesiaSecret.trim())
+                    : row.key === "openai"
+                      ? Boolean(openaiSecret.trim())
+                      : row.key === "openrouter"
+                        ? Boolean(openrouterSecret.trim())
+                        : row.key === "anthropic"
+                          ? Boolean(anthropicSecret.trim())
+                          : Boolean(
+                              awsAccessKeyId.trim() ||
+                                awsSecretAccessKey.trim(),
+                            );
 
                 return (
                   <div
@@ -764,15 +780,19 @@ export function AdminApiKeysPanel({
                                     : row.placeholder
                                 }
                                 value={
-                                  row.key === "openai"
-                                    ? openaiSecret
-                                    : row.key === "openrouter"
-                                      ? openrouterSecret
-                                      : anthropicSecret
+                                  row.key === "cartesia"
+                                    ? cartesiaSecret
+                                    : row.key === "openai"
+                                      ? openaiSecret
+                                      : row.key === "openrouter"
+                                        ? openrouterSecret
+                                        : anthropicSecret
                                 }
                                 onChange={(e) => {
                                   const val = e.target.value;
-                                  if (row.key === "openai") {
+                                  if (row.key === "cartesia") {
+                                    setCartesiaSecret(val);
+                                  } else if (row.key === "openai") {
                                     setOpenaiSecret(val);
                                   } else if (row.key === "openrouter") {
                                     setOpenrouterSecret(val);

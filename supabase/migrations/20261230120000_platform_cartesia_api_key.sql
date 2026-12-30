@@ -1,0 +1,1 @@
+ALTER TABLE platform_ai_config ADD COLUMN IF NOT EXISTS cartesia_api_key TEXT;

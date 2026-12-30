@@ -3,16 +3,20 @@ import "server-only";
 import OpenAI from "openai";
 import { Readable } from "node:stream";
 import { getEffectivePlatformEnv } from "@/lib/ai/platform-config";
-import { getIntakeTtsModel, getIntakeTtsVoice } from "@/lib/voice/intake-tts-config";
+import {
+  getIntakeTtsModel,
+  getIntakeTtsVoice,
+  speechTranscript,
+} from "@/lib/voice/platform-voice-config";
 
-export { getIntakeTtsModel, getIntakeTtsVoice } from "@/lib/voice/intake-tts-config";
+export { getIntakeTtsModel, getIntakeTtsVoice } from "@/lib/voice/platform-voice-config";
 
-export class TextToSpeechNotConfiguredError extends Error {
+export class OpenAiTtsNotConfiguredError extends Error {
   constructor() {
     super(
-      "Public intake TTS requires an OpenAI key configured in Super Admin (/admin) or OPENAI_API_KEY in the server environment.",
+      "OpenAI TTS requires OPENAI_API_KEY in Super Admin (/admin) or server environment.",
     );
-    this.name = "TextToSpeechNotConfiguredError";
+    this.name = "OpenAiTtsNotConfiguredError";
   }
 }
 
@@ -31,20 +35,16 @@ async function createOpenAiTtsClient(): Promise<OpenAI> {
   const env = await getEffectivePlatformEnv();
   const apiKey = env.OPENAI_API_KEY?.trim();
   if (!apiKey) {
-    throw new TextToSpeechNotConfiguredError();
+    throw new OpenAiTtsNotConfiguredError();
   }
   return getOpenAiTtsClient(apiKey);
-}
-
-function speechInput(text: string): string {
-  return text.slice(0, 4096);
 }
 
 function baseSpeechParams(text: string): OpenAI.Audio.SpeechCreateParams {
   return {
     model: getIntakeTtsModel(),
     voice: getIntakeTtsVoice(),
-    input: speechInput(text),
+    input: speechTranscript(text),
     response_format: "mp3",
   };
 }

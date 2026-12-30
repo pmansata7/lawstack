@@ -10,6 +10,7 @@ export interface PlatformAiConfigRow {
   defaultModel: string | null;
   openaiApiKey: string | null;
   openrouterApiKey: string | null;
+  cartesiaApiKey: string | null;
   anthropicApiKey: string | null;
   awsAccessKeyId: string | null;
   awsSecretAccessKey: string | null;
@@ -30,18 +31,21 @@ export interface MergedPlatformEnvResult {
   sources: {
     openai: CredentialSource;
     openrouter: CredentialSource;
+    cartesia: CredentialSource;
     anthropic: CredentialSource;
     bedrock: CredentialSource;
   };
   hasDbKeys: {
     openai: boolean;
     openrouter: boolean;
+    cartesia: boolean;
     anthropic: boolean;
     bedrock: boolean;
   };
   hasEnvKeys: {
     openai: boolean;
     openrouter: boolean;
+    cartesia: boolean;
     anthropic: boolean;
     bedrock: boolean;
   };
@@ -84,6 +88,12 @@ export function mergePlatformEnvWithDb(
     merged.OPENROUTER_API_KEY = dbOpenrouter;
   }
 
+  const dbCartesia = decryptSecret(dbRow?.cartesiaApiKey, cryptoOptions);
+  const envCartesia = baseEnv.CARTESIA_API_KEY?.trim() || null;
+  if (dbCartesia) {
+    merged.CARTESIA_API_KEY = dbCartesia;
+  }
+
   const dbAnthropic = decryptSecret(dbRow?.anthropicApiKey, cryptoOptions);
   const envAnthropic = baseEnv.ANTHROPIC_API_KEY?.trim() || null;
   if (dbAnthropic) {
@@ -118,18 +128,21 @@ export function mergePlatformEnvWithDb(
     sources: {
       openai: dbOpenai ? "database" : envOpenai ? "env" : "none",
       openrouter: dbOpenrouter ? "database" : envOpenrouter ? "env" : "none",
+      cartesia: dbCartesia ? "database" : envCartesia ? "env" : "none",
       anthropic: dbAnthropic ? "database" : envAnthropic ? "env" : "none",
       bedrock: dbBedrockReady ? "database" : envBedrockReady ? "env" : "none",
     },
     hasDbKeys: {
       openai: Boolean(dbOpenai),
       openrouter: Boolean(dbOpenrouter),
+      cartesia: Boolean(dbCartesia),
       anthropic: Boolean(dbAnthropic),
       bedrock: dbBedrockReady || Boolean(dbAwsAccess || dbAwsSecret),
     },
     hasEnvKeys: {
       openai: Boolean(envOpenai),
       openrouter: Boolean(envOpenrouter),
+      cartesia: Boolean(envCartesia),
       anthropic: Boolean(envAnthropic),
       bedrock: envBedrockReady,
     },

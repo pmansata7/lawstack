@@ -7,7 +7,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import {
   synthesizeSpeechMp3Stream,
   TextToSpeechNotConfiguredError,
-} from "@/lib/voice/openai-tts";
+} from "@/lib/voice/intake-tts";
 
 function clientIp(req: NextRequest): string {
   return (

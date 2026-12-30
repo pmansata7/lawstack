@@ -605,6 +605,7 @@ model PlatformAiConfig {
   defaultModel       String?  @map("default_model")
   openaiApiKey       String?  @map("openai_api_key") // encrypted
   openrouterApiKey   String?  @map("openrouter_api_key") // encrypted
+  cartesiaApiKey     String?  @map("cartesia_api_key") // encrypted (intake Talk TTS)
   anthropicApiKey    String?  @map("anthropic_api_key") // encrypted
   awsAccessKeyId     String?  @map("aws_access_key_id") // encrypted
   awsSecretAccessKey String?  @map("aws_secret_access_key") // encrypted

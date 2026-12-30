@@ -30,7 +30,7 @@ Default product path: improve **turn-based** conversation (transcript, warm `ass
 - Transcript formatting: `src/lib/client-intake/transcript.ts`.
 - POST turn API returns `assistantMessage`, `spokenMessage`, and `transcript` (`buildPublicIntakeTurnResponse` in `public-turn-response.ts`).
 - UI: mode picker (**Talk** / **Type**) comes first; `PublicIntakeTranscript` shows a labeled **Your intake so far** thread (not chat bubbles) only after the first turn. Type mode uses a single reply field once follow-ups begin.
-- Talk TTS: `INTAKE_TTS_MODEL` (default `tts-1-hd`), `INTAKE_TTS_VOICE`; routes under `/api/public/intake/[token]/voice/tts` and `.../tts/stream`.
+- Talk TTS: Cartesia when `CARTESIA_API_KEY` is set (`INTAKE_CARTESIA_MODEL`, `INTAKE_CARTESIA_VOICE_ID`); OpenAI fallback via `INTAKE_TTS_MODEL` / `INTAKE_TTS_VOICE`. Routes: `/api/public/intake/[token]/voice/tts` and `.../tts/stream`.
 - Talk STT: `POST .../voice/transcribe` (multipart `audio`); audio is sent to Whisper and not retained after transcription.
 
 Phone intake speaks `spokenMessage` when present (Twilio `<Say>`), same as the browser Talk tab.
@@ -43,7 +43,7 @@ This tracks the **human-like intake voice** plan in the Grok Build Project store
 |-------|--------|
 | Foundation | Transcript UI, `assistantMessage`, Talk auto-listen |
 | Dialogue | Prompt few-shots, phone `<Say>` parity |
-| Web STT/TTS | Whisper upload path, `tts-1-hd` + streaming playback |
+| Web STT/TTS | Whisper upload path, Cartesia/OpenAI TTS + streaming playback |
 | Hardening | Rate limits, privacy copy, observability |
 
 **Tests:** `scripts/intake-transcript.test.mjs`, `scripts/adaptive-intake-parse.test.mjs`, `scripts/public-intake-turn-contract.test.mjs`, `scripts/intake-assistant-message.test.mjs`.
