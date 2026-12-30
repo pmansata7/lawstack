@@ -377,52 +377,68 @@ export function AdminApiKeysPanel({
     setShowPlatformSecret(false);
   };
 
-  const submitPlatformUpdate = async (clearAction?: {
+  const submitPlatformUpdate = async (slotAction?: {
+    type: "delete" | "restoreEnv";
     slot: EditableAiSlot;
   }) => {
     setSavingPlatform(true);
     try {
       const headers = await getAuthFetchHeaders();
-      const payload: Record<string, unknown> = clearAction
-        ? {
-            clearCartesiaSecret: clearAction.slot === "cartesia",
-            clearOpenaiSecret: clearAction.slot === "openai",
-            clearOpenrouterSecret: clearAction.slot === "openrouter",
-            clearAnthropicSecret: clearAction.slot === "anthropic",
-            clearBedrockCredentials: clearAction.slot === "bedrock",
-            clearResendSecret: clearAction.slot === "resend",
-            clearTwilioCredentials: clearAction.slot === "twilio",
-            clearSupabaseAuthHookSecret:
-              clearAction.slot === "supabaseAuthHook",
-          }
-        : {
-            defaultProvider: platformProvider,
-            defaultModel:
-              platformModel === AUTO_MODEL_VALUE ? null : platformModel,
-            clearDefaultModel: platformModel === AUTO_MODEL_VALUE,
-            cartesiaSecret: cartesiaSecret.trim() || undefined,
-            openaiSecret: openaiSecret.trim() || undefined,
-            openrouterSecret: openrouterSecret.trim() || undefined,
-            anthropicSecret: anthropicSecret.trim() || undefined,
-            awsAccessKeyId: awsAccessKeyId.trim() || undefined,
-            awsSecretAccessKey: awsSecretAccessKey.trim() || undefined,
-            awsRegion: awsRegion.trim() || undefined,
-            resendSecret: resendSecret.trim() || undefined,
-            twilioAccountSid: twilioAccountSid.trim() || undefined,
-            twilioAuthToken: twilioAuthToken.trim() || undefined,
-            supabaseAuthHookSecret: supabaseAuthHookSecret.trim() || undefined,
-            intakeVoiceProvider: intakeVoiceProvider.trim() || null,
-            intakeCartesiaModel: intakeCartesiaModel.trim() || null,
-            intakeCartesiaSttModel: intakeCartesiaSttModel.trim() || null,
-            intakeCartesiaVoiceId: intakeCartesiaVoiceId.trim() || null,
-            intakeCartesiaApiVersion: intakeCartesiaApiVersion.trim() || null,
-            intakeOpenAiTtsModel: intakeOpenAiTtsModel.trim() || null,
-            intakeOpenAiTtsVoice: intakeOpenAiTtsVoice.trim() || null,
-            emailFrom: emailFrom.trim() || null,
-            emailReplyTo: emailReplyTo.trim() || null,
-            twilioPhoneNumber: twilioPhoneNumber.trim() || null,
-            twilioWebhookBaseUrl: twilioWebhookBaseUrl.trim() || null,
-          };
+      const payload: Record<string, unknown> =
+        slotAction?.type === "delete"
+          ? {
+              clearCartesiaSecret: slotAction.slot === "cartesia",
+              clearOpenaiSecret: slotAction.slot === "openai",
+              clearOpenrouterSecret: slotAction.slot === "openrouter",
+              clearAnthropicSecret: slotAction.slot === "anthropic",
+              clearBedrockCredentials: slotAction.slot === "bedrock",
+              clearResendSecret: slotAction.slot === "resend",
+              clearTwilioCredentials: slotAction.slot === "twilio",
+              clearSupabaseAuthHookSecret:
+                slotAction.slot === "supabaseAuthHook",
+            }
+          : slotAction?.type === "restoreEnv"
+            ? {
+                restoreCartesiaEnv: slotAction.slot === "cartesia",
+                restoreOpenaiEnv: slotAction.slot === "openai",
+                restoreOpenrouterEnv: slotAction.slot === "openrouter",
+                restoreAnthropicEnv: slotAction.slot === "anthropic",
+                restoreBedrockEnv: slotAction.slot === "bedrock",
+                restoreResendEnv: slotAction.slot === "resend",
+                restoreTwilioEnv: slotAction.slot === "twilio",
+                restoreSupabaseAuthHookEnv:
+                  slotAction.slot === "supabaseAuthHook",
+              }
+            : {
+                defaultProvider: platformProvider,
+                defaultModel:
+                  platformModel === AUTO_MODEL_VALUE ? null : platformModel,
+                clearDefaultModel: platformModel === AUTO_MODEL_VALUE,
+                cartesiaSecret: cartesiaSecret.trim() || undefined,
+                openaiSecret: openaiSecret.trim() || undefined,
+                openrouterSecret: openrouterSecret.trim() || undefined,
+                anthropicSecret: anthropicSecret.trim() || undefined,
+                awsAccessKeyId: awsAccessKeyId.trim() || undefined,
+                awsSecretAccessKey: awsSecretAccessKey.trim() || undefined,
+                awsRegion: awsRegion.trim() || undefined,
+                resendSecret: resendSecret.trim() || undefined,
+                twilioAccountSid: twilioAccountSid.trim() || undefined,
+                twilioAuthToken: twilioAuthToken.trim() || undefined,
+                supabaseAuthHookSecret:
+                  supabaseAuthHookSecret.trim() || undefined,
+                intakeVoiceProvider: intakeVoiceProvider.trim() || null,
+                intakeCartesiaModel: intakeCartesiaModel.trim() || null,
+                intakeCartesiaSttModel: intakeCartesiaSttModel.trim() || null,
+                intakeCartesiaVoiceId: intakeCartesiaVoiceId.trim() || null,
+                intakeCartesiaApiVersion:
+                  intakeCartesiaApiVersion.trim() || null,
+                intakeOpenAiTtsModel: intakeOpenAiTtsModel.trim() || null,
+                intakeOpenAiTtsVoice: intakeOpenAiTtsVoice.trim() || null,
+                emailFrom: emailFrom.trim() || null,
+                emailReplyTo: emailReplyTo.trim() || null,
+                twilioPhoneNumber: twilioPhoneNumber.trim() || null,
+                twilioWebhookBaseUrl: twilioWebhookBaseUrl.trim() || null,
+              };
 
       const res = await fetch("/api/admin/api-keys", {
         method: "PUT",
@@ -467,15 +483,22 @@ export function AdminApiKeysPanel({
         }
       }
 
-      if (clearAction) {
+      if (slotAction?.type === "delete") {
         const meta = EDITABLE_AI_KEY_ROWS.find(
-          (m) => m.key === clearAction.slot,
+          (m) => m.key === slotAction.slot,
         );
-        const nowSource = nextPlatform.aiKeyStatus[clearAction.slot].source;
+        const nextStatus = nextPlatform.aiKeyStatus[slotAction.slot];
         toast.success(
-          nowSource === "env"
-            ? `Cleared saved ${meta?.label ?? clearAction.slot} key — falling back to server env var`
-            : `Cleared saved ${meta?.label ?? clearAction.slot} key`,
+          nextStatus.envDisabled
+            ? `Deleted ${meta?.label ?? slotAction.slot} key (server env var disabled)`
+            : `Deleted ${meta?.label ?? slotAction.slot} key`,
+        );
+      } else if (slotAction?.type === "restoreEnv") {
+        const meta = EDITABLE_AI_KEY_ROWS.find(
+          (m) => m.key === slotAction.slot,
+        );
+        toast.success(
+          `Restored ${meta?.label ?? slotAction.slot} from server env var`,
         );
       } else {
         toast.success("Platform AI defaults & keys updated");
@@ -607,7 +630,8 @@ export function AdminApiKeysPanel({
             Shared credentials used by all workspaces unless routed to another
             configured provider below. Saved keys are encrypted at rest
             (AES-256-GCM) and override deployment environment variables;
-            clearing a saved key falls back to the server environment variable.
+            deleting any key disables it across the platform (env-backed keys
+            can be restored anytime).
           </CardDescription>
         </CardHeader>
 
@@ -979,25 +1003,53 @@ export function AdminApiKeysPanel({
                         </p>
                         {status.source === "database" && status.hasEnvKey && (
                           <p className="text-[11px] text-ink-500">
-                            Overriding server env var — clearing reverts to env.
+                            Overriding server env var — deleting disables this
+                            key.
+                          </p>
+                        )}
+                        {status.envDisabled && status.hasEnvKey && (
+                          <p className="text-[11px] text-ink-500">
+                            Server env var disabled in Admin — add a key or
+                            restore env.
                           </p>
                         )}
                       </div>
 
                       <div className="flex shrink-0 items-center gap-1.5">
-                        {status.hasDbKey && (
+                        {(status.configured || status.hasDbKey) && (
                           <Button
                             type="button"
                             variant="ghost"
                             size="xs"
                             disabled={savingPlatform}
                             onClick={() =>
-                              void submitPlatformUpdate({ slot: row.key })
+                              void submitPlatformUpdate({
+                                type: "delete",
+                                slot: row.key,
+                              })
                             }
                             className="text-xs text-destructive hover:text-destructive"
                           >
                             <Trash2 className="mr-1 h-3 w-3" />
-                            Clear
+                            Delete
+                          </Button>
+                        )}
+                        {status.envDisabled && status.hasEnvKey && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="xs"
+                            disabled={savingPlatform}
+                            onClick={() =>
+                              void submitPlatformUpdate({
+                                type: "restoreEnv",
+                                slot: row.key,
+                              })
+                            }
+                            className="text-xs text-ink-600 hover:text-navy-950"
+                          >
+                            <RotateCcw className="mr-1 h-3 w-3" />
+                            Restore env
                           </Button>
                         )}
                         <Button
