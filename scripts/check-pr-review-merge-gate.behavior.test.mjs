@@ -27,7 +27,7 @@ if [[ "$1" == "pr" && "$2" == "view" && "$*" == *labels* ]]; then
   exit 0
 fi
 if [[ "$1" == "api" && "$2" == *reviews* ]]; then
-  cat <<'EOF'
+  jq -r '[.[] | select(.body != null and (.body | startswith("## PR risk review")))] | sort_by(.submitted_at) | last | .body // empty' <<'EOF'
 ${reviews}
 EOF
   exit 0
