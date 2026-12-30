@@ -37,7 +37,75 @@ const CARTESIA_STT_MODELS = new Set(["ink-whisper"]);
 const CARTESIA_API_VERSIONS = new Set(["2024-06-10", "2024-11-13"]);
 
 /** Example voice from Cartesia docs; override with INTAKE_CARTESIA_VOICE_ID. */
-const DEFAULT_CARTESIA_VOICE_ID = "db6b0ed5-d5d3-463d-ae85-518a07d3c2b4";
+export const DEFAULT_CARTESIA_VOICE_ID =
+  "db6b0ed5-d5d3-463d-ae85-518a07d3c2b4";
+
+export const VOICE_SETTING_AUTO_VALUE = "__auto__";
+export const CUSTOM_CARTESIA_VOICE_VALUE = "__custom_voice__";
+
+/** Allowed values for Super Admin voice settings selects. */
+export const PLATFORM_VOICE_BACKEND_OPTIONS = [
+  "cartesia",
+  "openai",
+] as const satisfies readonly PlatformVoiceBackend[];
+
+export const CARTESIA_TTS_MODEL_OPTIONS = Array.from(CARTESIA_TTS_MODELS).sort();
+
+export const CARTESIA_STT_MODEL_OPTIONS = Array.from(CARTESIA_STT_MODELS).sort();
+
+export const CARTESIA_VOICE_PRESETS: ReadonlyArray<{
+  id: string;
+  label: string;
+}> = [
+  {
+    id: DEFAULT_CARTESIA_VOICE_ID,
+    label: "Default English (Cartesia docs sample)",
+  },
+];
+
+export function isCartesiaVoicePreset(voiceId: string): boolean {
+  const trimmed = voiceId.trim();
+  return CARTESIA_VOICE_PRESETS.some((preset) => preset.id === trimmed);
+}
+
+export function isCustomCartesiaVoiceId(voiceId: string): boolean {
+  const trimmed = voiceId.trim();
+  return Boolean(trimmed) && !isCartesiaVoicePreset(trimmed);
+}
+
+export function resolveCartesiaVoiceSelectValue(
+  voiceId: string,
+  customMode: boolean,
+): string {
+  if (customMode) {
+    return CUSTOM_CARTESIA_VOICE_VALUE;
+  }
+  const trimmed = voiceId.trim();
+  if (!trimmed) {
+    return VOICE_SETTING_AUTO_VALUE;
+  }
+  if (isCartesiaVoicePreset(trimmed)) {
+    return trimmed;
+  }
+  return CUSTOM_CARTESIA_VOICE_VALUE;
+}
+
+export function applyCartesiaVoiceSelectChange(
+  nextSelectValue: string | null,
+  currentVoiceId: string,
+): { voiceId: string; customMode: boolean } {
+  if (!nextSelectValue || nextSelectValue === VOICE_SETTING_AUTO_VALUE) {
+    return { voiceId: "", customMode: false };
+  }
+  if (nextSelectValue === CUSTOM_CARTESIA_VOICE_VALUE) {
+    const trimmed = currentVoiceId.trim();
+    return {
+      voiceId: isCustomCartesiaVoiceId(trimmed) ? currentVoiceId : "",
+      customMode: true,
+    };
+  }
+  return { voiceId: nextSelectValue, customMode: false };
+}
 
 export function speechTranscript(text: string): string {
   return text.slice(0, 4096);
