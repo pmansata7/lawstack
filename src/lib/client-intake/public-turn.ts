@@ -59,7 +59,14 @@ export async function executePublicIntakeTurn(
       }
     : undefined;
 
-  const validationError = publicIntakeTurnValidationError(input);
+  const hasPriorNarrative =
+    Boolean(link.prefill) ||
+    (Array.isArray(link.intakeMessages) && link.intakeMessages.length > 0) ||
+    link.status !== "PENDING";
+
+  const validationError = publicIntakeTurnValidationError(input, {
+    hasPriorNarrative,
+  });
   if (validationError) {
     return { ok: false, status: 400, error: validationError };
   }

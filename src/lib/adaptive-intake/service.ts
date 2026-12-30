@@ -7,22 +7,16 @@ import {
   getDefendantIntakeQuestions,
   getIntakeQuestionsForClaims,
 } from "@/lib/legal/intake-requirements";
-import { catalogFallbackQuestions } from "@/lib/adaptive-intake/fallback-questions";
-import { normalizeNextQuestions } from "@/lib/adaptive-intake/normalize-next-questions";
 import { persistSuggestedFacts } from "@/lib/adaptive-intake/persist-suggested-facts";
 import { persistSuggestedTimelineEntries } from "@/lib/adaptive-intake/persist-suggested-timeline";
 import { resolveOrgAiProvider } from "@/lib/drafting/resolve-ai-provider";
-import type { IAiProvider } from "@/lib/ai/provider";
-import { resolveAssistantMessages } from "@/lib/client-intake/assistant-message";
-import {
-  hasUsableAdaptiveTurn,
-  parseAdaptiveTurnJson,
-} from "@/lib/adaptive-intake/parse-adaptive-turn";
+import type { ChatMessage, IAiProvider } from "@/lib/ai/provider";
 import {
   generateAdaptiveCompletion,
-  retryAdaptiveCompletionAsJson,
+  parseOrRetryAdaptiveTurn,
   type AdaptiveStreamCallbacks,
 } from "@/lib/adaptive-intake/stream-adaptive-completion";
+import { resolveAdaptiveTurnState } from "@/lib/adaptive-intake/resolve-turn-state";
 import { buildIntakeTranscript } from "@/lib/client-intake/transcript";
 
 type SessionMessage = { role: "user" | "assistant" | "system"; content: string };
@@ -125,13 +119,13 @@ export async function runAdaptiveIntakeTurn(
     .map((e) => (e.title?.trim() ? `${e.title.trim()} (${e.type})` : null))
     .filter((item): item is string => Boolean(item));
 
-  const promptMessages = [
+  const promptMessages: ChatMessage[] = [
     {
-      role: "system" as const,
+      role: "system",
       content: buildAdaptiveIntakeSystemPrompt(caseData.partyRole),
     },
     {
-      role: "user" as const,
+      role: "user",
       content: buildAdaptiveIntakeUserPrompt({
         caseTitle: caseData.title,
         jurisdiction: caseData.jurisdiction,
@@ -155,54 +149,23 @@ export async function runAdaptiveIntakeTurn(
     options?.streamCallbacks,
   );
 
-  let parsed = parseAdaptiveTurnJson(result.content);
-  if (!hasUsableAdaptiveTurn(parsed)) {
-    try {
-      const retryResult = await retryAdaptiveCompletionAsJson(
-        provider,
-        promptMessages,
-        completionOptions,
-      );
-      const retryParsed = parseAdaptiveTurnJson(retryResult.content);
-      if (hasUsableAdaptiveTurn(retryParsed)) {
-        parsed = retryParsed;
-      }
-    } catch (retryError) {
-      console.warn("Adaptive intake JSON retry failed", {
-        caseId,
-        message: retryError instanceof Error ? retryError.message : String(retryError),
-      });
-    }
-  }
+  const parsed = await parseOrRetryAdaptiveTurn({
+    provider,
+    messages: promptMessages,
+    options: completionOptions,
+    rawContent: result.content,
+  });
 
-  const nextCoverage = {
-    answeredQuestionIds: [
-      ...new Set([...answeredIds, ...(parsed.coverage?.answeredQuestionIds ?? [])]),
-    ],
-    missingCategories: parsed.coverage?.missingCategories ?? [],
-  };
-
-  const fallbackQuestions = catalogFallbackQuestions(
-    catalog,
-    nextCoverage.answeredQuestionIds,
-  );
-  const allCatalogCovered =
-    catalog.length > 0 &&
-    catalog.every((q) => nextCoverage.answeredQuestionIds.includes(q.id));
-  const preliminaryComplete = Boolean(parsed.complete) || allCatalogCovered;
-  const nextQuestions = normalizeNextQuestions(
-    parsed.nextQuestions,
-    fallbackQuestions,
-    preliminaryComplete,
-    nextCoverage.answeredQuestionIds,
-  );
-  const complete = preliminaryComplete || (nextQuestions.length === 0 && allCatalogCovered);
-
-  const { assistantMessage, spokenMessage } = resolveAssistantMessages({
-    assistantMessage: parsed.assistantMessage,
-    spokenMessage: parsed.spokenMessage ?? parsed.spokenVariant ?? null,
+  const {
     complete,
     nextQuestions,
+    nextCoverage,
+    assistantMessage,
+    spokenMessage,
+  } = resolveAdaptiveTurnState({
+    parsed,
+    catalog,
+    answeredIds,
   });
 
   messages.push({ role: "assistant", content: assistantMessage });

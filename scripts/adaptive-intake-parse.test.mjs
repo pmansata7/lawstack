@@ -35,6 +35,26 @@ describe("parseAdaptiveTurnJson", () => {
     assert.match(parsed.assistantMessage ?? "", /review/i);
   });
 
+  it("salvages assistantMessage, complete, nextQuestions, and coverage when JSON truncates mid-timeline", () => {
+    const truncated = `{
+      "assistantMessage": "Thank you for sharing the four PDFs and timeline. Your legal team has everything needed to review.",
+      "spokenMessage": "Thanks — your legal team will review everything.",
+      "complete": true,
+      "nextQuestions": [],
+      "coverage": { "answeredQuestionIds": ["incident_date", "venue_facts", "opposing_identity", "damages_amount", "key_documents"], "missingCategories": [] },
+      "suggestedFacts": [{ "statement": "Employee uploaded four PDFs.", "category": "BACKGROUND" }],
+      "suggestedTimeline": [{ "date": "2026-11-10", "title": "PIP notice issued", "description": "Truncated mid-sentence`;
+
+    const parsed = parseAdaptiveTurnJson(truncated);
+    assert.equal(hasUsableAdaptiveTurn(parsed), true);
+    assert.equal(parsed.complete, true);
+    assert.match(parsed.assistantMessage ?? "", /four PDFs/);
+    assert.equal(parsed.spokenMessage, "Thanks — your legal team will review everything.");
+    assert.deepEqual(parsed.nextQuestions, []);
+    assert.equal(parsed.coverage?.answeredQuestionIds?.length, 5);
+    assert.equal(parsed.suggestedFacts?.length, 1);
+  });
+
   it("recovers completed fields from truncated adaptive JSON", () => {
     const truncated =
       '{"assistantMessage":"Thanks — I have March 18 in San Jose with Northstar noted. Roughly how much are you out financially?","complete":false,"nextQuestions":[{"id":"damages_amount","prompt":"What damages are you seeking?"}],"coverage":{"answeredQuestionIds":["incident_date","venue_facts","opposing_identity"]},"suggestedFacts":[{"statement":"Incident occurred on March 18';

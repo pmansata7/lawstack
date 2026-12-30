@@ -63,7 +63,7 @@ const CLAUDE_5_THINKING_MODEL_RE =
   /claude-(?:opus|sonnet|haiku|fable|mythos)-5/i;
 
 const OPENROUTER_REASONING_MODEL_RE =
-  /claude-(?:opus|sonnet|haiku|fable|mythos)-5|glm-5|\b(?:o1|o3|o4|gpt-5|gpt-6)\b|deepseek[-/]?r1|reasoner|thinking|qwq|gemini-2\.5/i;
+  /claude-(?:opus|sonnet|haiku|fable|mythos)-5|glm-5|\b(?:o1|o3|o4|gpt-5|gpt-6)\b|deepseek[-/]?r1|reasoner|thinking|qwq|qwen3|gemini-2\.5|gemini-3/i;
 
 export function modelDisallowsCustomTemperature(model: string): boolean {
   return NO_CUSTOM_TEMPERATURE_MODEL_RE.test(model);

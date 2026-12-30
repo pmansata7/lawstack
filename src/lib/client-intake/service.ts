@@ -5,8 +5,6 @@ import {
   buildCaseIntakeSystemPrompt,
   buildCaseIntakeUserPrompt,
 } from "@/lib/ai/intake-prompts";
-import { catalogFallbackQuestions } from "@/lib/adaptive-intake/fallback-questions";
-import { normalizeNextQuestions } from "@/lib/adaptive-intake/normalize-next-questions";
 import { coerceFactCategory, normalizeCaseIntake } from "@/lib/ai/intake-schemas";
 import {
   buildAdaptiveIntakeSystemPrompt,
@@ -38,18 +36,15 @@ import {
 import { clientIntakeLinkAllowsDocumentUpload } from "@/lib/client-intake/document-upload-policy";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/admin";
 import { buildIntakeTranscript } from "@/lib/client-intake/transcript";
-import { resolveAssistantMessages } from "@/lib/client-intake/assistant-message";
-import {
-  hasUsableAdaptiveTurn,
-  parseAdaptiveTurnJson,
-} from "@/lib/adaptive-intake/parse-adaptive-turn";
+import { type AdaptiveTurnParsed } from "@/lib/adaptive-intake/parse-adaptive-turn";
 import { isRetryableAiCompletionError } from "@/lib/ai/completion-retry";
-import type { IAiProvider } from "@/lib/ai/provider";
+import type { ChatMessage, IAiProvider } from "@/lib/ai/provider";
 import {
   generateAdaptiveCompletion,
-  retryAdaptiveCompletionAsJson,
+  parseOrRetryAdaptiveTurn,
   type AdaptiveStreamCallbacks,
 } from "@/lib/adaptive-intake/stream-adaptive-completion";
+import { resolveAdaptiveTurnState } from "@/lib/adaptive-intake/resolve-turn-state";
 import { scheduleAfter } from "@/lib/server/schedule-after";
 
 function mergeAccumulated(
@@ -180,6 +175,8 @@ async function runFirstTurnAdaptiveAndCasePrefill(
   streamCallbacks?: AdaptiveStreamCallbacks,
 ): Promise<{
   adaptiveContent: string;
+  adaptiveMessages: ChatMessage[];
+  adaptiveOptions: { temperature: number; maxTokens: number };
   adaptiveMs: number;
   caseContent: string | null;
   casePrefillMs?: number;
@@ -190,7 +187,7 @@ async function runFirstTurnAdaptiveAndCasePrefill(
     { role: "system" as const, content: buildCaseIntakeSystemPrompt() },
     { role: "user" as const, content: buildCaseIntakeUserPrompt(narrativeTrim) },
   ];
-  const adaptiveMessages = [
+  const adaptiveMessages: ChatMessage[] = [
     {
       role: "system" as const,
       content: buildAdaptiveIntakeSystemPrompt(partyRole),
@@ -235,29 +232,6 @@ async function runFirstTurnAdaptiveAndCasePrefill(
     });
 
   const adaptiveStarted = Date.now();
-  const resolveWithRetry = async (initialContent: string) => {
-    const initialParsed = parseAdaptiveTurnJson(initialContent);
-    if (hasUsableAdaptiveTurn(initialParsed)) {
-      return initialContent;
-    }
-    try {
-      const retryResult = await retryAdaptiveCompletionAsJson(
-        provider,
-        adaptiveMessages,
-        adaptiveOptions,
-      );
-      if (hasUsableAdaptiveTurn(parseAdaptiveTurnJson(retryResult.content))) {
-        return retryResult.content;
-      }
-    } catch (retryErr) {
-      console.warn("client-intake first turn JSON retry failed", {
-        linkId,
-        message: retryErr instanceof Error ? retryErr.message : String(retryErr),
-      });
-    }
-    return initialContent;
-  };
-
   try {
     const adaptiveResult = await generateAdaptiveCompletion(
       provider,
@@ -265,10 +239,11 @@ async function runFirstTurnAdaptiveAndCasePrefill(
       adaptiveOptions,
       streamCallbacks,
     );
-    const adaptiveContent = await resolveWithRetry(adaptiveResult.content);
     const adaptiveMs = Date.now() - adaptiveStarted;
     return {
-      adaptiveContent,
+      adaptiveContent: adaptiveResult.content,
+      adaptiveMessages,
+      adaptiveOptions,
       adaptiveMs,
       caseContent: caseSettled ? settledCaseContent : null,
       casePrefillMs: settledCaseMs,
@@ -289,10 +264,11 @@ async function runFirstTurnAdaptiveAndCasePrefill(
       adaptiveOptions,
       streamCallbacks,
     );
-    const adaptiveContent = await resolveWithRetry(adaptiveResult.content);
     const adaptiveMs = Date.now() - seqAdaptiveStarted;
     return {
-      adaptiveContent,
+      adaptiveContent: adaptiveResult.content,
+      adaptiveMessages,
+      adaptiveOptions,
       adaptiveMs,
       caseContent: caseSettled ? settledCaseContent : null,
       casePrefillMs: settledCaseMs,
@@ -319,7 +295,7 @@ async function runStandaloneClientIntakeTurn(
     (link.intakePendingQuestions as ClientIntakeQuestion[] | null) ?? [];
   let prefill = link.prefill as ClientIntakePrefill | null;
   let accumulated = readAccumulated(link);
-  let firstTurnParsed: ReturnType<typeof parseAdaptiveTurnJson> | null = null;
+  let firstTurnParsed: AdaptiveTurnParsed | null = null;
   let pendingCasePrefill: Promise<string | null> | null = null;
   const intakeTiming: ClientIntakeTurnTiming = {};
 
@@ -359,7 +335,12 @@ async function runStandaloneClientIntakeTurn(
       : interimPrefill;
     pendingCasePrefill = firstTurn.pendingCasePrefill;
 
-    firstTurnParsed = parseAdaptiveTurnJson(firstTurn.adaptiveContent);
+    firstTurnParsed = await parseOrRetryAdaptiveTurn({
+      provider,
+      messages: firstTurn.adaptiveMessages,
+      options: firstTurn.adaptiveOptions,
+      rawContent: firstTurn.adaptiveContent,
+    });
 
     console.info("client-intake first turn", {
       linkId: link.id,
@@ -416,13 +397,14 @@ async function runStandaloneClientIntakeTurn(
       ),
     ];
 
-    const adaptiveMessages = [
+    const adaptiveStarted = Date.now();
+    const adaptiveMessages: ChatMessage[] = [
       {
-        role: "system" as const,
+        role: "system",
         content: buildAdaptiveIntakeSystemPrompt(prefill.partyRole ?? link.partyRole),
       },
       {
-        role: "user" as const,
+        role: "user",
         content: buildAdaptiveIntakeUserPrompt({
           caseTitle: prefill.title || "New matter",
           jurisdiction: prefill.jurisdiction,
@@ -437,57 +419,32 @@ async function runStandaloneClientIntakeTurn(
       },
     ];
     const adaptiveOptions = { temperature: 0.25, maxTokens: 4096 };
-
-    const adaptiveStarted = Date.now();
     const adaptiveResult = await generateAdaptiveCompletion(
       provider,
       adaptiveMessages,
       adaptiveOptions,
       options?.streamCallbacks,
     );
-    parsed = parseAdaptiveTurnJson(adaptiveResult.content);
-    if (!hasUsableAdaptiveTurn(parsed)) {
-      try {
-        const retryResult = await retryAdaptiveCompletionAsJson(
-          provider,
-          adaptiveMessages,
-          adaptiveOptions,
-        );
-        const retryParsed = parseAdaptiveTurnJson(retryResult.content);
-        if (hasUsableAdaptiveTurn(retryParsed)) {
-          parsed = retryParsed;
-        }
-      } catch (retryErr) {
-        console.warn("client-intake follow-up JSON retry failed", {
-          linkId: link.id,
-          message: retryErr instanceof Error ? retryErr.message : String(retryErr),
-        });
-      }
-    }
+    parsed = await parseOrRetryAdaptiveTurn({
+      provider,
+      messages: adaptiveMessages,
+      options: adaptiveOptions,
+      rawContent: adaptiveResult.content,
+    });
     intakeTiming.adaptiveMs = Date.now() - adaptiveStarted;
   }
 
-  const nextCoverage = {
-    answeredQuestionIds: [
-      ...new Set([...answeredIds, ...(parsed.coverage?.answeredQuestionIds ?? [])]),
-    ],
-    missingCategories: parsed.coverage?.missingCategories ?? [],
-  };
-
-  const fallbackQuestions = catalogFallbackQuestions(
+  const {
+    complete,
+    nextQuestions: nextQuestionsResolved,
+    nextCoverage,
+    assistantMessage,
+    spokenMessage,
+  } = resolveAdaptiveTurnState({
+    parsed,
     catalog,
-    nextCoverage.answeredQuestionIds,
-  );
-  const allCatalogCovered =
-    catalog.length > 0 &&
-    catalog.every((q) => nextCoverage.answeredQuestionIds.includes(q.id));
-  const preliminaryComplete = Boolean(parsed.complete) || allCatalogCovered;
-  const nextQuestionsResolved = normalizeNextQuestions(
-    parsed.nextQuestions,
-    fallbackQuestions,
-    preliminaryComplete,
-    nextCoverage.answeredQuestionIds,
-  );
+    answeredIds,
+  });
 
   const factsToAdd = (parsed.suggestedFacts ?? [])
     .filter((f) => typeof f.statement === "string" && f.statement.trim())
@@ -510,8 +467,6 @@ async function runStandaloneClientIntakeTurn(
     });
   }
 
-  const complete =
-    preliminaryComplete || (nextQuestionsResolved.length === 0 && allCatalogCovered);
   const phase = complete ? "complete" : "active";
   const evidenceNeeds = parsed.evidenceRequests ?? [];
 
@@ -524,13 +479,6 @@ async function runStandaloneClientIntakeTurn(
     }
     pendingCasePrefill = null;
   }
-
-  const { assistantMessage, spokenMessage } = resolveAssistantMessages({
-    assistantMessage: parsed.assistantMessage,
-    spokenMessage: parsed.spokenMessage ?? parsed.spokenVariant ?? null,
-    complete,
-    nextQuestions: nextQuestionsResolved,
-  });
 
   messages.push({ role: "assistant", content: assistantMessage });
 

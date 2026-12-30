@@ -8,6 +8,7 @@ export type PublicIntakeTurnPayload = {
 /** Client-safe validation before persistence / model calls. */
 export function publicIntakeTurnValidationError(
   input: PublicIntakeTurnPayload,
+  options?: { hasPriorNarrative?: boolean },
 ): string | null {
   const narrative = input.narrative?.trim();
   const answer = input.answer
@@ -19,6 +20,10 @@ export function publicIntakeTurnValidationError(
 
   if (!narrative && !answer) {
     return "Send a narrative or an answer to continue.";
+  }
+
+  if (options?.hasPriorNarrative) {
+    return null;
   }
 
   const voiceNarrative = Boolean(input.fromVoice);

@@ -1,6 +1,11 @@
 import type { ChatMessage, CompletionOptions, IAiProvider } from "../ai/provider-config.ts";
 import { withAiCompletionRetry } from "../ai/completion-retry.ts";
 import { StreamingJsonStringFieldExtractor } from "../ai/stream-json-field.ts";
+import {
+  hasUsableAdaptiveTurn,
+  parseAdaptiveTurnJson,
+  type AdaptiveTurnParsed,
+} from "./parse-adaptive-turn.ts";
 
 export type AdaptiveStreamCallbacks = {
   onAssistantDelta?: (delta: string) => void;
@@ -19,7 +24,11 @@ export async function generateAdaptiveCompletion(
   streamCallbacks?: AdaptiveStreamCallbacks,
 ): Promise<{ content: string }> {
   if (!streamCallbacks?.onAssistantDelta && !streamCallbacks?.onAssistantComplete) {
-    return provider.generateCompletion(messages, options);
+    const res = await provider.generateCompletion(messages, options);
+    if (!res.content.trim()) {
+      throw new Error("Model returned an empty response.");
+    }
+    return res;
   }
 
   let emittedAnyDelta = false;
@@ -27,7 +36,11 @@ export async function generateAdaptiveCompletion(
   return withAiCompletionRetry(async () => {
     // If a prior attempt already streamed text to the client, do not duplicate deltas.
     if (emittedAnyDelta) {
-      return provider.generateCompletion(messages, options);
+      const res = await provider.generateCompletion(messages, options);
+      if (!res.content.trim()) {
+        throw new Error("Model returned an empty response.");
+      }
+      return res;
     }
 
     const extractor = new StreamingJsonStringFieldExtractor("assistantMessage", {
@@ -48,10 +61,13 @@ export async function generateAdaptiveCompletion(
 
     if (!content.trim()) {
       const fallback = await provider.generateCompletion(messages, options);
-      if (fallback.content.trim() && !emittedAnyDelta) {
-        extractor.push(fallback.content);
+      if (fallback.content.trim()) {
+        if (!emittedAnyDelta) {
+          extractor.push(fallback.content);
+        }
+        return fallback;
       }
-      return fallback;
+      throw new Error("Model returned an empty response.");
     }
 
     return { content };
@@ -77,6 +93,37 @@ export async function retryAdaptiveCompletionAsJson(
   ];
   return provider.generateCompletion(retryMessages, {
     ...options,
+    temperature: Math.min(options.temperature ?? 0.25, 0.2),
     maxTokens: Math.max(options.maxTokens ?? 4096, 4096),
   });
+}
+
+/**
+ * Parses an adaptive turn completion, retrying once with an explicit strict-JSON
+ * nudge if the first output contained no usable fields, and throwing a SyntaxError
+ * if both attempts remain unreadable (so callers never persist a broken turn).
+ */
+export async function parseOrRetryAdaptiveTurn(input: {
+  provider: IAiProvider;
+  messages: ChatMessage[];
+  options: CompletionOptions;
+  rawContent: string;
+}): Promise<AdaptiveTurnParsed> {
+  const initial = parseAdaptiveTurnJson(input.rawContent);
+  if (hasUsableAdaptiveTurn(initial)) {
+    return initial;
+  }
+
+  const retryResult = await retryAdaptiveCompletionAsJson(
+    input.provider,
+    input.messages,
+    input.options,
+  );
+
+  const retried = parseAdaptiveTurnJson(retryResult.content);
+  if (hasUsableAdaptiveTurn(retried)) {
+    return retried;
+  }
+
+  throw new SyntaxError("Adaptive intake model returned an unreadable response.");
 }
