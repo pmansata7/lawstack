@@ -6,15 +6,34 @@ export type PublicIntakeSyncMeta = {
   transcript?: Array<{ role: "user" | "assistant"; text: string }>;
 };
 
-/** True when the server likely already applied a turn (safe to skip POST retry). */
-export function publicIntakeMetaShowsAppliedTurn(meta: PublicIntakeSyncMeta): boolean {
-  const hasUserTurn = (meta.transcript ?? []).some((entry) => entry.role === "user");
-  return (
-    hasUserTurn ||
-    (meta.pendingQuestions ?? []).length > 0 ||
-    (meta.progress ?? 0) > 0 ||
-    meta.complete
-  );
+export type PublicIntakePendingTurn = {
+  narrative?: string;
+  answer?: { questionId: string; answer: string };
+};
+
+/**
+ * True when synced meta already contains this specific submit payload (lost-response recovery).
+ */
+export function publicIntakeMetaReflectsPendingTurn(
+  meta: PublicIntakeSyncMeta,
+  turn: PublicIntakePendingTurn,
+): boolean {
+  const userLines = (meta.transcript ?? [])
+    .filter((entry) => entry.role === "user")
+    .map((entry) => entry.text.trim())
+    .filter(Boolean);
+
+  const narrative = turn.narrative?.trim();
+  if (narrative) {
+    return userLines.some((line) => line === narrative);
+  }
+
+  const answerText = turn.answer?.answer.trim();
+  if (answerText) {
+    return userLines.some((line) => line === answerText);
+  }
+
+  return false;
 }
 
 export function turnPayloadFromPublicIntakeMeta(meta: PublicIntakeSyncMeta) {

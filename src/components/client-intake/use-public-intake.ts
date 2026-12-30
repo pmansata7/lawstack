@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import type { IntakeTranscriptEntry } from "@/lib/client-intake/transcript";
 import { publicIntakeFetchErrorMessage } from "@/lib/client-intake/public-intake-fetch";
 import {
-  publicIntakeMetaShowsAppliedTurn,
+  publicIntakeMetaReflectsPendingTurn,
   turnPayloadFromPublicIntakeMeta,
 } from "@/lib/client-intake/public-intake-sync";
 
@@ -103,7 +103,7 @@ export function usePublicIntake(token: string) {
             if (syncRes?.ok) {
               const syncBody = await syncRes.json().catch(() => ({}));
               const syncedMeta = syncBody.meta as IntakeMeta | undefined;
-              if (syncedMeta && publicIntakeMetaShowsAppliedTurn(syncedMeta)) {
+              if (syncedMeta && publicIntakeMetaReflectsPendingTurn(syncedMeta, turnBody)) {
                 return turnPayloadFromPublicIntakeMeta(syncedMeta);
               }
             }
