@@ -43,6 +43,7 @@ export async function GET(req: NextRequest) {
 
   const origin = req.nextUrl.origin;
   const slug = org.intakeSlug;
+  const voiceEnabled = await isTwilioVoiceConfigured();
 
   return NextResponse.json({
     organization: {
@@ -60,8 +61,8 @@ export async function GET(req: NextRequest) {
           ? firmIntakeAbsoluteUrl(slug, origin)
           : null,
       voice: {
-        enabled: isTwilioVoiceConfigured(),
-        phoneNumber: getTwilioPhoneNumber(),
+        enabled: voiceEnabled,
+        phoneNumber: voiceEnabled ? await getTwilioPhoneNumber() : null,
       },
     },
     canEdit: canEditOrganizationDetails(session.role, session.isSuperAdmin),

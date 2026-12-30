@@ -102,11 +102,12 @@ export async function listClientIntakeInboxLinks(
   return rows.map((row) => serializeInboxLink(row, origin));
 }
 
-export function clientIntakeInboxVoicePayload() {
+export async function clientIntakeInboxVoicePayload() {
+  const enabled = await isTwilioVoiceConfigured();
   return {
     voice: {
-      enabled: isTwilioVoiceConfigured(),
-      phoneNumber: getTwilioPhoneNumber(),
+      enabled,
+      phoneNumber: enabled ? await getTwilioPhoneNumber() : null,
     },
   };
 }

@@ -36,16 +36,19 @@ type VoiceSessionState = {
   awaitingPin?: boolean;
 };
 
-function gatherUrl(token: string | null, phase: "speech" | "pin"): string | null {
-  const base = getTwilioWebhookBaseUrl();
+async function gatherUrl(
+  token: string | null,
+  phase: "speech" | "pin",
+): Promise<string | null> {
+  const base = await getTwilioWebhookBaseUrl();
   if (!base) return null;
   const qs = new URLSearchParams({ phase });
   if (token) qs.set("token", token);
   return `${base}/api/twilio/voice/intake?${qs.toString()}`;
 }
 
-function redirectUrl(token: string): string | null {
-  const base = getTwilioWebhookBaseUrl();
+async function redirectUrl(token: string): Promise<string | null> {
+  const base = await getTwilioWebhookBaseUrl();
   if (!base) return null;
   return `${base}/api/twilio/voice/intake?token=${encodeURIComponent(token)}`;
 }
@@ -76,8 +79,8 @@ function appendGoodbyeForHangup(spoken: string): string {
   return /\bgoodbye[.!]?\s*$/i.test(spoken) ? spoken : `${spoken} Goodbye.`;
 }
 
-async function usePlatformTtsPlayback(): Promise<boolean> {
-  if (!canSignTwilioVoicePlaybackUrls()) return false;
+async function resolvePlatformTtsPlayback(): Promise<boolean> {
+  if (!(await canSignTwilioVoicePlaybackUrls())) return false;
   const env = await getEffectivePlatformEnv();
   return resolveIntakeTtsProvider(env) !== null;
 }
@@ -90,7 +93,7 @@ export async function handleTwilioIntakeWebhook(input: {
   digits?: string | null;
 }): Promise<string> {
   const response = new twilio.twiml.VoiceResponse();
-  const usePlayback = await usePlatformTtsPlayback();
+  const usePlayback = await resolvePlatformTtsPlayback();
 
   if (input.phase === "pin" || (!input.token?.trim() && input.phase === "start")) {
     if (input.digits) {
@@ -98,27 +101,29 @@ export async function handleTwilioIntakeWebhook(input: {
       const link = await getClientIntakeLinkByVoicePin(raw);
       const err = link ? clientIntakeLinkError(link) : "not_found";
       if (!link || err === "not_found" || err === "revoked" || err === "expired") {
-        twilioSpeak(response, intakeErrorSpeech("That code was not recognized."), usePlayback);
-        response.redirect({ method: "POST" }, gatherUrl(null, "pin") ?? "");
+        await twilioSpeak(response, intakeErrorSpeech("That code was not recognized."), usePlayback);
+        response.redirect({
+          method: "POST",
+        }, (await gatherUrl(null, "pin")) ?? "");
         return twimlXml(response);
       }
-      const target = redirectUrl(link.token);
+      const target = await redirectUrl(link.token);
       if (target) {
         response.redirect({ method: "POST" }, target);
       } else {
-        twilioSpeak(response, "Phone intake is not configured. Goodbye.", usePlayback);
+        await twilioSpeak(response, "Phone intake is not configured. Goodbye.", usePlayback);
         response.hangup();
       }
       return twimlXml(response);
     }
 
-    const pinUrl = gatherUrl(null, "pin");
+    const pinUrl = await gatherUrl(null, "pin");
     if (!pinUrl) {
-      twilioSpeak(response, "Phone intake is not available. Goodbye.", usePlayback);
+      await twilioSpeak(response, "Phone intake is not available. Goodbye.", usePlayback);
       response.hangup();
       return twimlXml(response);
     }
-    twilioSpeak(response, intakePinPromptSpeech(), usePlayback);
+    await twilioSpeak(response, intakePinPromptSpeech(), usePlayback);
     const gather = response.gather({
       input: ["dtmf"],
       finishOnKey: "#",
@@ -127,28 +132,29 @@ export async function handleTwilioIntakeWebhook(input: {
       action: pinUrl,
       method: "POST",
     });
-    twilioSpeak(gather, "Enter your six digit code now.", usePlayback);
+    await twilioSpeak(gather, "Enter your six digit code now.", usePlayback);
     response.redirect({ method: "POST" }, pinUrl);
     return twimlXml(response);
   }
 
   const link = await resolveLinkFromToken(input.token);
   if (!link) {
-    twilioSpeak(response, "This intake link is not available. Goodbye.", usePlayback);
+    await twilioSpeak(response, "This intake link is not available. Goodbye.", usePlayback);
     response.hangup();
     return twimlXml(response);
   }
 
   const completedErr = clientIntakeLinkError(link);
   if (completedErr === "completed") {
-    twilioSpeak(response, intakeCompleteSpeech(), usePlayback);
+    await twilioSpeak(response, intakeCompleteSpeech(), usePlayback);
     response.hangup();
     return twimlXml(response);
   }
 
-  const speechUrl = gatherUrl(link.token, "speech");
-  if (!speechUrl || !isTwilioVoiceConfigured()) {
-    twilioSpeak(response, "Phone intake is not configured. Goodbye.", usePlayback);
+  const speechUrl = await gatherUrl(link.token, "speech");
+  const twilioReady = await isTwilioVoiceConfigured();
+  if (!speechUrl || !twilioReady) {
+    await twilioSpeak(response, "Phone intake is not configured. Goodbye.", usePlayback);
     response.hangup();
     return twimlXml(response);
   }
@@ -156,7 +162,7 @@ export async function handleTwilioIntakeWebhook(input: {
   if (input.phase === "speech") {
     const utterance = input.speechResult?.trim();
     if (!utterance) {
-      twilioSpeak(response, intakeNoSpeechHeard(), usePlayback);
+      await twilioSpeak(response, intakeNoSpeechHeard(), usePlayback);
       response.redirect({ method: "POST" }, speechUrl);
       return twimlXml(response);
     }
@@ -182,14 +188,14 @@ export async function handleTwilioIntakeWebhook(input: {
     }
 
     if (!turnResult.ok) {
-      twilioSpeak(response, intakeErrorSpeech(turnResult.error), usePlayback);
+      await twilioSpeak(response, intakeErrorSpeech(turnResult.error), usePlayback);
       response.redirect({ method: "POST" }, speechUrl);
       return twimlXml(response);
     }
 
     if (turnResult.complete) {
       const spoken = turnResult.spokenMessage?.trim();
-      twilioSpeak(
+      await twilioSpeak(
         response,
         spoken
           ? clampForSpeech(appendGoodbyeForHangup(spoken), 1500)
@@ -220,7 +226,7 @@ export async function handleTwilioIntakeWebhook(input: {
       1500,
     );
 
-    twilioSpeak(response, prompt, usePlayback);
+    await twilioSpeak(response, prompt, usePlayback);
     const gather = response.gather({
       input: ["speech"],
       speechTimeout: "auto",
@@ -228,7 +234,7 @@ export async function handleTwilioIntakeWebhook(input: {
       action: speechUrl,
       method: "POST",
     });
-    twilioSpeak(gather, "Please speak after the tone.", usePlayback);
+    await twilioSpeak(gather, "Please speak after the tone.", usePlayback);
     response.redirect({ method: "POST" }, speechUrl);
     return twimlXml(response);
   }
@@ -252,7 +258,7 @@ export async function handleTwilioIntakeWebhook(input: {
     select: { id: true },
   });
 
-  twilioSpeak(response, firstQuestion, usePlayback);
+  await twilioSpeak(response, firstQuestion, usePlayback);
   const gather = response.gather({
     input: ["speech"],
     speechTimeout: "auto",
@@ -260,7 +266,7 @@ export async function handleTwilioIntakeWebhook(input: {
     action: speechUrl,
     method: "POST",
   });
-  twilioSpeak(gather, "Please speak after the tone.", usePlayback);
+  await twilioSpeak(gather, "Please speak after the tone.", usePlayback);
   response.redirect({ method: "POST" }, speechUrl);
   return twimlXml(response);
 }

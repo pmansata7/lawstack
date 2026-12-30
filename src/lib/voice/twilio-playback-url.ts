@@ -1,25 +1,33 @@
 import "server-only";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { getTwilioWebhookBaseUrl } from "@/lib/client-intake/voice-config";
+import { getEffectivePlatformEnv } from "@/lib/ai/platform-config";
+import { getTwilioWebhookBaseUrlFromEnv } from "@/lib/client-intake/voice-config";
 const PLAYBACK_TTL_MS = 10 * 60 * 1000;
 const MAX_PLAYBACK_CHARS = 1_500;
 
-function twilioSigningSecret(): string | null {
-  return process.env.TWILIO_AUTH_TOKEN?.trim() || null;
+async function twilioSigningSecret(): Promise<string | null> {
+  const env = await getEffectivePlatformEnv();
+  return env.TWILIO_AUTH_TOKEN?.trim() || null;
 }
 
-export function canSignTwilioVoicePlaybackUrls(): boolean {
-  return Boolean(getTwilioWebhookBaseUrl() && twilioSigningSecret());
+export async function canSignTwilioVoicePlaybackUrls(): Promise<boolean> {
+  const env = await getEffectivePlatformEnv();
+  return Boolean(
+    getTwilioWebhookBaseUrlFromEnv(env) && env.TWILIO_AUTH_TOKEN?.trim(),
+  );
 }
 
 function signPayload(payload: string, secret: string): string {
   return createHmac("sha256", secret).update(payload).digest("base64url");
 }
 
-export function buildTwilioVoicePlaybackUrl(text: string): string | null {
-  const base = getTwilioWebhookBaseUrl();
-  const secret = twilioSigningSecret();
+export async function buildTwilioVoicePlaybackUrl(
+  text: string,
+): Promise<string | null> {
+  const env = await getEffectivePlatformEnv();
+  const base = getTwilioWebhookBaseUrlFromEnv(env);
+  const secret = env.TWILIO_AUTH_TOKEN?.trim() || null;
   const trimmed = text.replace(/\s+/g, " ").trim();
   if (!base || !secret || !trimmed) {
     return null;
@@ -33,10 +41,10 @@ export function buildTwilioVoicePlaybackUrl(text: string): string | null {
   return `${base}/api/twilio/voice/playback?${qs.toString()}`;
 }
 
-export function verifyTwilioVoicePlaybackQuery(
+export async function verifyTwilioVoicePlaybackQuery(
   params: URLSearchParams,
-): string | null {
-  const secret = twilioSigningSecret();
+): Promise<string | null> {
+  const secret = await twilioSigningSecret();
   const exp = params.get("e");
   const encoded = params.get("t");
   const sig = params.get("s");

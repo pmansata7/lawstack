@@ -34,7 +34,7 @@ function hookErrorResponse(status: number, message: string) {
  *   Secret: SUPABASE_AUTH_HOOK_SECRET (v1,whsec_...)
  */
 export async function POST(request: NextRequest) {
-  const hookSecret = getSupabaseAuthHookSecret();
+  const hookSecret = await getSupabaseAuthHookSecret();
   if (!hookSecret) {
     console.error("[auth/send-email] SUPABASE_AUTH_HOOK_SECRET is not set.");
     return hookErrorResponse(
@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (!isResendConfigured()) {
+  if (!(await isResendConfigured())) {
     console.error("[auth/send-email] RESEND_API_KEY is not set.");
     return hookErrorResponse(
       500,

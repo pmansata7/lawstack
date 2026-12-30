@@ -147,18 +147,29 @@ const EDITABLE_AI_KEY_ROWS: Array<{
     description:
       "Optional AWS IAM credentials for running Claude or Llama inside your AWS account.",
   },
-];
-
-const ENV_ONLY_SERVICE_ROWS: Array<{
-  key: "resend" | "twilio";
-  label: string;
-  envVar: string;
-}> = [
-  { key: "resend", label: "Resend Email", envVar: "RESEND_API_KEY" },
+  {
+    key: "resend",
+    label: "Resend (transactional email)",
+    envVar: "RESEND_API_KEY",
+    placeholder: "re_...",
+    description:
+      "Sends client intake invites, auth hook mail, and other platform email.",
+  },
   {
     key: "twilio",
-    label: "Twilio Voice Intake",
+    label: "Twilio (phone intake)",
     envVar: "TWILIO_ACCOUNT_SID / AUTH_TOKEN",
+    placeholder: "AC...",
+    description:
+      "Powers client intake by phone. Pair with the Twilio number and webhook base URL below.",
+  },
+  {
+    key: "supabaseAuthHook",
+    label: "Supabase auth email hook",
+    envVar: "SUPABASE_AUTH_HOOK_SECRET",
+    placeholder: "v1,whsec_...",
+    description:
+      "Webhook signing secret from Supabase → Authentication → Hooks → Send Email.",
   },
 ];
 
@@ -230,6 +241,43 @@ export function AdminApiKeysPanel({
   const [awsRegion, setAwsRegion] = useState(
     initialPlatformEnv.awsRegion || "us-east-1",
   );
+  const [resendSecret, setResendSecret] = useState("");
+  const [twilioAccountSid, setTwilioAccountSid] = useState("");
+  const [twilioAuthToken, setTwilioAuthToken] = useState("");
+  const [supabaseAuthHookSecret, setSupabaseAuthHookSecret] = useState("");
+  const [intakeVoiceProvider, setIntakeVoiceProvider] = useState(
+    initialPlatformEnv.voice.voiceProvider ?? "",
+  );
+  const [intakeCartesiaModel, setIntakeCartesiaModel] = useState(
+    initialPlatformEnv.voice.cartesiaModel ?? "",
+  );
+  const [intakeCartesiaSttModel, setIntakeCartesiaSttModel] = useState(
+    initialPlatformEnv.voice.cartesiaSttModel ?? "",
+  );
+  const [intakeCartesiaVoiceId, setIntakeCartesiaVoiceId] = useState(
+    initialPlatformEnv.voice.cartesiaVoiceId ?? "",
+  );
+  const [intakeCartesiaApiVersion, setIntakeCartesiaApiVersion] = useState(
+    initialPlatformEnv.voice.cartesiaApiVersion ?? "",
+  );
+  const [intakeOpenAiTtsModel, setIntakeOpenAiTtsModel] = useState(
+    initialPlatformEnv.voice.openAiTtsModel ?? "",
+  );
+  const [intakeOpenAiTtsVoice, setIntakeOpenAiTtsVoice] = useState(
+    initialPlatformEnv.voice.openAiTtsVoice ?? "",
+  );
+  const [emailFrom, setEmailFrom] = useState(
+    initialPlatformEnv.email.from ?? "",
+  );
+  const [emailReplyTo, setEmailReplyTo] = useState(
+    initialPlatformEnv.email.replyTo ?? "",
+  );
+  const [twilioPhoneNumber, setTwilioPhoneNumber] = useState(
+    initialPlatformEnv.twilio.phoneNumber ?? "",
+  );
+  const [twilioWebhookBaseUrl, setTwilioWebhookBaseUrl] = useState(
+    initialPlatformEnv.twilio.webhookBaseUrl ?? "",
+  );
   const [showPlatformSecret, setShowPlatformSecret] = useState(false);
   const [savingPlatform, setSavingPlatform] = useState(false);
 
@@ -296,6 +344,9 @@ export function AdminApiKeysPanel({
     openrouterSecret.trim(),
     anthropicSecret.trim(),
     awsAccessKeyId.trim() || awsSecretAccessKey.trim(),
+    resendSecret.trim(),
+    twilioAccountSid.trim() || twilioAuthToken.trim(),
+    supabaseAuthHookSecret.trim(),
   ].filter(Boolean).length;
 
   const clearDraftPlatformSecrets = () => {
@@ -305,6 +356,10 @@ export function AdminApiKeysPanel({
     setAnthropicSecret("");
     setAwsAccessKeyId("");
     setAwsSecretAccessKey("");
+    setResendSecret("");
+    setTwilioAccountSid("");
+    setTwilioAuthToken("");
+    setSupabaseAuthHookSecret("");
     setShowPlatformSecret(false);
   };
 
@@ -321,6 +376,10 @@ export function AdminApiKeysPanel({
             clearOpenrouterSecret: clearAction.slot === "openrouter",
             clearAnthropicSecret: clearAction.slot === "anthropic",
             clearBedrockCredentials: clearAction.slot === "bedrock",
+            clearResendSecret: clearAction.slot === "resend",
+            clearTwilioCredentials: clearAction.slot === "twilio",
+            clearSupabaseAuthHookSecret:
+              clearAction.slot === "supabaseAuthHook",
           }
         : {
             defaultProvider: platformProvider,
@@ -334,6 +393,21 @@ export function AdminApiKeysPanel({
             awsAccessKeyId: awsAccessKeyId.trim() || undefined,
             awsSecretAccessKey: awsSecretAccessKey.trim() || undefined,
             awsRegion: awsRegion.trim() || undefined,
+            resendSecret: resendSecret.trim() || undefined,
+            twilioAccountSid: twilioAccountSid.trim() || undefined,
+            twilioAuthToken: twilioAuthToken.trim() || undefined,
+            supabaseAuthHookSecret: supabaseAuthHookSecret.trim() || undefined,
+            intakeVoiceProvider: intakeVoiceProvider.trim() || null,
+            intakeCartesiaModel: intakeCartesiaModel.trim() || null,
+            intakeCartesiaSttModel: intakeCartesiaSttModel.trim() || null,
+            intakeCartesiaVoiceId: intakeCartesiaVoiceId.trim() || null,
+            intakeCartesiaApiVersion: intakeCartesiaApiVersion.trim() || null,
+            intakeOpenAiTtsModel: intakeOpenAiTtsModel.trim() || null,
+            intakeOpenAiTtsVoice: intakeOpenAiTtsVoice.trim() || null,
+            emailFrom: emailFrom.trim() || null,
+            emailReplyTo: emailReplyTo.trim() || null,
+            twilioPhoneNumber: twilioPhoneNumber.trim() || null,
+            twilioWebhookBaseUrl: twilioWebhookBaseUrl.trim() || null,
           };
 
       const res = await fetch("/api/admin/api-keys", {
@@ -352,6 +426,17 @@ export function AdminApiKeysPanel({
       setPlatformProvider(nextPlatform.defaultProvider);
       setPlatformModel(nextPlatform.defaultModel ?? AUTO_MODEL_VALUE);
       setAwsRegion(nextPlatform.awsRegion || "us-east-1");
+      setIntakeVoiceProvider(nextPlatform.voice.voiceProvider ?? "");
+      setIntakeCartesiaModel(nextPlatform.voice.cartesiaModel ?? "");
+      setIntakeCartesiaSttModel(nextPlatform.voice.cartesiaSttModel ?? "");
+      setIntakeCartesiaVoiceId(nextPlatform.voice.cartesiaVoiceId ?? "");
+      setIntakeCartesiaApiVersion(nextPlatform.voice.cartesiaApiVersion ?? "");
+      setIntakeOpenAiTtsModel(nextPlatform.voice.openAiTtsModel ?? "");
+      setIntakeOpenAiTtsVoice(nextPlatform.voice.openAiTtsVoice ?? "");
+      setEmailFrom(nextPlatform.email.from ?? "");
+      setEmailReplyTo(nextPlatform.email.replyTo ?? "");
+      setTwilioPhoneNumber(nextPlatform.twilio.phoneNumber ?? "");
+      setTwilioWebhookBaseUrl(nextPlatform.twilio.webhookBaseUrl ?? "");
       clearDraftPlatformSecrets();
       setExpandedSlot(null);
 
@@ -579,11 +664,117 @@ export function AdminApiKeysPanel({
 
           <Separator />
 
+          <div className="space-y-3">
+            <p className="text-sm font-medium text-navy-950">
+              Voice, email &amp; Twilio settings
+            </p>
+            <p className="text-xs text-ink-600">
+              Non-secret options saved here override deployment environment
+              variables. Leave blank to use env defaults or built-in fallbacks.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="intake-voice-provider" className="text-xs">
+                  Voice provider override
+                </Label>
+                <Input
+                  id="intake-voice-provider"
+                  placeholder="cartesia or openai"
+                  value={intakeVoiceProvider}
+                  onChange={(e) => setIntakeVoiceProvider(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="intake-cartesia-model" className="text-xs">
+                  Cartesia TTS model
+                </Label>
+                <Input
+                  id="intake-cartesia-model"
+                  placeholder="sonic-3.5"
+                  value={intakeCartesiaModel}
+                  onChange={(e) => setIntakeCartesiaModel(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="intake-cartesia-stt" className="text-xs">
+                  Cartesia STT model
+                </Label>
+                <Input
+                  id="intake-cartesia-stt"
+                  placeholder="ink-whisper"
+                  value={intakeCartesiaSttModel}
+                  onChange={(e) => setIntakeCartesiaSttModel(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="intake-cartesia-voice-id" className="text-xs">
+                  Cartesia voice ID
+                </Label>
+                <Input
+                  id="intake-cartesia-voice-id"
+                  placeholder="UUID"
+                  value={intakeCartesiaVoiceId}
+                  onChange={(e) => setIntakeCartesiaVoiceId(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="email-from" className="text-xs">
+                  Email from
+                </Label>
+                <Input
+                  id="email-from"
+                  placeholder="Lawstack &lt;hello@yourdomain.com&gt;"
+                  value={emailFrom}
+                  onChange={(e) => setEmailFrom(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="email-reply-to" className="text-xs">
+                  Email reply-to
+                </Label>
+                <Input
+                  id="email-reply-to"
+                  placeholder="support@yourdomain.com"
+                  value={emailReplyTo}
+                  onChange={(e) => setEmailReplyTo(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="twilio-phone" className="text-xs">
+                  Twilio phone number (E.164)
+                </Label>
+                <Input
+                  id="twilio-phone"
+                  placeholder="+15551234567"
+                  value={twilioPhoneNumber}
+                  onChange={(e) => setTwilioPhoneNumber(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="twilio-webhook-base" className="text-xs">
+                  Twilio webhook base URL
+                </Label>
+                <Input
+                  id="twilio-webhook-base"
+                  placeholder="https://app.lawstack.com"
+                  value={twilioWebhookBaseUrl}
+                  onChange={(e) => setTwilioWebhookBaseUrl(e.target.value)}
+                />
+                <p className="text-[11px] text-ink-500">
+                  When empty, falls back to NEXT_PUBLIC_SITE_URL or the Vercel
+                  deployment host.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <Separator />
+
           {/* Editable AI Keys */}
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm font-medium text-navy-950">
-                AI Provider Keys
+                Provider &amp; integration keys
               </p>
               <span className="inline-flex items-center gap-1 text-xs text-ink-500">
                 <Lock className="h-3 w-3 shrink-0" />
@@ -605,10 +796,19 @@ export function AdminApiKeysPanel({
                         ? Boolean(openrouterSecret.trim())
                         : row.key === "anthropic"
                           ? Boolean(anthropicSecret.trim())
-                          : Boolean(
-                              awsAccessKeyId.trim() ||
-                                awsSecretAccessKey.trim(),
-                            );
+                          : row.key === "resend"
+                            ? Boolean(resendSecret.trim())
+                            : row.key === "twilio"
+                              ? Boolean(
+                                  twilioAccountSid.trim() ||
+                                    twilioAuthToken.trim(),
+                                )
+                              : row.key === "supabaseAuthHook"
+                                ? Boolean(supabaseAuthHookSecret.trim())
+                                : Boolean(
+                                    awsAccessKeyId.trim() ||
+                                      awsSecretAccessKey.trim(),
+                                  );
 
                 return (
                   <div
@@ -762,6 +962,67 @@ export function AdminApiKeysPanel({
                               />
                             </div>
                           </div>
+                        ) : row.key === "twilio" ? (
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <div className="space-y-1.5">
+                              <Label
+                                htmlFor="platform-twilio-sid"
+                                className="text-xs"
+                              >
+                                Twilio Account SID
+                              </Label>
+                              <Input
+                                id="platform-twilio-sid"
+                                type={showPlatformSecret ? "text" : "password"}
+                                placeholder="AC..."
+                                value={twilioAccountSid}
+                                onChange={(e) =>
+                                  setTwilioAccountSid(e.target.value)
+                                }
+                              />
+                            </div>
+                            <div className="space-y-1.5">
+                              <Label
+                                htmlFor="platform-twilio-token"
+                                className="text-xs"
+                              >
+                                Twilio Auth Token
+                              </Label>
+                              <div className="flex gap-2">
+                                <Input
+                                  id="platform-twilio-token"
+                                  type={
+                                    showPlatformSecret ? "text" : "password"
+                                  }
+                                  placeholder="••••••••••••"
+                                  value={twilioAuthToken}
+                                  onChange={(e) =>
+                                    setTwilioAuthToken(e.target.value)
+                                  }
+                                />
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="icon"
+                                  className="shrink-0"
+                                  aria-label={
+                                    showPlatformSecret
+                                      ? "Hide token"
+                                      : "Show token"
+                                  }
+                                  onClick={() =>
+                                    setShowPlatformSecret((prev) => !prev)
+                                  }
+                                >
+                                  {showPlatformSecret ? (
+                                    <EyeOff className="h-4 w-4" />
+                                  ) : (
+                                    <Eye className="h-4 w-4" />
+                                  )}
+                                </Button>
+                              </div>
+                            </div>
+                          </div>
                         ) : (
                           <div className="space-y-1.5">
                             <Label
@@ -786,7 +1047,11 @@ export function AdminApiKeysPanel({
                                       ? openaiSecret
                                       : row.key === "openrouter"
                                         ? openrouterSecret
-                                        : anthropicSecret
+                                        : row.key === "resend"
+                                          ? resendSecret
+                                          : row.key === "supabaseAuthHook"
+                                            ? supabaseAuthHookSecret
+                                            : anthropicSecret
                                 }
                                 onChange={(e) => {
                                   const val = e.target.value;
@@ -796,6 +1061,10 @@ export function AdminApiKeysPanel({
                                     setOpenaiSecret(val);
                                   } else if (row.key === "openrouter") {
                                     setOpenrouterSecret(val);
+                                  } else if (row.key === "resend") {
+                                    setResendSecret(val);
+                                  } else if (row.key === "supabaseAuthHook") {
+                                    setSupabaseAuthHookSecret(val);
                                   } else {
                                     setAnthropicSecret(val);
                                   }
@@ -856,43 +1125,12 @@ export function AdminApiKeysPanel({
 
           <Separator />
 
-          {/* Other deployment-only platform services */}
-          <div className="space-y-2">
-            <p className="text-xs font-medium text-ink-500">
-              Other Deployment Environment Integrations (managed via Vercel env
-              vars)
-            </p>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {ENV_ONLY_SERVICE_ROWS.map((row) => {
-                const configured = platformEnv.providers[row.key];
-                return (
-                  <div
-                    key={row.key}
-                    className="flex items-center justify-between gap-2 rounded-xl bg-surface/75 px-3.5 py-2.5"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-[13px] font-semibold text-navy-950">
-                        {row.label}
-                      </p>
-                      <p className="truncate font-mono text-[11px] text-ink-500">
-                        {row.envVar}
-                      </p>
-                    </div>
-                    <Badge
-                      variant={configured ? "secondary" : "outline"}
-                      className={
-                        configured
-                          ? "shrink-0 bg-success-500/12 text-success-500"
-                          : "shrink-0 text-ink-500"
-                      }
-                    >
-                      {configured ? "Configured" : "Not set"}
-                    </Badge>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          <p className="text-xs text-ink-500">
+            Keep on Vercel (infrastructure only): DATABASE_URL, DIRECT_URL,
+            NEXT_PUBLIC_SUPABASE_* , SUPABASE_SERVICE_ROLE_KEY,
+            API_KEY_ENCRYPTION_SECRET, NEXT_PUBLIC_SITE_URL, optional
+            CRON_SECRET.
+          </p>
         </CardContent>
       </Card>
 
