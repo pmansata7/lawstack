@@ -32,6 +32,10 @@ export type IntakeMeta = {
   caseTitle: string | null;
   documentUploadEnabled?: boolean;
   label: string | null;
+  clientName?: string | null;
+  clientEmail?: string | null;
+  clientPhone?: string | null;
+  contactComplete?: boolean;
   complete: boolean;
   progress: number;
   pendingQuestions: IntakeQuestion[];
@@ -51,6 +55,7 @@ export type PublicIntakeTurnResponse = {
   transcript?: IntakeTranscriptEntry[];
   meta?: IntakeMeta;
   error?: string;
+  code?: string;
 };
 
 export type UsePublicIntakeOptions = {
@@ -66,6 +71,7 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
   const [meta, setMeta] = useState<IntakeMeta | null>(initialMeta);
   const [loading, setLoading] = useState(!hasServerState);
   const [submitting, setSubmitting] = useState(false);
+  const [savingContact, setSavingContact] = useState(false);
   const [questions, setQuestions] = useState<IntakeQuestion[]>(
     initialMeta?.pendingQuestions ?? [],
   );
@@ -107,6 +113,64 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
       setLoading(false);
     })();
   }, [hasServerState, loadMeta]);
+
+  const saveContact = useCallback(
+    async (contact: { name: string; email: string; phone: string }) => {
+      setSavingContact(true);
+      setSubmitError(null);
+      try {
+        const res = await fetch(`/api/public/intake/${token}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(contact),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          fieldErrors?: Partial<Record<"name" | "email" | "phone", string>>;
+          meta?: IntakeMeta;
+        };
+        if (!res.ok) {
+          return {
+            ok: false as const,
+            error: data.error ?? "Could not save your contact details.",
+            fieldErrors: data.fieldErrors,
+          };
+        }
+        if (data.meta) {
+          setMeta(data.meta);
+          setQuestions(data.meta.pendingQuestions ?? []);
+          setComplete(Boolean(data.meta.complete));
+          setProgress(data.meta.progress ?? 0);
+          setEvidenceNeeds(data.meta.evidenceNeeds ?? []);
+          if (Array.isArray(data.meta.transcript)) {
+            setTranscript(data.meta.transcript);
+          }
+        } else {
+          setMeta((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  clientName: contact.name,
+                  clientEmail: contact.email,
+                  clientPhone: contact.phone,
+                  label: prev.label ?? contact.name,
+                  contactComplete: true,
+                }
+              : prev,
+          );
+        }
+        return { ok: true as const };
+      } catch (e) {
+        return {
+          ok: false as const,
+          error: publicIntakeFetchErrorMessage(e),
+        };
+      } finally {
+        setSavingContact(false);
+      }
+    },
+    [token],
+  );
 
   const submitTurn = useCallback(
     async (payload: {
@@ -209,7 +273,12 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
         }
 
         const data = (await res.json().catch(() => ({}))) as PublicIntakeTurnResponse;
-        if (!res.ok) throw new Error(data.error ?? "Could not save your answers");
+        if (!res.ok) {
+          if (data.code === "CONTACT_REQUIRED") {
+            setMeta((prev) => (prev ? { ...prev, contactComplete: false } : prev));
+          }
+          throw new Error(data.error ?? "Could not save your answers");
+        }
         return data;
       };
 
@@ -258,6 +327,7 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
     meta,
     loading,
     submitting,
+    savingContact,
     questions,
     complete,
     progress,
@@ -268,6 +338,7 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
     optimisticUserMessage,
     streamingAssistantMessage,
     loadMeta,
+    saveContact,
     submitTurn,
     setQuestions,
     setComplete,

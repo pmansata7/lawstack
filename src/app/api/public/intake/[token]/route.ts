@@ -5,7 +5,13 @@ import {
 } from "@/lib/client-intake/validate-link";
 import {
   getPublicIntakeMeta,
+  savePublicIntakeContact,
 } from "@/lib/client-intake/service";
+import {
+  CLIENT_CONTACT_REQUIRED_ERROR,
+  hasRequiredClientContact,
+  validateClientIntakeContact,
+} from "@/lib/client-intake/contact";
 import {
   executePublicIntakeTurn,
   getCompletedPublicIntakeResponse,
@@ -55,6 +61,50 @@ export async function GET(
   return NextResponse.json({ meta });
 }
 
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ token: string }> },
+) {
+  const { token } = await params;
+  const ip = clientIp(req);
+  const limit = checkRateLimit(`public-intake-contact:${token}:${ip}`, 30, 60_000);
+  if (!limit.allowed) {
+    return rateLimitedResponse(limit.retryAfterSec ?? 60);
+  }
+
+  const [link, body] = await Promise.all([
+    getClientIntakeLinkByToken(token),
+    req.json().catch(() => ({})),
+  ]);
+  const err = clientIntakeLinkError(link);
+  if (err === "not_found" || err === "revoked" || err === "expired" || !link) {
+    return NextResponse.json({ error: "This intake link is not available." }, { status: 404 });
+  }
+  if (err === "completed") {
+    return NextResponse.json(await getCompletedPublicIntakeResponse(link));
+  }
+
+  const validated = validateClientIntakeContact({
+    name: body?.name ?? body?.clientName,
+    email: body?.email ?? body?.clientEmail,
+    phone: body?.phone ?? body?.clientPhone,
+  });
+  if (!validated.ok) {
+    return NextResponse.json(
+      { error: validated.error, fieldErrors: validated.fieldErrors },
+      { status: 400 },
+    );
+  }
+
+  const updatedLink = await savePublicIntakeContact(link, validated.contact);
+  const meta = await getPublicIntakeMeta(updatedLink);
+  return NextResponse.json({
+    contact: validated.contact,
+    contactComplete: true,
+    meta,
+  });
+}
+
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ token: string }> },
@@ -81,6 +131,36 @@ export async function POST(
     return NextResponse.json(await getCompletedPublicIntakeResponse(link));
   }
 
+  let activeLink = link;
+  if (body?.contact && typeof body.contact === "object") {
+    const validatedContact = validateClientIntakeContact({
+      name: body.contact.name ?? body.contact.clientName,
+      email: body.contact.email ?? body.contact.clientEmail,
+      phone: body.contact.phone ?? body.contact.clientPhone,
+    });
+    if (!validatedContact.ok) {
+      return NextResponse.json(
+        {
+          error: validatedContact.error,
+          fieldErrors: validatedContact.fieldErrors,
+          code: "CONTACT_REQUIRED",
+        },
+        { status: 400 },
+      );
+    }
+    activeLink = await savePublicIntakeContact(activeLink, validatedContact.contact);
+  }
+
+  if (!hasRequiredClientContact(activeLink)) {
+    return NextResponse.json(
+      {
+        error: CLIENT_CONTACT_REQUIRED_ERROR,
+        code: "CONTACT_REQUIRED",
+      },
+      { status: 400 },
+    );
+  }
+
   const narrative =
     typeof body.narrative === "string" ? body.narrative.trim() : undefined;
   const answer =
@@ -103,7 +183,7 @@ export async function POST(
     Boolean(req.headers.get("accept")?.includes("text/event-stream"));
 
   if (!wantsStream) {
-    const result = await executePublicIntakeTurn(link, turnInput);
+    const result = await executePublicIntakeTurn(activeLink, turnInput);
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });
     }
@@ -152,7 +232,7 @@ export async function POST(
       };
 
       try {
-        const result = await executePublicIntakeTurn(link, turnInput, {
+        const result = await executePublicIntakeTurn(activeLink, turnInput, {
           streamCallbacks: {
             onAssistantDelta: (text) => send("delta", { text }),
             onAssistantComplete: (assistantMessage) =>

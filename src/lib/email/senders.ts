@@ -88,6 +88,9 @@ export async function sendClientIntakeCompletedEmail(params: {
   caseId: string;
   caseTitle: string;
   clientLabel?: string | null;
+  clientName?: string | null;
+  clientEmail?: string | null;
+  clientPhone?: string | null;
   firmName?: string | null;
   factsCount: number;
   timelineCount: number;
@@ -100,6 +103,9 @@ export async function sendClientIntakeCompletedEmail(params: {
     caseId: params.caseId,
     caseTitle: params.caseTitle,
     clientLabel: params.clientLabel,
+    clientName: params.clientName,
+    clientEmail: params.clientEmail,
+    clientPhone: params.clientPhone,
     firmName: params.firmName,
     factsCount: params.factsCount,
     timelineCount: params.timelineCount,

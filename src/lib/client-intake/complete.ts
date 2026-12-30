@@ -13,6 +13,7 @@ import {
 } from "@/lib/client-intake/types";
 import type { PartyRole } from "@prisma/client";
 import { sendClientIntakeCompletedEmail } from "@/lib/email/senders";
+import { formatClientContactFact } from "@/lib/client-intake/contact";
 
 function asPrefill(raw: unknown): ClientIntakePrefill | null {
   if (!raw || typeof raw !== "object") return null;
@@ -31,13 +32,25 @@ function asAccumulated(raw: unknown): AccumulatedClientIntake {
 
 function toFactsSuggestion(
   accumulated: AccumulatedClientIntake,
+  contactFact?: string | null,
 ): FactsIntakeSuggestion {
+  const facts = accumulated.facts.map((f) => ({
+    statement: f.statement,
+    date: f.date ?? undefined,
+    category: f.category,
+  }));
+  if (
+    contactFact &&
+    !facts.some((f) => f.statement.trim() === contactFact.trim())
+  ) {
+    facts.unshift({
+      statement: contactFact,
+      date: undefined,
+      category: "BACKGROUND",
+    });
+  }
   return {
-    facts: accumulated.facts.map((f) => ({
-      statement: f.statement,
-      date: f.date ?? undefined,
-      category: f.category,
-    })),
+    facts,
     timeline: accumulated.timeline.map((t) => ({
       date: t.date,
       title: t.title,
@@ -78,6 +91,9 @@ async function notifyAttorneyIntakeCompleted(params: {
       caseId: params.caseId,
       caseTitle: params.caseTitle,
       clientLabel: params.link.label,
+      clientName: params.link.clientName,
+      clientEmail: params.link.clientEmail,
+      clientPhone: params.link.clientPhone,
       firmName: org?.name ?? null,
       factsCount: params.accumulated.facts.length,
       timelineCount: params.accumulated.timeline.length,
@@ -109,9 +125,10 @@ export async function finalizeClientIntakeLink(
 ): Promise<{ caseId: string }> {
   const now = new Date();
   const accumulated = asAccumulated(link.accumulatedIntake);
+  const contactFact = formatClientContactFact(link);
 
   if (link.caseId) {
-    const [, existingCase] = await Promise.all([
+    const [, existingCase, existingContactFact] = await Promise.all([
       prisma.clientIntakeLink.update({
         where: { id: link.id },
         data: {
@@ -126,12 +143,30 @@ export async function finalizeClientIntakeLink(
         where: { id: link.caseId },
         select: { title: true },
       }),
+      contactFact
+        ? prisma.fact.findFirst({
+            where: { caseId: link.caseId, statement: contactFact },
+            select: { id: true },
+          })
+        : Promise.resolve(null),
     ]);
+
+    if (contactFact && !existingContactFact) {
+      await prisma.fact.create({
+        data: {
+          caseId: link.caseId,
+          statement: contactFact,
+          category: "BACKGROUND",
+          source: "Client intake contact form",
+        },
+        select: { id: true },
+      });
+    }
 
     scheduleAttorneyIntakeCompleted({
       link,
       caseId: link.caseId,
-      caseTitle: existingCase?.title ?? link.label ?? "Client Matter",
+      caseTitle: existingCase?.title ?? link.clientName ?? link.label ?? "Client Matter",
       accumulated,
       evidenceNeeds,
     });
@@ -147,6 +182,11 @@ export async function finalizeClientIntakeLink(
   const jurisdiction = prefill.jurisdiction;
   const claims = buildClaimsFromPrefill(prefill, jurisdiction);
   const partyRole = (prefill.partyRole ?? link.partyRole) as PartyRole;
+  const clientName = link.clientName?.trim() || null;
+  const resolvedPlaintiff =
+    prefill.plaintiff?.trim() || (partyRole === "PLAINTIFF" ? clientName : null);
+  const resolvedDefendant =
+    prefill.defendant?.trim() || (partyRole === "DEFENDANT" ? clientName : null);
 
   const newCase = await createCaseWithClaims({
     organizationId: link.organizationId,
@@ -157,8 +197,8 @@ export async function finalizeClientIntakeLink(
     jurisdiction,
     courtName: prefill.courtName || null,
     caseNumber: prefill.caseNumber || null,
-    plaintiff: prefill.plaintiff || null,
-    defendant: prefill.defendant || null,
+    plaintiff: resolvedPlaintiff,
+    defendant: resolvedDefendant,
     opposingParty: prefill.opposingParty || null,
     partyRole,
     guidedSmallClaims: prefill.courtType === "SMALL_CLAIMS",
@@ -166,6 +206,7 @@ export async function finalizeClientIntakeLink(
   });
 
   const hasAccumulated =
+    Boolean(contactFact) ||
     accumulated.facts.length > 0 ||
     accumulated.timeline.length > 0 ||
     accumulated.witnesses.length > 0 ||
@@ -175,7 +216,7 @@ export async function finalizeClientIntakeLink(
 
   await Promise.all([
     hasAccumulated
-      ? applyFactsIntakeSuggestion(newCase.id, toFactsSuggestion(accumulated))
+      ? applyFactsIntakeSuggestion(newCase.id, toFactsSuggestion(accumulated, contactFact))
       : Promise.resolve(),
     prisma.intakeSession.upsert({
       where: { caseId: newCase.id },

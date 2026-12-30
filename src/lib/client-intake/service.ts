@@ -46,6 +46,10 @@ import {
 } from "@/lib/adaptive-intake/stream-adaptive-completion";
 import { resolveAdaptiveTurnState } from "@/lib/adaptive-intake/resolve-turn-state";
 import { scheduleAfter } from "@/lib/server/schedule-after";
+import {
+  hasRequiredClientContact,
+  type ClientIntakeContact,
+} from "@/lib/client-intake/contact";
 
 function mergeAccumulated(
   base: AccumulatedClientIntake,
@@ -172,6 +176,7 @@ async function runFirstTurnAdaptiveAndCasePrefill(
   messages: ClientIntakeSessionMessage[],
   interimCatalog: ReturnType<typeof catalogForPrefill>,
   answeredIds: string[],
+  clientName?: string | null,
   streamCallbacks?: AdaptiveStreamCallbacks,
 ): Promise<{
   adaptiveContent: string;
@@ -187,6 +192,9 @@ async function runFirstTurnAdaptiveAndCasePrefill(
     { role: "system" as const, content: buildCaseIntakeSystemPrompt() },
     { role: "user" as const, content: buildCaseIntakeUserPrompt(narrativeTrim) },
   ];
+  const knownParties = clientName?.trim()
+    ? [`Client (${partyRole === "DEFENDANT" ? "Defendant" : "Plaintiff"}): ${clientName.trim()}`]
+    : undefined;
   const adaptiveMessages: ChatMessage[] = [
     {
       role: "system" as const,
@@ -202,6 +210,7 @@ async function runFirstTurnAdaptiveAndCasePrefill(
         priorMessages: messages,
         questionCatalog: interimCatalog,
         answeredIds,
+        knownParties,
       }),
     },
   ];
@@ -324,6 +333,7 @@ async function runStandaloneClientIntakeTurn(
       messages,
       interimCatalog,
       answeredIds,
+      link.clientName,
       options?.streamCallbacks,
     );
     intakeTiming.parallelFirstTurn = firstTurn.parallelFirstTurn;
@@ -381,8 +391,15 @@ async function runStandaloneClientIntakeTurn(
   let parsed = firstTurnParsed;
   if (!parsed) {
     const knownParties = [
-      prefill.plaintiff?.trim() ? `Plaintiff: ${prefill.plaintiff.trim()}` : null,
-      prefill.defendant?.trim() ? `Defendant: ${prefill.defendant.trim()}` : null,
+      link.clientName?.trim()
+        ? `Client (${(prefill.partyRole ?? link.partyRole) === "DEFENDANT" ? "Defendant" : "Plaintiff"}): ${link.clientName.trim()}`
+        : null,
+      prefill.plaintiff?.trim() && prefill.plaintiff.trim() !== link.clientName?.trim()
+        ? `Plaintiff: ${prefill.plaintiff.trim()}`
+        : null,
+      prefill.defendant?.trim() && prefill.defendant.trim() !== link.clientName?.trim()
+        ? `Defendant: ${prefill.defendant.trim()}`
+        : null,
       prefill.opposingParty?.trim() &&
       prefill.opposingParty.trim() !== prefill.defendant?.trim()
         ? `Opposing party: ${prefill.opposingParty.trim()}`
@@ -535,6 +552,22 @@ async function runStandaloneClientIntakeTurn(
   };
 }
 
+export async function savePublicIntakeContact(
+  link: ClientIntakeLink,
+  contact: ClientIntakeContact,
+): Promise<ClientIntakeLink> {
+  return prisma.clientIntakeLink.update({
+    where: { id: link.id },
+    data: {
+      clientName: contact.name,
+      clientEmail: contact.email,
+      clientPhone: contact.phone,
+      ...(link.label?.trim() ? {} : { label: contact.name }),
+      lastAccessedAt: new Date(),
+    },
+  });
+}
+
 export async function getPublicIntakeMeta(link: ClientIntakeLink) {
   const [withPin, voice, intakeAvailable, org, matter, intakeSession] =
     await Promise.all([
@@ -574,6 +607,10 @@ export async function getPublicIntakeMeta(link: ClientIntakeLink) {
     caseTitle,
     documentUploadEnabled,
     label: withPin.label,
+    clientName: withPin.clientName ?? null,
+    clientEmail: withPin.clientEmail ?? null,
+    clientPhone: withPin.clientPhone ?? null,
+    contactComplete: hasRequiredClientContact(withPin),
     status: withPin.status,
     phase: withPin.intakePhase,
     partyRole: withPin.partyRole,
