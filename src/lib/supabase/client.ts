@@ -1,8 +1,15 @@
 import { createBrowserClient } from "@supabase/ssr";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/types/database";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 
-export function createSupabaseBrowserClient() {
+let browserClient: SupabaseClient<Database> | null = null;
+
+export function createSupabaseBrowserClient(): SupabaseClient<Database> {
+  if (browserClient) {
+    return browserClient;
+  }
+
   const config = getSupabaseConfig();
   if (!config) {
     throw new Error(
@@ -10,5 +17,6 @@ export function createSupabaseBrowserClient() {
     );
   }
 
-  return createBrowserClient<Database>(config.url, config.anonKey);
+  browserClient = createBrowserClient<Database>(config.url, config.anonKey);
+  return browserClient;
 }

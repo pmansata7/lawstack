@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth/session-from-request";
+import { invalidateSessionUserCacheForOrg } from "@/lib/auth/build-session-user";
 import { prisma } from "@/lib/prisma";
 import {
   canEditOrganizationDetails,
@@ -43,6 +44,7 @@ export async function GET(req: NextRequest) {
 
   const origin = req.nextUrl.origin;
   const slug = org.intakeSlug;
+  const voiceEnabled = await isTwilioVoiceConfigured();
 
   return NextResponse.json({
     organization: {
@@ -60,8 +62,8 @@ export async function GET(req: NextRequest) {
           ? firmIntakeAbsoluteUrl(slug, origin)
           : null,
       voice: {
-        enabled: isTwilioVoiceConfigured(),
-        phoneNumber: getTwilioPhoneNumber(),
+        enabled: voiceEnabled,
+        phoneNumber: voiceEnabled ? await getTwilioPhoneNumber() : null,
       },
     },
     canEdit: canEditOrganizationDetails(session.role, session.isSuperAdmin),
@@ -103,6 +105,7 @@ export async function PATCH(req: NextRequest) {
         },
       },
     });
+    invalidateSessionUserCacheForOrg(updated.id);
 
     return NextResponse.json({
       organization: {

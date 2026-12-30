@@ -136,7 +136,9 @@ export function PublicIntakeVoicePanel({
   }>;
 }) {
   const Recognition = getSpeechRecognition();
-  const preferWhisper = Boolean(meta.voice?.ttsAvailable) && canUseMediaRecorder();
+  const preferWhisper =
+    Boolean(meta.voice?.sttAvailable ?? meta.voice?.ttsAvailable) &&
+    canUseMediaRecorder();
   const voiceInputAvailable = preferWhisper || Boolean(Recognition);
 
   const [listening, setListening] = useState(false);
@@ -489,7 +491,7 @@ export function PublicIntakeVoicePanel({
 
   return (
     <div className="space-y-5" aria-live="polite">
-      <div className="rounded-xl border border-navy-950/12 bg-white p-5">
+      <div className="rounded-2xl bg-paper p-5 ring-1 ring-navy-950/10 sm:p-6">
         <VoiceStatus
           listening={listening}
           transcribing={transcribing}
@@ -595,7 +597,7 @@ function VoiceControls({
     <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-2">
       <Button
         type="button"
-        className="h-11 w-full bg-navy-950 hover:bg-navy-900 sm:h-10 sm:w-auto"
+        className="intake-primary-btn w-full sm:w-auto"
         disabled={complete || submitting || listening}
         onClick={onListen}
         aria-label={

@@ -1,10 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { ensurePrismaEnv } from "./ensure-prisma-env.mjs";
-import {
-  BASELINE_MIGRATION,
-  getFailedMigrationToResolveAsApplied,
-  shouldResolveBaselineOnDeployFailure,
-} from "./vercel-build-helpers.mjs";
+import { runMigrateDeployWithRecovery } from "./prisma-migrate-deploy-recovery.mjs";
 
 ensurePrismaEnv();
 
@@ -35,48 +31,8 @@ function run(command, args, { inherit = true } = {}) {
   return result;
 }
 
-function runMigrateDeploy() {
-  let result = run("npx", ["prisma", "migrate", "deploy"], { inherit: false });
-  if (result.status === 0) {
-    return;
-  }
-
-  const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
-  if (shouldResolveBaselineOnDeployFailure(output)) {
-    console.warn(
-      `[vercel-build] P3005: production DB already has schema but no Prisma migration history. ` +
-        `Marking baseline "${BASELINE_MIGRATION}" as applied, then retrying deploy.`,
-    );
-    run("npx", ["prisma", "migrate", "resolve", "--applied", BASELINE_MIGRATION], {
-      inherit: false,
-    });
-    result = run("npx", ["prisma", "migrate", "deploy"], { inherit: false });
-    if (result.status === 0) {
-      return;
-    }
-  }
-
-  const retryOutput = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
-  const failedMigration = getFailedMigrationToResolveAsApplied(retryOutput);
-  if (failedMigration) {
-    console.warn(
-      `[vercel-build] P3009: "${failedMigration}" was already applied by supabase/migrations. ` +
-        `Marking it as applied, then retrying deploy.`,
-    );
-    run("npx", ["prisma", "migrate", "resolve", "--applied", failedMigration], {
-      inherit: false,
-    });
-    result = run("npx", ["prisma", "migrate", "deploy"], { inherit: false });
-    if (result.status === 0) {
-      return;
-    }
-  }
-
-  process.exit(result.status ?? 1);
-}
-
 if (process.env.VERCEL_ENV === "production") {
-  runMigrateDeploy();
+  runMigrateDeployWithRecovery(run, { logPrefix: "[vercel-build]" });
 }
 
 const build = run("npx", ["next", "build"]);

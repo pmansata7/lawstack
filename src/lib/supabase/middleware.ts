@@ -1,5 +1,4 @@
 import { createServerClient } from "@supabase/ssr";
-import type { User } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { redirectRootAuthCallback } from "@/lib/auth/redirect-auth-callback";
 import {
@@ -13,6 +12,10 @@ import {
   isSuperAdminPath,
 } from "@/lib/auth/super-admin";
 import { getSupabaseConfig } from "@/lib/supabase/config";
+import {
+  getVerifiedSupabaseClaims,
+  type VerifiedSupabaseUser,
+} from "@/lib/supabase/verify-claims";
 
 const protectedPaths = ["/dashboard", "/cases", "/settings", SUPER_ADMIN_PATH];
 /** Logged-in users are sent to the app from these paths (not signup — org may still be missing). */
@@ -21,7 +24,7 @@ const authPaths = ["/login", "/forgot-password"];
 async function finalizeSessionResponse(
   request: NextRequest,
   supabaseResponse: NextResponse,
-  middlewareUser: User | null,
+  middlewareUser: VerifiedSupabaseUser | null,
   pathname: string,
 ): Promise<NextResponse> {
   const requestHeaders = await forwardMiddlewareAuthHeaders(
@@ -73,7 +76,7 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.next({ request });
   }
 
-  let middlewareUser: User | null = null;
+  let middlewareUser: VerifiedSupabaseUser | null = null;
   let supabaseResponse = NextResponse.next({ request });
 
   const supabase = createServerClient(
@@ -101,9 +104,7 @@ export async function updateSession(request: NextRequest) {
   );
 
   try {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const user = await getVerifiedSupabaseClaims(supabase);
 
     middlewareUser = user;
     const isProtected = protectedPaths.some((p) => pathname.startsWith(p));

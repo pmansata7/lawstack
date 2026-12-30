@@ -47,12 +47,50 @@ The \`20990101000000_unknown_migration\` migration failed`;
     assert.equal(getFailedMigrationToResolveAsApplied(sample), null);
   });
 
-  it("ignores non-P3009 failures", () => {
+  it("ignores unrelated Prisma failures", () => {
     assert.equal(
       getFailedMigrationToResolveAsApplied(
         "Error: P1001 20261224120000_add_client_intake_links",
       ),
       null,
+    );
+  });
+
+  it("ignores P3018 without an already-exists DDL conflict", () => {
+    const sample = `Error: P3018
+Migration name: 20261230120000_platform_cartesia_api_key
+Database error:
+ERROR: permission denied for table platform_ai_config`;
+    assert.equal(getFailedMigrationToResolveAsApplied(sample), null);
+  });
+
+  it("ignores P3018 already-exists for migrations outside the allowlist", () => {
+    const sample = `Error: P3018
+Migration name: 20990101000000_unknown_migration
+Database error:
+ERROR: column "foo" of relation "bar" already exists`;
+    assert.equal(getFailedMigrationToResolveAsApplied(sample), null);
+  });
+
+  it("detects P3018 when Supabase DDL already applied (integrations admin)", () => {
+    const sample = `Error: P3018
+Migration name: 20261230140000_platform_integrations_admin
+Database error:
+ERROR: column "intake_voice_provider" of relation "platform_ai_config" already exists`;
+    assert.equal(
+      getFailedMigrationToResolveAsApplied(sample),
+      "20261230140000_platform_integrations_admin",
+    );
+  });
+
+  it("detects P3018 when Supabase DDL already applied (cartesia column)", () => {
+    const sample = `Error: P3018
+Migration name: 20261230120000_platform_cartesia_api_key
+Database error:
+ERROR: column "cartesia_api_key" of relation "platform_ai_config" already exists`;
+    assert.equal(
+      getFailedMigrationToResolveAsApplied(sample),
+      "20261230120000_platform_cartesia_api_key",
     );
   });
 });

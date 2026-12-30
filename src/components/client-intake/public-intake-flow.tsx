@@ -7,7 +7,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Loader2, CheckCircle2, Mic, PenLine } from "lucide-react";
 import { toast } from "sonner";
-import { Logo } from "@/components/brand/logo";
 import { usePublicIntake } from "@/components/client-intake/use-public-intake";
 import { PublicIntakeVoicePanel } from "@/components/client-intake/public-intake-voice-panel";
 import { PublicIntakeEvidenceUpload } from "@/components/client-intake/public-intake-evidence-upload";
@@ -18,7 +17,12 @@ import {
   startIntakeListenIfGestured,
 } from "@/lib/client-intake/intake-talk-gesture";
 import { PublicIntakeIntroPanel } from "@/components/client-intake/public-intake-intro-panel";
+import { PublicIntakeChrome } from "@/components/client-intake/public-intake-chrome";
+
 type IntakeMode = "type" | "talk";
+
+const INTAKE_TEXTAREA =
+  "intake-field resize-y text-base shadow-none md:text-[15px] min-h-[8.5rem]";
 
 export function PublicIntakeFlow({ token }: { token: string }) {
   const {
@@ -41,31 +45,38 @@ export function PublicIntakeFlow({ token }: { token: string }) {
 
   if (loading) {
     return (
-      <div className="flex min-h-[60vh] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-navy-800" />
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-navy-950 px-6">
+        <Loader2 className="h-9 w-9 animate-spin text-brand-400" aria-hidden />
+        <p className="text-sm font-medium text-white/70">Opening secure intake…</p>
       </div>
     );
   }
 
   if (unavailable || !meta) {
     return (
-      <div className="mx-auto max-w-lg px-6 py-24 text-center">
-        <h1 className="font-heading text-2xl font-semibold text-navy-950">Link unavailable</h1>
-        <p className="mt-3 text-sm text-ink-600">
-          This intake link may have expired or been revoked. Contact your attorney for a new link.
-        </p>
-      </div>
+      <PublicIntakeChrome firmName="Client intake">
+        <div className="intake-matter-sheet p-8 text-center sm:p-10">
+          <IntakeGoldBar />
+          <h1 className="heading-display mt-6 text-[22px]">Link unavailable</h1>
+          <p className="mt-3 text-[15px] leading-relaxed text-ink-600">
+            This intake link may have expired or been revoked. Contact your attorney for a new link.
+          </p>
+        </div>
+      </PublicIntakeChrome>
     );
   }
 
   if (meta.intakeAvailable === false && !meta.complete) {
     return (
-      <div className="mx-auto max-w-lg px-6 py-24 text-center">
-        <h1 className="font-heading text-2xl font-semibold text-navy-950">Intake unavailable</h1>
-        <p className="mt-3 text-sm text-ink-600">
-          Intake is temporarily unavailable. Please contact {meta.firmName} directly.
-        </p>
-      </div>
+      <PublicIntakeChrome firmName={meta.firmName}>
+        <div className="intake-matter-sheet p-8 text-center sm:p-10">
+          <IntakeGoldBar />
+          <h1 className="heading-display mt-6 text-[22px]">Intake unavailable</h1>
+          <p className="mt-3 text-[15px] leading-relaxed text-ink-600">
+            Intake is temporarily unavailable. Please contact {meta.firmName} directly.
+          </p>
+        </div>
+      </PublicIntakeChrome>
     );
   }
 
@@ -73,83 +84,67 @@ export function PublicIntakeFlow({ token }: { token: string }) {
   const showIntro = !complete;
 
   return (
-    <div className="relative min-h-dvh overflow-hidden bg-paper pb-[env(safe-area-inset-bottom)]">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 mx-auto h-[min(52vh,420px)] max-w-5xl bg-[radial-gradient(ellipse_at_top,rgba(29,95,204,0.05),rgba(19,43,86,0.02)_48%,transparent_78%)]"
-      />
+    <PublicIntakeChrome
+      firmName={meta.firmName}
+      aside={
+        showIntro ? (
+          <PublicIntakeIntroPanel
+            firmName={meta.firmName}
+            variant="dark"
+            collapsed={intakeStarted}
+          />
+        ) : undefined
+      }
+    >
+      {showIntro ? (
+        <PublicIntakeIntroPanel
+          firmName={meta.firmName}
+          collapsed={intakeStarted}
+          className="mb-8 lg:hidden"
+        />
+      ) : null}
 
-      <header className="relative border-b border-navy-950/8 bg-paper/80 pt-[env(safe-area-inset-top)] backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:px-6 sm:py-5">
-          <Logo />
-          <div className="flex min-w-0 max-w-[58%] items-center gap-2 sm:max-w-none sm:gap-3">
-            <span
-              className="truncate rounded-full bg-navy-950/[0.06] px-3 py-1.5 text-[12px] font-semibold text-navy-950 ring-1 ring-navy-950/[0.06] sm:max-w-[14rem]"
-              title={meta.firmName}
-            >
-              {meta.firmName}
-            </span>
-            <span className="hidden shrink-0 text-[11px] font-medium uppercase tracking-[0.14em] text-ink-500 sm:inline">
-              Secure intake
-            </span>
-          </div>
-        </div>
-      </header>
-
-      <main className="relative mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 lg:py-14">
-        <div
-          className={
-            showIntro
-              ? "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-start lg:gap-12 xl:gap-16"
-              : "mx-auto max-w-3xl"
-          }
-        >
-          {showIntro ? (
-            <PublicIntakeIntroPanel
-              firmName={meta.firmName}
-              collapsed={intakeStarted}
-              className="mb-10 lg:mb-0"
-            />
+      <div className="intake-matter-sheet">
+        <IntakeGoldBar />
+        <div className="p-5 sm:p-8 sm:pt-7">
+          <p className="section-kicker">Matter intake</p>
+          {!showIntro ? (
+            <p className="mt-2 text-sm font-medium text-ink-600">{meta.firmName}</p>
           ) : null}
+          <h1 className="heading-display mt-2 break-words text-[26px] leading-[1.1] sm:text-[32px]">
+            {meta.caseTitle ? `Tell us about ${meta.caseTitle}` : "Tell us what happened"}
+          </h1>
+          {meta.label ? (
+            <p className="mt-2 text-sm font-medium text-ink-600">For {meta.label}</p>
+          ) : null}
+          <p className="mt-3 max-w-xl text-[15px] leading-[1.65] text-ink-600 sm:mt-4">
+            Share at your own pace—type or talk. Everything stays with your legal team only.
+          </p>
 
-          <div className="surface-card-lg min-w-0 p-5 sm:p-7 lg:p-8">
-            {!showIntro ? (
-              <p className="text-sm font-medium text-ink-600">{meta.firmName}</p>
-            ) : null}
-            <h1
-              className={`break-words heading-display text-[24px] leading-[1.12] sm:text-[30px] ${
-                showIntro ? "" : "mt-2"
-              }`}
-            >
-              {meta.caseTitle ? `Tell us about ${meta.caseTitle}` : "Tell us what happened"}
-            </h1>
-            {meta.label && <p className="mt-2 text-sm text-ink-600">For {meta.label}</p>}
-            <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-ink-700 sm:mt-4">
-              Answer at your own pace—type or use Talk. Everything you share goes only to your legal
-              team.
-            </p>
-
-        <div className="mt-7 sm:mt-8">
-          <div className="flex items-center justify-between text-xs font-medium text-ink-600">
-            <span>Progress</span>
-            <span>{complete ? 100 : progress}%</span>
+          <div className="mt-7 border-y border-navy-950/[0.06] py-5 sm:mt-8">
+            <div className="flex items-end justify-between gap-4">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-500">
+                  Progress
+                </p>
+                <p className="mt-1 font-heading text-2xl font-semibold tabular-nums tracking-tight text-navy-950">
+                  {complete ? 100 : progress}
+                  <span className="text-base font-semibold text-ink-500">%</span>
+                </p>
+              </div>
+              <div className="h-2 max-w-[14rem] flex-1 overflow-hidden rounded-full bg-surface ring-1 ring-navy-950/[0.06]">
+                <div
+                  className="h-full rounded-full bg-brand-600 transition-[width] duration-300 ease-out"
+                  style={{ width: `${complete ? 100 : progress}%` }}
+                />
+              </div>
+            </div>
           </div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-navy-950/10">
-            <div
-              className="h-full bg-navy-900 transition-[width] duration-300 ease-out"
-              style={{ width: `${complete ? 100 : progress}%` }}
-            />
-          </div>
-        </div>
 
         {!complete && (
           <div className="mt-7 sm:mt-8">
-            <p className="text-sm font-medium text-navy-950">How would you like to respond?</p>
-            <div
-              className="mt-3 grid w-full grid-cols-2 rounded-xl border border-navy-950/12 bg-white p-1 sm:inline-flex sm:w-auto"
-              role="tablist"
-              aria-label="Intake input mode"
-            >
+            <p className="text-[13px] font-semibold text-navy-950">How would you like to respond?</p>
+            <div className="intake-mode-tabs mt-3" role="tablist" aria-label="Intake input mode">
               <ModeTab
                 active={mode === "talk"}
                 onClick={() => {
@@ -210,7 +205,7 @@ export function PublicIntakeFlow({ token }: { token: string }) {
             <Textarea
               id="client-narrative"
               rows={7}
-              className="resize-y border-navy-950/15 bg-white text-base shadow-none md:text-[15px]"
+              className={INTAKE_TEXTAREA}
               placeholder="Include key dates, names, amounts owed or damages, and what you want to achieve…"
               value={narrative}
               onChange={(e) => setNarrative(e.target.value)}
@@ -227,7 +222,7 @@ export function PublicIntakeFlow({ token }: { token: string }) {
             )}
             <Button
               type="button"
-              className="h-11 w-full bg-navy-950 hover:bg-navy-900 sm:h-10 sm:w-auto"
+              className="intake-primary-btn w-full sm:w-auto"
               disabled={submitting || narrative.trim().length < 20}
               onClick={() => {
                 void submitTurn({ narrative: narrative.trim() }).catch(() => {});
@@ -287,7 +282,7 @@ export function PublicIntakeFlow({ token }: { token: string }) {
                     )}
                     <Textarea
                       rows={3}
-                      className="border-navy-950/15 bg-white shadow-none"
+                      className="intake-field min-h-[5.5rem] shadow-none"
                       value={answers[q.id] ?? ""}
                       onChange={(e) =>
                         setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
@@ -302,7 +297,7 @@ export function PublicIntakeFlow({ token }: { token: string }) {
                 )}
                 <Button
                   type="button"
-                  className="h-11 w-full bg-navy-950 hover:bg-navy-900 sm:h-10 sm:w-auto"
+                  className="intake-primary-btn w-full sm:w-auto"
                   disabled={submitting}
                   onClick={() => {
                     const first = questions.find((q) => (answers[q.id] ?? "").trim());
@@ -324,14 +319,22 @@ export function PublicIntakeFlow({ token }: { token: string }) {
         )}
 
         {meta.documentUploadEnabled && !complete && (
-          <div className="mt-10 border-t border-navy-950/10 pt-10">
+          <div className="mt-10 border-t border-navy-950/[0.06] pt-10">
             <PublicIntakeEvidenceUpload token={token} />
           </div>
         )}
-          </div>
         </div>
-      </main>
-    </div>
+      </div>
+    </PublicIntakeChrome>
+  );
+}
+
+function IntakeGoldBar() {
+  return (
+    <div
+      aria-hidden
+      className="h-[3px] bg-[linear-gradient(90deg,#9a6b1f_0%,#d4a84a_45%,#9a6b1f_100%)]"
+    />
   );
 }
 
@@ -357,7 +360,7 @@ function TranscriptTypeReply({
       <Textarea
         id="intake-type-reply"
         rows={4}
-        className="resize-y border-navy-950/15 bg-white text-base shadow-none md:text-[15px]"
+        className="intake-field min-h-[6rem] shadow-none"
         placeholder="Your reply…"
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -375,7 +378,7 @@ function TranscriptTypeReply({
       )}
       <Button
         type="button"
-        className="h-11 w-full bg-navy-950 hover:bg-navy-900 sm:h-10 sm:w-auto"
+        className="intake-primary-btn w-full sm:w-auto"
         disabled={submitting || !trimmed}
         onClick={onSubmit}
       >
@@ -405,10 +408,10 @@ function ModeTab({
       role="tab"
       aria-selected={active}
       aria-controls={ariaControls}
-      className={`flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+      className={`intake-mode-tab flex min-h-11 items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition-colors ${
         active
-          ? "bg-navy-950 text-white"
-          : "text-ink-700 hover:bg-navy-950/5"
+          ? "bg-navy-950 text-white shadow-soft"
+          : "text-ink-600 hover:bg-white/80 hover:text-navy-950"
       }`}
       onClick={onClick}
     >
@@ -428,26 +431,27 @@ function CompleteCard({
   token: string;
 }) {
   return (
-    <div className="mt-10 rounded-2xl border border-emerald-900/15 bg-emerald-50/80 p-6 sm:p-8">
-      <div className="flex items-start gap-3">
-        <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-800" />
+    <div className="mt-8 overflow-hidden rounded-2xl bg-surface ring-1 ring-navy-950/[0.08]">
+      <div aria-hidden className="h-1 bg-success-500/80" />
+      <div className="flex items-start gap-3 p-6 sm:p-8">
+        <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-success-500" />
         <div>
-          <h2 className="font-heading text-lg font-semibold text-emerald-950">
+          <h2 className="font-heading text-lg font-semibold text-navy-950">
             Thank you — we have what we need for now
           </h2>
-          <p className="mt-2 text-sm leading-relaxed text-emerald-900/90">
+          <p className="mt-2 text-sm leading-relaxed text-ink-600">
             Your legal team will review your answers and reach out if anything else is needed.
           </p>
           {evidenceNeeds.length > 0 && (
             <div className="mt-6">
-              <p className="text-sm font-semibold text-emerald-950">
+              <p className="text-sm font-semibold text-navy-950">
                 Documents to gather (if you have them)
               </p>
               <ul className="mt-3 space-y-2">
                 {evidenceNeeds.map((item) => (
                   <li
                     key={item.title}
-                    className="rounded-lg border border-emerald-900/10 bg-white/60 px-3 py-2 text-sm text-ink-800"
+                    className="rounded-xl bg-white px-3 py-2.5 text-sm text-ink-800 ring-1 ring-navy-950/[0.06]"
                   >
                     <span className="font-medium">{item.title}</span>
                     {item.reason && (

@@ -8,6 +8,7 @@ import {
   resolveAccessTier,
 } from "@/lib/auth/roles";
 import { isSuperAdminEmail } from "@/lib/auth/super-admin";
+import { invalidateSessionUserCache } from "@/lib/auth/build-session-user";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -80,6 +81,7 @@ export async function PATCH(
       createdAt: true,
     },
   });
+  invalidateSessionUserCache(updated.userId);
 
   const superAdmin = isSuperAdminEmail(updated.email);
   return NextResponse.json({
@@ -153,6 +155,7 @@ export async function DELETE(
   await prisma.orgMember.delete({
     where: { id: target.id },
   });
+  invalidateSessionUserCache(target.userId);
 
   return NextResponse.json({ ok: true, id: target.id });
 }

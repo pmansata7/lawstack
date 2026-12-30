@@ -1,18 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { provisionOrgForAuthenticatedUser } from "@/lib/auth/complete-auth-session";
+import { sanitizeLoginRedirect } from "@/lib/auth/login-redirect";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createSupabaseRouteHandlerClient } from "@/lib/supabase/route-handler";
-
-function safeNextPath(
-  next: string | null,
-  fallback: string,
-): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//")) {
-    return fallback;
-  }
-  return next;
-}
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -21,7 +12,7 @@ export async function GET(request: NextRequest) {
   const type = searchParams.get("type") as EmailOtpType | null;
   const defaultNext =
     type === "recovery" ? "/auth/update-password" : "/dashboard";
-  const next = safeNextPath(searchParams.get("next"), defaultNext);
+  const next = sanitizeLoginRedirect(searchParams.get("next"), defaultNext);
   const authError =
     searchParams.get("error_description") ?? searchParams.get("error");
 

@@ -513,12 +513,14 @@ export async function getPublicIntakeMeta(link: ClientIntakeLink) {
           voicePin: withPin.voicePin,
           phoneWebhookUrl: twilioIntakeWebhookUrl(withPin.token),
           ttsAvailable: voice.ttsAvailable,
+          sttAvailable: voice.sttAvailable,
         }
       : {
           phoneNumber: null as string | null,
           voicePin: null as string | null,
           phoneWebhookUrl: null as string | null,
           ttsAvailable: voice.ttsAvailable,
+          sttAvailable: voice.sttAvailable,
           browserOnly: true,
         },
   };

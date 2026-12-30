@@ -23,6 +23,10 @@ import {
 } from "@/components/ui/card";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { getAuthFetchHeaders } from "@/lib/auth/auth-fetch-headers";
+import { invalidateDashboardHomeCache } from "@/components/dashboard/dashboard-home-view";
+import { invalidateMattersDirectoryCache } from "@/components/dashboard/matters-directory-view";
+import { invalidateWorkspaceOrgMetrics } from "@/components/dashboard/use-workspace-org-metrics";
+import { invalidateOrgMembersCache } from "@/components/settings/org-member-email-picker";
 
 interface AccountPreferencesCardProps {
   initialChecklistDismissed: boolean;
@@ -55,6 +59,7 @@ export function AccountPreferencesCard({
         throw new Error(json.error ?? "Could not update preference");
       }
       setDismissed(nextDismissed);
+      invalidateDashboardHomeCache();
       toast.success(
         nextDismissed
           ? "Getting started checklist hidden on Home"
@@ -70,6 +75,10 @@ export function AccountPreferencesCard({
   };
 
   const handleSignOut = async () => {
+    invalidateDashboardHomeCache();
+    invalidateMattersDirectoryCache();
+    invalidateWorkspaceOrgMetrics();
+    invalidateOrgMembersCache();
     const supabase = createSupabaseBrowserClient();
     await supabase.auth.signOut();
     router.push("/login");

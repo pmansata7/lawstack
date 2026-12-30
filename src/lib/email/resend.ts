@@ -7,8 +7,8 @@ import {
 
 let cachedClient: { apiKey: string; client: Resend } | null = null;
 
-function getResendClient(): Resend | null {
-  const apiKey = getResendApiKey();
+async function getResendClient(): Promise<Resend | null> {
+  const apiKey = await getResendApiKey();
   if (!apiKey) return null;
   if (cachedClient && cachedClient.apiKey === apiKey) {
     return cachedClient.client;
@@ -36,7 +36,7 @@ export type SendEmailResult =
 export async function sendEmailViaResend(
   input: SendEmailInput,
 ): Promise<SendEmailResult> {
-  const client = getResendClient();
+  const client = await getResendClient();
   if (!client) {
     console.warn(
       `[email] RESEND_API_KEY is not set; skipped sending "${input.subject}"`,
@@ -48,8 +48,9 @@ export async function sendEmailViaResend(
     };
   }
 
-  const from = input.from?.trim() || getEmailFromAddress();
-  const replyTo = input.replyTo ?? getEmailReplyToAddress() ?? undefined;
+  const from = input.from?.trim() || (await getEmailFromAddress());
+  const replyTo =
+    input.replyTo ?? (await getEmailReplyToAddress()) ?? undefined;
 
   try {
     const { data, error } = await client.emails.send(

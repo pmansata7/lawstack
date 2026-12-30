@@ -1,9 +1,14 @@
 "use client";
 
-import { useState, Suspense, useEffect } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { getAuthCallbackUrl } from "@/lib/auth/site-url";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,25 +25,48 @@ import { Loader2, MailCheck, ArrowLeft } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { toast } from "sonner";
 import { isValidOtpCode, normalizeOtpCode } from "@/lib/auth/otp";
+import { sanitizeLoginRedirect } from "@/lib/auth/login-redirect";
+import { prefetchDashboardHome } from "@/lib/workspace/dashboard-home-cache";
 
-export default function LoginPage() {
-  return (
-    <Suspense fallback={null}>
-      <LoginContent />
-    </Suspense>
-  );
+async function loadSupabaseBrowserClient() {
+  const { createSupabaseBrowserClient } = await import("@/lib/supabase/client");
+  return createSupabaseBrowserClient();
 }
 
-function LoginContent() {
+const subscribeNoop = () => () => {};
+const getWindowSearch = () =>
+  typeof window !== "undefined" ? window.location.search : "";
+const getServerSearch = () => "";
+
+export default function LoginPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const [email, setEmail] = useState(searchParams.get("email") ?? "");
+  const supabaseWarmedRef = useRef(false);
+  const urlSearch = useSyncExternalStore(
+    subscribeNoop,
+    getWindowSearch,
+    getServerSearch,
+  );
+  const searchParams = useMemo(
+    () => new URLSearchParams(urlSearch),
+    [urlSearch],
+  );
+  const initialEmail = searchParams.get("email") ?? "";
+  const redirectTarget = sanitizeLoginRedirect(searchParams.get("redirect"));
+
+  const [emailOverride, setEmailOverride] = useState<string | null>(null);
+  const email = emailOverride ?? initialEmail;
   const [password, setPassword] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [magicLinkLoading, setMagicLinkLoading] = useState(false);
   const [verifyingCode, setVerifyingCode] = useState(false);
   const [magicLinkSent, setMagicLinkSent] = useState(false);
+
+  const warmSupabaseClient = () => {
+    if (supabaseWarmedRef.current) return;
+    supabaseWarmedRef.current = true;
+    void import("@/lib/supabase/client");
+  };
 
   useEffect(() => {
     if (searchParams.get("error") === "config") {
@@ -55,57 +83,42 @@ function LoginContent() {
     }
   }, [searchParams]);
 
-  const finishSignIn = async (
-    user: { id: string; email?: string; user_metadata?: Record<string, unknown> },
-    accessToken: string,
-  ) => {
-    try {
-      await fetch("/api/auth/signup", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({
-          userId: user.id,
-          email: user.email ?? email,
-          fullName: user.user_metadata?.full_name,
-          orgName: user.user_metadata?.org_name,
-          orgType: user.user_metadata?.org_type,
-        }),
-      });
-    } catch {
-      // Org may already exist; dashboard will still load if provision succeeded earlier
+  const navigateAfterSignIn = (accessToken: string) => {
+    if (redirectTarget === "/dashboard") {
+      prefetchDashboardHome(accessToken);
     }
-
     toast.success("Signed in successfully");
-    router.push(searchParams.get("redirect") ?? "/dashboard");
+    router.push(redirectTarget);
   };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
 
-    const supabase = createSupabaseBrowserClient();
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
+    try {
+      const supabase = await loadSupabaseBrowserClient();
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
 
-    if (error) {
-      toast.error(error.message);
+      if (error) {
+        toast.error(error.message);
+        setLoading(false);
+        return;
+      }
+
+      if (!data.session) {
+        toast.error("Please confirm your email before signing in.");
+        setLoading(false);
+        return;
+      }
+
+      navigateAfterSignIn(data.session.access_token);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not sign in");
       setLoading(false);
-      return;
     }
-
-    if (data.user && data.session) {
-      await finishSignIn(data.user, data.session.access_token);
-      return;
-    }
-
-    toast.success("Signed in successfully");
-    router.push(searchParams.get("redirect") ?? "/dashboard");
   };
 
   const handleMagicLink = async () => {
@@ -117,26 +130,32 @@ function LoginContent() {
 
     setMagicLinkLoading(true);
 
-    const redirect = searchParams.get("redirect") ?? "/dashboard";
-    const supabase = createSupabaseBrowserClient();
-    const { error } = await supabase.auth.signInWithOtp({
-      email: trimmedEmail,
-      options: {
-        shouldCreateUser: false,
-        emailRedirectTo: getAuthCallbackUrl(redirect),
-      },
-    });
+    try {
+      const supabase = await loadSupabaseBrowserClient();
+      const { error } = await supabase.auth.signInWithOtp({
+        email: trimmedEmail,
+        options: {
+          shouldCreateUser: false,
+          emailRedirectTo: getAuthCallbackUrl(redirectTarget),
+        },
+      });
 
-    setMagicLinkLoading(false);
+      setMagicLinkLoading(false);
 
-    if (error) {
-      toast.error(error.message);
-      return;
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+
+      setMagicLinkSent(true);
+      setOtpCode("");
+      toast.success("Check your email for a sign-in link or one-time code.");
+    } catch (err) {
+      setMagicLinkLoading(false);
+      toast.error(
+        err instanceof Error ? err.message : "Could not send sign-in link",
+      );
     }
-
-    setMagicLinkSent(true);
-    setOtpCode("");
-    toast.success("Check your email for a sign-in link or one-time code.");
   };
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
@@ -148,26 +167,33 @@ function LoginContent() {
     }
 
     setVerifyingCode(true);
-    const supabase = createSupabaseBrowserClient();
-    const { data, error } = await supabase.auth.verifyOtp({
-      email: email.trim(),
-      token: cleanCode,
-      type: "email",
-    });
+    try {
+      const supabase = await loadSupabaseBrowserClient();
+      const { data, error } = await supabase.auth.verifyOtp({
+        email: email.trim(),
+        token: cleanCode,
+        type: "email",
+      });
 
-    if (error) {
-      toast.error(error.message);
+      if (error) {
+        toast.error(error.message);
+        setVerifyingCode(false);
+        return;
+      }
+
+      if (!data.session) {
+        toast.error(
+          "Could not establish a session. Please try signing in again.",
+        );
+        setVerifyingCode(false);
+        return;
+      }
+
+      navigateAfterSignIn(data.session.access_token);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not verify code");
       setVerifyingCode(false);
-      return;
     }
-
-    if (data.user && data.session) {
-      await finishSignIn(data.user, data.session.access_token);
-      return;
-    }
-
-    toast.success("Signed in successfully");
-    router.push(searchParams.get("redirect") ?? "/dashboard");
   };
 
   return (
@@ -256,7 +282,7 @@ function LoginContent() {
             </CardFooter>
           </form>
         ) : (
-          <form onSubmit={handleLogin}>
+          <form onSubmit={handleLogin} onFocus={warmSupabaseClient}>
             <CardContent className="space-y-4 px-5 py-5 sm:px-7">
               <div className="space-y-2">
                 <Label htmlFor="email">Email</Label>
@@ -266,7 +292,7 @@ function LoginContent() {
                   autoComplete="email"
                   placeholder="attorney@firm.com"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => setEmailOverride(e.target.value)}
                   required
                 />
               </div>

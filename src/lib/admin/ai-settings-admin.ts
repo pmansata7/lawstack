@@ -15,6 +15,7 @@ import {
   PLATFORM_AI_CONFIG_ID,
   seedPlatformAiConfigCache,
 } from "@/lib/ai/platform-config";
+import { hasCartesiaVoiceCredentials } from "@/lib/voice/platform-voice-config";
 import type {
   MergedPlatformEnvResult,
   PlatformProviderCredentialStatus,
@@ -33,6 +34,7 @@ export interface PlatformEnvStatus {
   providers: {
     openai: boolean;
     openrouter: boolean;
+    cartesia: boolean;
     anthropic: boolean;
     bedrock: boolean;
     resend: boolean;
@@ -41,9 +43,16 @@ export interface PlatformEnvStatus {
   aiKeyStatus: {
     openai: PlatformProviderCredentialStatus;
     openrouter: PlatformProviderCredentialStatus;
+    cartesia: PlatformProviderCredentialStatus;
     anthropic: PlatformProviderCredentialStatus;
     bedrock: PlatformProviderCredentialStatus;
+    resend: PlatformProviderCredentialStatus;
+    twilio: PlatformProviderCredentialStatus;
+    supabaseAuthHook: PlatformProviderCredentialStatus;
   };
+  voice: MergedPlatformEnvResult["voice"];
+  email: MergedPlatformEnvResult["email"];
+  twilio: MergedPlatformEnvResult["twilio"];
 }
 
 export interface UpdatePlatformAiConfigInput {
@@ -54,12 +63,32 @@ export interface UpdatePlatformAiConfigInput {
   clearOpenaiSecret?: boolean;
   openrouterSecret?: string;
   clearOpenrouterSecret?: boolean;
+  cartesiaSecret?: string;
+  clearCartesiaSecret?: boolean;
   anthropicSecret?: string;
   clearAnthropicSecret?: boolean;
   awsAccessKeyId?: string;
   awsSecretAccessKey?: string;
   awsRegion?: string | null;
   clearBedrockCredentials?: boolean;
+  intakeVoiceProvider?: string | null;
+  intakeCartesiaModel?: string | null;
+  intakeCartesiaSttModel?: string | null;
+  intakeCartesiaVoiceId?: string | null;
+  intakeCartesiaApiVersion?: string | null;
+  intakeOpenAiTtsModel?: string | null;
+  intakeOpenAiTtsVoice?: string | null;
+  resendSecret?: string;
+  clearResendSecret?: boolean;
+  emailFrom?: string | null;
+  emailReplyTo?: string | null;
+  supabaseAuthHookSecret?: string;
+  clearSupabaseAuthHookSecret?: boolean;
+  twilioAccountSid?: string;
+  twilioAuthToken?: string;
+  clearTwilioCredentials?: boolean;
+  twilioPhoneNumber?: string | null;
+  twilioWebhookBaseUrl?: string | null;
 }
 
 export interface SanitizedOrgAiSetting {
@@ -101,13 +130,11 @@ function buildPlatformEnvStatusFromDetails(
     providers: {
       openai: hasPlatformCredentialsForProvider("openai", effectiveEnv),
       openrouter: hasPlatformCredentialsForProvider("openrouter", effectiveEnv),
+      cartesia: hasCartesiaVoiceCredentials(effectiveEnv),
       anthropic: hasPlatformCredentialsForProvider("anthropic", effectiveEnv),
       bedrock: hasPlatformCredentialsForProvider("bedrock", effectiveEnv),
-      resend: Boolean(effectiveEnv.RESEND_API_KEY?.trim()),
-      twilio: Boolean(
-        effectiveEnv.TWILIO_ACCOUNT_SID?.trim() &&
-          effectiveEnv.TWILIO_AUTH_TOKEN?.trim(),
-      ),
+      resend: details.email.resend.configured,
+      twilio: details.twilio.credentials.configured,
     },
     aiKeyStatus: {
       openai: {
@@ -122,6 +149,12 @@ function buildPlatformEnvStatusFromDetails(
         hasDbKey: details.hasDbKeys.openrouter,
         hasEnvKey: details.hasEnvKeys.openrouter,
       },
+      cartesia: {
+        configured: details.sources.cartesia !== "none",
+        source: details.sources.cartesia,
+        hasDbKey: details.hasDbKeys.cartesia,
+        hasEnvKey: details.hasEnvKeys.cartesia,
+      },
       anthropic: {
         configured: details.sources.anthropic !== "none",
         source: details.sources.anthropic,
@@ -134,8 +167,27 @@ function buildPlatformEnvStatusFromDetails(
         hasDbKey: details.hasDbKeys.bedrock,
         hasEnvKey: details.hasEnvKeys.bedrock,
       },
+      resend: details.email.resend,
+      twilio: details.twilio.credentials,
+      supabaseAuthHook: details.email.supabaseAuthHook,
     },
+    voice: details.voice,
+    email: details.email,
+    twilio: details.twilio,
   };
+}
+
+function trimOrNull(value: string | null | undefined): string | null {
+  if (value === null) return null;
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  return trimmed || null;
+}
+
+function optionalPlainStringUpdate(
+  value: string | null | undefined,
+): string | null | undefined {
+  if (value === undefined) return undefined;
+  return trimOrNull(value);
 }
 
 export async function getPlatformEnvStatus(): Promise<PlatformEnvStatus> {
@@ -188,6 +240,10 @@ export async function updatePlatformAiConfigForSuperAdmin(
     input.openrouterSecret,
     input.clearOpenrouterSecret,
   );
+  const cartesiaUpdate = resolveEncryptedUpdate(
+    input.cartesiaSecret,
+    input.clearCartesiaSecret,
+  );
   const anthropicUpdate = resolveEncryptedUpdate(
     input.anthropicSecret,
     input.clearAnthropicSecret,
@@ -201,6 +257,23 @@ export async function updatePlatformAiConfigForSuperAdmin(
     input.clearBedrockCredentials,
   );
 
+  const resendUpdate = resolveEncryptedUpdate(
+    input.resendSecret,
+    input.clearResendSecret,
+  );
+  const supabaseAuthHookUpdate = resolveEncryptedUpdate(
+    input.supabaseAuthHookSecret,
+    input.clearSupabaseAuthHookSecret,
+  );
+  const twilioAccountSidUpdate = resolveEncryptedUpdate(
+    input.twilioAccountSid,
+    input.clearTwilioCredentials,
+  );
+  const twilioAuthTokenUpdate = resolveEncryptedUpdate(
+    input.twilioAuthToken,
+    input.clearTwilioCredentials,
+  );
+
   const upserted = await prisma.platformAiConfig.upsert({
     where: { id: PLATFORM_AI_CONFIG_ID },
     create: {
@@ -209,10 +282,34 @@ export async function updatePlatformAiConfigForSuperAdmin(
       defaultModel: defaultModelUpdate ?? null,
       openaiApiKey: openaiUpdate ?? null,
       openrouterApiKey: openrouterUpdate ?? null,
+      cartesiaApiKey: cartesiaUpdate ?? null,
       anthropicApiKey: anthropicUpdate ?? null,
       awsAccessKeyId: awsAccessKeyIdUpdate ?? null,
       awsSecretAccessKey: awsSecretAccessKeyUpdate ?? null,
       awsRegion: awsRegionUpdate ?? null,
+      intakeVoiceProvider: optionalPlainStringUpdate(
+        input.intakeVoiceProvider,
+      ),
+      intakeCartesiaModel: optionalPlainStringUpdate(input.intakeCartesiaModel),
+      intakeCartesiaSttModel: optionalPlainStringUpdate(
+        input.intakeCartesiaSttModel,
+      ),
+      intakeCartesiaVoiceId: optionalPlainStringUpdate(
+        input.intakeCartesiaVoiceId,
+      ),
+      intakeCartesiaApiVersion: optionalPlainStringUpdate(
+        input.intakeCartesiaApiVersion,
+      ),
+      intakeOpenAiTtsModel: optionalPlainStringUpdate(input.intakeOpenAiTtsModel),
+      intakeOpenAiTtsVoice: optionalPlainStringUpdate(input.intakeOpenAiTtsVoice),
+      resendApiKey: resendUpdate ?? null,
+      emailFrom: optionalPlainStringUpdate(input.emailFrom),
+      emailReplyTo: optionalPlainStringUpdate(input.emailReplyTo),
+      supabaseAuthHookSecret: supabaseAuthHookUpdate ?? null,
+      twilioAccountSid: twilioAccountSidUpdate ?? null,
+      twilioAuthToken: twilioAuthTokenUpdate ?? null,
+      twilioPhoneNumber: optionalPlainStringUpdate(input.twilioPhoneNumber),
+      twilioWebhookBaseUrl: optionalPlainStringUpdate(input.twilioWebhookBaseUrl),
       updatedByEmail,
     },
     update: {
@@ -220,10 +317,32 @@ export async function updatePlatformAiConfigForSuperAdmin(
       defaultModel: defaultModelUpdate,
       openaiApiKey: openaiUpdate,
       openrouterApiKey: openrouterUpdate,
+      cartesiaApiKey: cartesiaUpdate,
       anthropicApiKey: anthropicUpdate,
       awsAccessKeyId: awsAccessKeyIdUpdate,
       awsSecretAccessKey: awsSecretAccessKeyUpdate,
       awsRegion: awsRegionUpdate,
+      intakeVoiceProvider: optionalPlainStringUpdate(input.intakeVoiceProvider),
+      intakeCartesiaModel: optionalPlainStringUpdate(input.intakeCartesiaModel),
+      intakeCartesiaSttModel: optionalPlainStringUpdate(
+        input.intakeCartesiaSttModel,
+      ),
+      intakeCartesiaVoiceId: optionalPlainStringUpdate(
+        input.intakeCartesiaVoiceId,
+      ),
+      intakeCartesiaApiVersion: optionalPlainStringUpdate(
+        input.intakeCartesiaApiVersion,
+      ),
+      intakeOpenAiTtsModel: optionalPlainStringUpdate(input.intakeOpenAiTtsModel),
+      intakeOpenAiTtsVoice: optionalPlainStringUpdate(input.intakeOpenAiTtsVoice),
+      resendApiKey: resendUpdate,
+      emailFrom: optionalPlainStringUpdate(input.emailFrom),
+      emailReplyTo: optionalPlainStringUpdate(input.emailReplyTo),
+      supabaseAuthHookSecret: supabaseAuthHookUpdate,
+      twilioAccountSid: twilioAccountSidUpdate,
+      twilioAuthToken: twilioAuthTokenUpdate,
+      twilioPhoneNumber: optionalPlainStringUpdate(input.twilioPhoneNumber),
+      twilioWebhookBaseUrl: optionalPlainStringUpdate(input.twilioWebhookBaseUrl),
       updatedByEmail,
     },
   });

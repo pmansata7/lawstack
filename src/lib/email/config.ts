@@ -1,3 +1,7 @@
+import "server-only";
+
+import { getEffectivePlatformEnv } from "@/lib/ai/platform-config";
+
 export const DEFAULT_EMAIL_FROM = "Lawstack <onboarding@resend.dev>";
 
 export interface EmailConfigStatus {
@@ -25,39 +29,46 @@ export function getEmailSiteUrl(): string {
   return "http://localhost:3000";
 }
 
-export function getResendApiKey(): string | null {
-  const key = process.env.RESEND_API_KEY?.trim();
+export async function getResendApiKey(): Promise<string | null> {
+  const env = await getEffectivePlatformEnv();
+  const key = env.RESEND_API_KEY?.trim();
   return key ? key : null;
 }
 
-export function isResendConfigured(): boolean {
-  return getResendApiKey() !== null;
+export async function isResendConfigured(): Promise<boolean> {
+  return (await getResendApiKey()) !== null;
 }
 
-export function getEmailFromAddress(): string {
-  const configured = process.env.EMAIL_FROM?.trim();
+export async function getEmailFromAddress(): Promise<string> {
+  const env = await getEffectivePlatformEnv();
+  const configured = env.EMAIL_FROM?.trim();
   return configured || DEFAULT_EMAIL_FROM;
 }
 
-export function getEmailReplyToAddress(): string | null {
-  const configured = process.env.EMAIL_REPLY_TO?.trim();
+export async function getEmailReplyToAddress(): Promise<string | null> {
+  const env = await getEffectivePlatformEnv();
+  const configured = env.EMAIL_REPLY_TO?.trim();
   return configured || null;
 }
 
-export function getSupabaseAuthHookSecret(): string | null {
-  const secret = process.env.SUPABASE_AUTH_HOOK_SECRET?.trim();
+export async function getSupabaseAuthHookSecret(): Promise<string | null> {
+  const env = await getEffectivePlatformEnv();
+  const secret = env.SUPABASE_AUTH_HOOK_SECRET?.trim();
   return secret || null;
 }
 
-export function getEmailConfigStatus(originOverride?: string): EmailConfigStatus {
+export async function getEmailConfigStatus(
+  originOverride?: string,
+): Promise<EmailConfigStatus> {
+  const env = await getEffectivePlatformEnv();
   const siteUrl = (originOverride?.trim() || getEmailSiteUrl()).replace(/\/$/, "");
-  const configuredFrom = process.env.EMAIL_FROM?.trim();
+  const configuredFrom = env.EMAIL_FROM?.trim();
   return {
-    resendConfigured: isResendConfigured(),
+    resendConfigured: Boolean(env.RESEND_API_KEY?.trim()),
     emailFrom: configuredFrom || DEFAULT_EMAIL_FROM,
     usingDefaultFrom: !configuredFrom,
-    replyTo: getEmailReplyToAddress(),
-    supabaseHookConfigured: getSupabaseAuthHookSecret() !== null,
+    replyTo: env.EMAIL_REPLY_TO?.trim() || null,
+    supabaseHookConfigured: Boolean(env.SUPABASE_AUTH_HOOK_SECRET?.trim()),
     siteUrl,
     webhookUrl: `${siteUrl}/api/auth/send-email`,
   };

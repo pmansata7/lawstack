@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Geist_Mono } from "next/font/google";
+import { preconnect } from "react-dom";
 import "./globals.css";
 import { LazyToaster } from "@/components/ui/lazy-toaster";
 import { BRAND_COLORS } from "@/lib/brand/mark";
@@ -34,9 +35,19 @@ export const viewport: Viewport = {
   themeColor: BRAND_COLORS.paper,
 };
 
+const supabaseOrigin = (() => {
+  const raw = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  if (!raw || !URL.canParse(raw)) return null;
+  return new URL(raw).origin;
+})();
+
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  if (supabaseOrigin) {
+    preconnect(supabaseOrigin, { crossOrigin: "anonymous" });
+  }
+
   return (
     <html
       lang="en"

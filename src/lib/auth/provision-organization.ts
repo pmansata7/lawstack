@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import type { OrgType } from "@prisma/client";
 import { sendWelcomeEmail } from "@/lib/email/senders";
 import { tryAcceptPendingInvitationOnProvision } from "@/lib/auth/invitations";
+import { invalidateSessionUserCache } from "@/lib/auth/build-session-user";
 
 const VALID_ORG_TYPES = new Set<string>(["LAW_FIRM", "IN_HOUSE", "COURT"]);
 
@@ -51,6 +52,7 @@ export async function provisionOrganizationForUser({
   });
 
   if (invitedMembership) {
+    invalidateSessionUserCache(userId);
     return {
       orgId: invitedMembership.orgId,
       created: false as const,
@@ -75,6 +77,8 @@ export async function provisionOrganizationForUser({
     },
     select: { id: true, name: true },
   });
+
+  invalidateSessionUserCache(userId);
 
   const deliverWelcomeEmail = async () => {
     try {

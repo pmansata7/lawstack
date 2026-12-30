@@ -43,8 +43,10 @@ export async function sendLawyerClientIntakeInviteEmail(params: {
     caseTitle: matter?.title ?? null,
     attorneyEmail: session.email,
     expiresAt: link.expiresAt,
-    voicePhoneNumber: isTwilioVoiceConfigured() ? getTwilioPhoneNumber() : null,
-    voicePin: isTwilioVoiceConfigured() ? link.voicePin : null,
+    voicePhoneNumber: (await isTwilioVoiceConfigured())
+      ? await getTwilioPhoneNumber()
+      : null,
+    voicePin: (await isTwilioVoiceConfigured()) ? link.voicePin : null,
     siteUrl: origin,
   });
 
