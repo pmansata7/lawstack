@@ -63,16 +63,19 @@ export function PublicIntakeIntroPanel({
   }
 
   return (
-    <aside className={className}>
-      <div className="space-y-6 lg:sticky lg:top-8">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink-500">
-            Client intake
-          </p>
-          <h2 className="mt-2 font-heading text-[22px] font-semibold leading-snug tracking-[-0.02em] text-navy-950 sm:text-[26px]">
+    <aside className={`relative min-w-0 ${className ?? ""}`}>
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -left-8 -top-20 h-56 w-[min(100%,22rem)] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(29,95,204,0.04),rgba(19,43,86,0.015)_50%,transparent_75%)] lg:-left-12"
+      />
+
+      <div className="relative space-y-7 lg:sticky lg:top-8 lg:space-y-8">
+        <div className="max-w-md">
+          <p className="section-kicker">Client intake</p>
+          <h2 className="heading-display mt-3 text-balance text-[24px] leading-[1.12] sm:text-[28px]">
             A direct line to {firmName}
           </h2>
-          <p className="mt-3 text-[15px] leading-relaxed text-ink-700">
+          <p className="mt-3 text-pretty text-[15px] leading-[1.65] text-ink-600 sm:mt-4">
             Lawstack powers this intake so your story reaches your attorneys organized—before
             anyone drafts a single paragraph.
           </p>
@@ -82,7 +85,8 @@ export function PublicIntakeIntroPanel({
           src={INTAKE_VIDEO.src}
           poster={INTAKE_VIDEO.poster}
           title="How Lawstack client intake works"
-          description="About one minute · four-step intake walkthrough"
+          description="About 30 seconds · product overview"
+          captionNote={`Your answers stay with ${firmName}—this video is only an overview.`}
           className="w-full"
         />
 
@@ -90,29 +94,28 @@ export function PublicIntakeIntroPanel({
           {STEPS.map((step, index) => {
             const Icon = step.icon;
             return (
-              <li
-                key={step.title}
-                className="flex gap-3 rounded-xl border border-navy-950/8 bg-white px-4 py-3.5"
-              >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-navy-950 text-[11px] font-semibold tabular-nums text-white">
-                  {String(index + 1).padStart(2, "0")}
-                </span>
-                <div className="min-w-0 pt-0.5">
-                  <p className="flex items-center gap-2 text-sm font-semibold text-navy-950">
-                    <Icon className="h-3.5 w-3.5 text-ink-500" aria-hidden />
-                    {step.title}
-                  </p>
-                  <p className="mt-1 text-[13px] leading-relaxed text-ink-600">
-                    {step.description}
-                  </p>
+              <li key={step.title} className="surface-card-lg px-4 py-4 sm:px-5 sm:py-4">
+                <div className="flex gap-3.5 sm:gap-4">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-navy-950 font-heading text-xs font-semibold tabular-nums text-white">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  <div className="min-w-0 pt-0.5">
+                    <p className="flex items-center gap-2 text-[15px] font-semibold tracking-[-0.01em] text-navy-950">
+                      <Icon className="h-4 w-4 shrink-0 text-brand-600" aria-hidden />
+                      {step.title}
+                    </p>
+                    <p className="mt-1.5 text-[13px] leading-[1.55] text-ink-600">
+                      {step.description}
+                    </p>
+                  </div>
                 </div>
               </li>
             );
           })}
         </ol>
 
-        <p className="flex items-start gap-2 text-xs leading-relaxed text-ink-500">
-          <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+        <p className="flex items-start gap-2.5 rounded-2xl bg-surface/90 px-4 py-3.5 text-xs leading-relaxed text-ink-600 ring-1 ring-navy-950/[0.04]">
+          <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-500" aria-hidden />
           Encrypted in transit. Only your firm&apos;s workspace can open this link. This is not
           legal advice—your attorneys review everything you send.
         </p>

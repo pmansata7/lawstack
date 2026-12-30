@@ -75,17 +75,30 @@ export function PublicIntakeFlow({ token }: { token: string }) {
   const showIntro = !complete;
 
   return (
-    <div className="min-h-dvh bg-surface pb-[env(safe-area-inset-bottom)]">
-      <header className="border-b border-navy-950/10 bg-paper pt-[env(safe-area-inset-top)]">
+    <div className="relative min-h-dvh overflow-hidden bg-paper pb-[env(safe-area-inset-bottom)]">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 mx-auto h-[min(52vh,420px)] max-w-5xl bg-[radial-gradient(ellipse_at_top,rgba(29,95,204,0.05),rgba(19,43,86,0.02)_48%,transparent_78%)]"
+      />
+
+      <header className="relative border-b border-navy-950/8 bg-paper/80 pt-[env(safe-area-inset-top)] backdrop-blur-sm">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:px-6 sm:py-5">
           <Logo />
-          <span className="shrink-0 text-[11px] font-medium uppercase tracking-[0.14em] text-ink-500 sm:text-xs">
-            Secure intake
-          </span>
+          <div className="flex min-w-0 max-w-[58%] items-center gap-2 sm:max-w-none sm:gap-3">
+            <span
+              className="truncate rounded-full bg-navy-950/[0.06] px-3 py-1.5 text-[12px] font-semibold text-navy-950 ring-1 ring-navy-950/[0.06] sm:max-w-[14rem]"
+              title={meta.firmName}
+            >
+              {meta.firmName}
+            </span>
+            <span className="hidden shrink-0 text-[11px] font-medium uppercase tracking-[0.14em] text-ink-500 sm:inline">
+              Secure intake
+            </span>
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 lg:py-14">
+      <main className="relative mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 lg:py-14">
         <div
           className={
             showIntro
@@ -101,9 +114,15 @@ export function PublicIntakeFlow({ token }: { token: string }) {
             />
           ) : null}
 
-          <div className="min-w-0 rounded-2xl border border-navy-950/10 bg-paper p-5 sm:p-7 lg:p-8">
-            <p className="text-sm font-medium text-ink-600">{meta.firmName}</p>
-            <h1 className="mt-2 break-words font-heading text-[24px] font-semibold leading-tight tracking-[-0.03em] text-navy-950 sm:text-[32px]">
+          <div className="surface-card-lg min-w-0 p-5 sm:p-7 lg:p-8">
+            {!showIntro ? (
+              <p className="text-sm font-medium text-ink-600">{meta.firmName}</p>
+            ) : null}
+            <h1
+              className={`break-words heading-display text-[24px] leading-[1.12] sm:text-[30px] ${
+                showIntro ? "" : "mt-2"
+              }`}
+            >
               {meta.caseTitle ? `Tell us about ${meta.caseTitle}` : "Tell us what happened"}
             </h1>
             {meta.label && <p className="mt-2 text-sm text-ink-600">For {meta.label}</p>}
@@ -139,9 +158,7 @@ export function PublicIntakeFlow({ token }: { token: string }) {
 
         {!complete && (
           <div
-            className={`grid w-full grid-cols-2 rounded-xl border border-navy-950/12 bg-white p-1 sm:inline-flex sm:w-auto ${
-              !complete ? "mt-5 sm:mt-6" : "mt-7 sm:mt-8"
-            }`}
+            className="mt-5 grid w-full grid-cols-2 rounded-xl border border-navy-950/12 bg-white p-1 sm:mt-6 sm:inline-flex sm:w-auto"
             role="tablist"
             aria-label="Intake input mode"
           >
