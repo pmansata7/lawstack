@@ -66,7 +66,7 @@ function runMigrateDeploy() {
   const failedMigration = getFailedMigrationToResolveAsApplied(retryOutput);
   if (failedMigration) {
     console.warn(
-      `[ci-database-deploy] P3009: marking Supabase-applied migration ${failedMigration} as applied, then retrying.`,
+      `[ci-database-deploy] ${failedMigration} DDL already exists in production (Supabase-first race); marking as applied, then retrying.`,
     );
     run("npx", ["prisma", "migrate", "resolve", "--applied", failedMigration], {
       inherit: false,
