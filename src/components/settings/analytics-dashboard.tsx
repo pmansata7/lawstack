@@ -29,7 +29,9 @@ export function AnalyticsDashboard({
           setLoadError(true);
           return;
         }
-        setSummary(await res.json());
+        const data = (await res.json()) as OrgAnalyticsSummary;
+        if (cancelled) return;
+        setSummary(data);
       } catch {
         if (!cancelled) setLoadError(true);
       }
