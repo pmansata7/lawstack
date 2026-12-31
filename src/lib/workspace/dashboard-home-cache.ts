@@ -21,12 +21,33 @@ type PrefetchedHomeEntry = {
 
 let pendingHomePrefetch: PrefetchedHomeEntry | null = null;
 
+type DashboardHomeInvalidationEvent = {
+  orgId?: string;
+  deletedCaseId?: string;
+};
+
+type DashboardHomeInvalidationListener = (
+  event: DashboardHomeInvalidationEvent,
+) => void;
+
+const invalidationListeners = new Set<DashboardHomeInvalidationListener>();
+
+export function subscribeDashboardHomeInvalidation(
+  listener: DashboardHomeInvalidationListener,
+): () => void {
+  invalidationListeners.add(listener);
+  return () => {
+    invalidationListeners.delete(listener);
+  };
+}
+
 export async function fetchDashboardHomePayload(
   headers: Record<string, string>,
 ): Promise<DashboardHomePayload> {
   const res = await fetch("/api/workspace/home", {
     credentials: "same-origin",
     headers,
+    cache: "no-store",
   });
   const data = (await res.json().catch(() => ({}))) as {
     cases?: WorkspaceCaseSummary[];
@@ -105,11 +126,18 @@ export function writeCachedDashboardHome(
   });
 }
 
-export function invalidateDashboardHomeCache(orgId?: string): void {
+export function invalidateDashboardHomeCache(
+  orgId?: string,
+  options?: { deletedCaseId?: string; notify?: boolean },
+): void {
   pendingHomePrefetch = null;
   if (orgId) {
     homeCacheByOrg.delete(orgId);
   } else {
     homeCacheByOrg.clear();
+  }
+  if (options?.notify === false) return;
+  for (const listener of invalidationListeners) {
+    listener({ orgId, deletedCaseId: options?.deletedCaseId });
   }
 }
