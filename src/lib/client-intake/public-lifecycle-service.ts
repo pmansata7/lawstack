@@ -114,7 +114,7 @@ export async function runPublicIntakeLifecycle(options?: {
     where: {
       source: "FIRM_PORTAL",
       status: { not: "COMPLETED" },
-      caseId: null,
+      OR: [{ caseId: null }, { uploadMatterProvisionedAt: { not: null } }],
       revokedAt: null,
       clientEmail: { not: null },
       expiryWarningSentAt: null,
@@ -184,19 +184,40 @@ export async function runPublicIntakeLifecycle(options?: {
     );
   }
 
+  const expiredDraftWhere = {
+    source: "FIRM_PORTAL" as const,
+    status: { not: "COMPLETED" as const },
+    AND: [
+      { OR: [{ caseId: null }, { uploadMatterProvisionedAt: { not: null } }] },
+      {
+        OR: [
+          { expiresAt: { lte: now } },
+          {
+            expiresAt: null,
+            createdAt: { lte: legacyExpiredCutoff },
+          },
+        ],
+      },
+    ],
+  };
+
+  const expiredDrafts = await prisma.clientIntakeLink.findMany({
+    where: expiredDraftWhere,
+    select: { id: true, caseId: true, uploadMatterProvisionedAt: true },
+  });
+
+  const caseIdsToDelete = expiredDrafts
+    .filter((row) => row.uploadMatterProvisionedAt && row.caseId)
+    .map((row) => row.caseId as string);
+
+  if (caseIdsToDelete.length > 0) {
+    await prisma.case.deleteMany({
+      where: { id: { in: caseIdsToDelete } },
+    });
+  }
+
   const deleted = await prisma.clientIntakeLink.deleteMany({
-    where: {
-      source: "FIRM_PORTAL",
-      status: { not: "COMPLETED" },
-      caseId: null,
-      OR: [
-        { expiresAt: { lte: now } },
-        {
-          expiresAt: null,
-          createdAt: { lte: legacyExpiredCutoff },
-        },
-      ],
-    },
+    where: expiredDraftWhere,
   });
 
   return {

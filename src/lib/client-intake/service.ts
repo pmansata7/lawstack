@@ -34,6 +34,7 @@ import {
   twilioIntakeWebhookUrl,
 } from "@/lib/client-intake/voice-config";
 import { clientIntakeLinkAllowsDocumentUpload } from "@/lib/client-intake/document-upload-policy";
+import { ensureClientIntakeUploadMatter } from "@/lib/client-intake/intake-upload-matter";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/admin";
 import { buildIntakeTranscript } from "@/lib/client-intake/transcript";
 import { type AdaptiveTurnParsed } from "@/lib/adaptive-intake/parse-adaptive-turn";
@@ -586,7 +587,7 @@ export async function savePublicIntakeContact(
   const emailChanged =
     (link.clientEmail?.trim().toLowerCase() ?? "") !== contact.email;
   const needsPublicExpiry = link.source === "FIRM_PORTAL" && !link.expiresAt;
-  return prisma.clientIntakeLink.update({
+  const updated = await prisma.clientIntakeLink.update({
     where: { id: link.id },
     data: {
       clientName: contact.name,
@@ -602,6 +603,9 @@ export async function savePublicIntakeContact(
       lastAccessedAt: new Date(),
     },
   });
+
+  const provisioned = await ensureClientIntakeUploadMatter(updated);
+  return provisioned.ok ? provisioned.link : updated;
 }
 
 export async function getPublicIntakeMeta(link: ClientIntakeLink) {

@@ -5,6 +5,9 @@ import {
   caseByIdWhere,
   caseListWhere,
 } from "../src/lib/cases/case-access-policy.ts";
+import { hiddenClientIntakeUploadMatterCaseWhere } from "../src/lib/client-intake/intake-upload-matter-policy.ts";
+
+const HIDE_DRAFT_INTAKE_MATTERS = hiddenClientIntakeUploadMatterCaseWhere();
 
 const ORG_ADMIN = {
   id: "user_admin",
@@ -26,12 +29,16 @@ const LAWYER = {
 
 describe("caseListWhere", () => {
   it("org admins filter by organization only", () => {
-    assert.deepEqual(caseListWhere(ORG_ADMIN), { organizationId: "org_1" });
+    assert.deepEqual(caseListWhere(ORG_ADMIN), {
+      organizationId: "org_1",
+      ...HIDE_DRAFT_INTAKE_MATTERS,
+    });
   });
 
   it("end users require a collaboration row", () => {
     assert.deepEqual(caseListWhere(LAWYER), {
       organizationId: "org_1",
+      ...HIDE_DRAFT_INTAKE_MATTERS,
       collaborators: { some: { userId: "user_lawyer" } },
     });
   });
@@ -42,6 +49,7 @@ describe("caseByIdWhere", () => {
     assert.deepEqual(caseByIdWhere(LAWYER, "case_abc"), {
       id: "case_abc",
       organizationId: "org_1",
+      ...HIDE_DRAFT_INTAKE_MATTERS,
       collaborators: { some: { userId: "user_lawyer" } },
     });
   });

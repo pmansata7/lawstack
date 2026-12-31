@@ -137,6 +137,7 @@ function makeMockIntakeLink(
     accessCodeSentAt: null,
     accessCodeAttempts: 0,
     voicePin: null,
+    uploadMatterProvisionedAt: null,
     createdAt: now,
     updatedAt: now,
     ...overrides,

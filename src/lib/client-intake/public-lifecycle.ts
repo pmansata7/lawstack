@@ -85,6 +85,7 @@ export function shouldSendPublicIntakeExpiryWarning(
     source: IntakeLinkSourceValue;
     status: IntakeLinkStatusValue;
     caseId: string | null;
+    uploadMatterProvisionedAt?: Date | string | null;
     revokedAt: Date | string | null;
     clientEmail: string | null;
     expiresAt: Date | string | null;
@@ -94,7 +95,7 @@ export function shouldSendPublicIntakeExpiryWarning(
 ): boolean {
   if (link.source !== "FIRM_PORTAL") return false;
   if (link.status === "COMPLETED") return false;
-  if (link.caseId) return false;
+  if (link.caseId && !link.uploadMatterProvisionedAt) return false;
   if (link.revokedAt) return false;
   if (!link.clientEmail?.trim()) return false;
   if (link.expiryWarningSentAt) return false;
@@ -116,6 +117,7 @@ export function shouldDeleteExpiredPublicIntake(
     source: IntakeLinkSourceValue;
     status: IntakeLinkStatusValue;
     caseId: string | null;
+    uploadMatterProvisionedAt?: Date | string | null;
     expiresAt: Date | string | null;
     createdAt?: Date | string | null;
   },
@@ -123,7 +125,7 @@ export function shouldDeleteExpiredPublicIntake(
 ): boolean {
   if (link.source !== "FIRM_PORTAL") return false;
   if (link.status === "COMPLETED") return false;
-  if (link.caseId) return false;
+  if (link.caseId && !link.uploadMatterProvisionedAt) return false;
 
   const expiresMs = toTimestampMs(link.expiresAt);
   if (expiresMs !== null) {
