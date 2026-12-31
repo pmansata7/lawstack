@@ -9,7 +9,9 @@ export function validateTwilioRequest(
   authTokenOverride?: string | null,
 ): boolean {
   const authToken =
-    authTokenOverride?.trim() || process.env.TWILIO_AUTH_TOKEN?.trim();
+    authTokenOverride !== undefined
+      ? authTokenOverride?.trim()
+      : process.env.TWILIO_AUTH_TOKEN?.trim();
   if (!authToken) return false;
 
   const signature = req.headers.get("x-twilio-signature");

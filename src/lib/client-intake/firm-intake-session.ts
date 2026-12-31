@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import type { Organization } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { createClientIntakeLink } from "@/lib/client-intake/create-link";
+import { isFirmSessionLinkUsable } from "@/lib/client-intake/dedupe-helpers";
 import { getClientIntakeLinkMetaByToken } from "@/lib/client-intake/validate-link";
 import { checkRateLimit } from "@/lib/rate-limit";
 
@@ -23,19 +24,6 @@ export async function getOrganizationForPublicFirmIntake(slug: string) {
   });
 }
 
-function linkUsableForFirmSession(
-  link: Awaited<ReturnType<typeof getClientIntakeLinkMetaByToken>>,
-  organizationId: string,
-): boolean {
-  if (!link) return false;
-  if (link.organizationId !== organizationId) return false;
-  if (link.source !== "FIRM_PORTAL") return false;
-  if (link.revokedAt) return false;
-  if (link.expiresAt && link.expiresAt.getTime() < Date.now()) return false;
-  if (link.status === "COMPLETED" && link.intakePhase === "complete") return false;
-  return true;
-}
-
 export class FirmIntakeRateLimitError extends Error {
   readonly retryAfterSec: number;
 
@@ -53,16 +41,18 @@ export async function findUsableFirmIntakeTokenForOrg(
   const existing = existingToken?.trim();
   if (!existing) return null;
   const link = await getClientIntakeLinkMetaByToken(existing);
-  return linkUsableForFirmSession(link, organizationId) ? link!.token : null;
+  return isFirmSessionLinkUsable(link, organizationId) ? link!.token : null;
 }
 
 export async function resolveFirmIntakeTokenForOrg(
   org: Pick<Organization, "id" | "intakeSlug">,
-  options: { clientIp?: string; existingToken?: string | null },
+  options: { clientIp?: string; existingToken?: string | null; forceNew?: boolean },
 ): Promise<string> {
-  const usable = await findUsableFirmIntakeTokenForOrg(org.id, options.existingToken);
-  if (usable) {
-    return usable;
+  if (!options.forceNew) {
+    const usable = await findUsableFirmIntakeTokenForOrg(org.id, options.existingToken);
+    if (usable) {
+      return usable;
+    }
   }
 
   if (options.clientIp) {

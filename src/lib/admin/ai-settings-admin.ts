@@ -20,7 +20,10 @@ import type {
   MergedPlatformEnvResult,
   PlatformProviderCredentialStatus,
 } from "@/lib/ai/platform-config-core";
-import { encryptSecret } from "@/lib/security/secret-crypto";
+import {
+  DISABLED_SECRET_SENTINEL,
+  encryptSecret,
+} from "@/lib/security/secret-crypto";
 
 export { isValidAiProvider };
 
@@ -61,16 +64,21 @@ export interface UpdatePlatformAiConfigInput {
   clearDefaultModel?: boolean;
   openaiSecret?: string;
   clearOpenaiSecret?: boolean;
+  restoreOpenaiEnv?: boolean;
   openrouterSecret?: string;
   clearOpenrouterSecret?: boolean;
+  restoreOpenrouterEnv?: boolean;
   cartesiaSecret?: string;
   clearCartesiaSecret?: boolean;
+  restoreCartesiaEnv?: boolean;
   anthropicSecret?: string;
   clearAnthropicSecret?: boolean;
+  restoreAnthropicEnv?: boolean;
   awsAccessKeyId?: string;
   awsSecretAccessKey?: string;
   awsRegion?: string | null;
   clearBedrockCredentials?: boolean;
+  restoreBedrockEnv?: boolean;
   intakeVoiceProvider?: string | null;
   intakeCartesiaModel?: string | null;
   intakeCartesiaSttModel?: string | null;
@@ -80,13 +88,16 @@ export interface UpdatePlatformAiConfigInput {
   intakeOpenAiTtsVoice?: string | null;
   resendSecret?: string;
   clearResendSecret?: boolean;
+  restoreResendEnv?: boolean;
   emailFrom?: string | null;
   emailReplyTo?: string | null;
   supabaseAuthHookSecret?: string;
   clearSupabaseAuthHookSecret?: boolean;
+  restoreSupabaseAuthHookEnv?: boolean;
   twilioAccountSid?: string;
   twilioAuthToken?: string;
   clearTwilioCredentials?: boolean;
+  restoreTwilioEnv?: boolean;
   twilioPhoneNumber?: string | null;
   twilioWebhookBaseUrl?: string | null;
 }
@@ -142,30 +153,35 @@ function buildPlatformEnvStatusFromDetails(
         source: details.sources.openai,
         hasDbKey: details.hasDbKeys.openai,
         hasEnvKey: details.hasEnvKeys.openai,
+        envDisabled: details.envDisabled.openai,
       },
       openrouter: {
         configured: details.sources.openrouter !== "none",
         source: details.sources.openrouter,
         hasDbKey: details.hasDbKeys.openrouter,
         hasEnvKey: details.hasEnvKeys.openrouter,
+        envDisabled: details.envDisabled.openrouter,
       },
       cartesia: {
         configured: details.sources.cartesia !== "none",
         source: details.sources.cartesia,
         hasDbKey: details.hasDbKeys.cartesia,
         hasEnvKey: details.hasEnvKeys.cartesia,
+        envDisabled: details.envDisabled.cartesia,
       },
       anthropic: {
         configured: details.sources.anthropic !== "none",
         source: details.sources.anthropic,
         hasDbKey: details.hasDbKeys.anthropic,
         hasEnvKey: details.hasEnvKeys.anthropic,
+        envDisabled: details.envDisabled.anthropic,
       },
       bedrock: {
         configured: details.sources.bedrock !== "none",
         source: details.sources.bedrock,
         hasDbKey: details.hasDbKeys.bedrock,
         hasEnvKey: details.hasEnvKeys.bedrock,
+        envDisabled: details.envDisabled.bedrock,
       },
       resend: details.email.resend,
       twilio: details.twilio.credentials,
@@ -198,8 +214,12 @@ export async function getPlatformEnvStatus(): Promise<PlatformEnvStatus> {
 function resolveEncryptedUpdate(
   rawValue: string | undefined,
   clear: boolean | undefined,
+  options?: { hasEnvFallback?: boolean; restoreEnv?: boolean },
 ): string | null | undefined {
-  if (clear) return null;
+  if (options?.restoreEnv) return null;
+  if (clear) {
+    return options?.hasEnvFallback ? DISABLED_SECRET_SENTINEL : null;
+  }
   const trimmed = typeof rawValue === "string" ? rawValue.trim() : "";
   if (!trimmed) return undefined;
   return encryptSecret(trimmed);
@@ -226,52 +246,102 @@ export async function updatePlatformAiConfigForSuperAdmin(
 
   const trimmedAwsRegion =
     typeof input.awsRegion === "string" ? input.awsRegion.trim() : "";
-  const awsRegionUpdate = input.clearBedrockCredentials
-    ? null
-    : input.awsRegion !== undefined
-      ? trimmedAwsRegion || null
-      : undefined;
+  const awsRegionUpdate =
+    input.clearBedrockCredentials || input.restoreBedrockEnv
+      ? null
+      : input.awsRegion !== undefined
+        ? trimmedAwsRegion || null
+        : undefined;
+
+  const hasBedrockEnv = Boolean(
+    process.env.AWS_ACCESS_KEY_ID?.trim() ||
+      process.env.AWS_SECRET_ACCESS_KEY?.trim(),
+  );
+  const hasTwilioEnv = Boolean(
+    process.env.TWILIO_ACCOUNT_SID?.trim() ||
+      process.env.TWILIO_AUTH_TOKEN?.trim(),
+  );
 
   const openaiUpdate = resolveEncryptedUpdate(
     input.openaiSecret,
     input.clearOpenaiSecret,
+    {
+      hasEnvFallback: Boolean(process.env.OPENAI_API_KEY?.trim()),
+      restoreEnv: input.restoreOpenaiEnv,
+    },
   );
   const openrouterUpdate = resolveEncryptedUpdate(
     input.openrouterSecret,
     input.clearOpenrouterSecret,
+    {
+      hasEnvFallback: Boolean(process.env.OPENROUTER_API_KEY?.trim()),
+      restoreEnv: input.restoreOpenrouterEnv,
+    },
   );
   const cartesiaUpdate = resolveEncryptedUpdate(
     input.cartesiaSecret,
     input.clearCartesiaSecret,
+    {
+      hasEnvFallback: Boolean(process.env.CARTESIA_API_KEY?.trim()),
+      restoreEnv: input.restoreCartesiaEnv,
+    },
   );
   const anthropicUpdate = resolveEncryptedUpdate(
     input.anthropicSecret,
     input.clearAnthropicSecret,
+    {
+      hasEnvFallback: Boolean(process.env.ANTHROPIC_API_KEY?.trim()),
+      restoreEnv: input.restoreAnthropicEnv,
+    },
   );
   const awsAccessKeyIdUpdate = resolveEncryptedUpdate(
     input.awsAccessKeyId,
     input.clearBedrockCredentials,
+    {
+      hasEnvFallback: hasBedrockEnv,
+      restoreEnv: input.restoreBedrockEnv,
+    },
   );
   const awsSecretAccessKeyUpdate = resolveEncryptedUpdate(
     input.awsSecretAccessKey,
     input.clearBedrockCredentials,
+    {
+      hasEnvFallback: hasBedrockEnv,
+      restoreEnv: input.restoreBedrockEnv,
+    },
   );
 
   const resendUpdate = resolveEncryptedUpdate(
     input.resendSecret,
     input.clearResendSecret,
+    {
+      hasEnvFallback: Boolean(process.env.RESEND_API_KEY?.trim()),
+      restoreEnv: input.restoreResendEnv,
+    },
   );
   const supabaseAuthHookUpdate = resolveEncryptedUpdate(
     input.supabaseAuthHookSecret,
     input.clearSupabaseAuthHookSecret,
+    {
+      hasEnvFallback: Boolean(process.env.SUPABASE_AUTH_HOOK_SECRET?.trim()),
+      restoreEnv: input.restoreSupabaseAuthHookEnv,
+    },
   );
   const twilioAccountSidUpdate = resolveEncryptedUpdate(
     input.twilioAccountSid,
     input.clearTwilioCredentials,
+    {
+      hasEnvFallback: hasTwilioEnv,
+      restoreEnv: input.restoreTwilioEnv,
+    },
   );
   const twilioAuthTokenUpdate = resolveEncryptedUpdate(
     input.twilioAuthToken,
     input.clearTwilioCredentials,
+    {
+      hasEnvFallback: hasTwilioEnv,
+      restoreEnv: input.restoreTwilioEnv,
+    },
   );
 
   const upserted = await prisma.platformAiConfig.upsert({

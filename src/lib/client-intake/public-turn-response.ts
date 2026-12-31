@@ -8,6 +8,7 @@ export type PublicIntakeTurnOkBody = {
   assistantMessage: string | null;
   spokenMessage: string | null;
   transcript: IntakeTranscriptEntry[];
+  meta?: unknown;
 };
 
 /** Stable JSON body for POST /api/public/intake/[token] on success. */
@@ -20,5 +21,6 @@ export function buildPublicIntakeTurnResponse(result: PublicIntakeTurnOkBody) {
     assistantMessage: result.assistantMessage,
     spokenMessage: result.spokenMessage,
     transcript: result.transcript,
+    ...(result.meta !== undefined ? { meta: result.meta } : {}),
   };
 }

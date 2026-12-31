@@ -675,6 +675,7 @@ export interface ClientIntakeInviteEmailParams {
   expiresAt?: string | null;
   voicePhoneNumber?: string | null;
   voicePin?: string | null;
+  purpose?: "intake" | "document_upload";
   recipientEmail: string;
   siteUrl: string;
 }
@@ -683,8 +684,15 @@ export function renderClientIntakeInviteEmail(
   params: ClientIntakeInviteEmailParams,
 ): RenderedEmail {
   const firstName = firstNameFrom(params.clientName);
-  const subject = `${params.firmName} invited you to complete your case intake`;
-  const previewText = `Share your story securely with ${params.firmName}—no account or password required.`;
+  const isDocumentUpload = params.purpose === "document_upload";
+  const subject = isDocumentUpload
+    ? params.caseTitle?.trim()
+      ? `Upload documents for ${params.caseTitle.trim()} — ${params.firmName}`
+      : `${params.firmName} requested documents for your matter`
+    : `${params.firmName} invited you to complete your case intake`;
+  const previewText = isDocumentUpload
+    ? `Use your existing intake link to upload documents securely to ${params.firmName}—no new intake or login required.`
+    : `Share your story securely with ${params.firmName}—no account or password required.`;
 
   const detailsRows: DocketRow[] = [
     { label: "Legal team", value: params.firmName },
@@ -700,7 +708,7 @@ export function renderClientIntakeInviteEmail(
   }
 
   const voiceSection =
-    params.voicePhoneNumber && params.voicePin
+    !isDocumentUpload && params.voicePhoneNumber && params.voicePin
       ? renderOtpCodeCard(
           params.voicePin,
           `Prefer phone intake? Call ${params.voicePhoneNumber}`,
@@ -708,64 +716,112 @@ export function renderClientIntakeInviteEmail(
         )
       : "";
 
-  const bodyHtml = [
-    renderParagraph(
-      `${firstName ? `Hi ${firstName}, ` : ""}${params.firmName} has sent you a private intake link so you can share the key facts, dates, and people involved in your matter at your own pace.`,
-    ),
-    renderDocketSummaryCard("Intake Overview", detailsRows),
-    renderStepList([
-      {
-        title: "No login needed",
-        description: "Open your private link on your phone or computer—no account or password required.",
-      },
-      {
-        title: "Explain in your own words",
-        description: "Answer guided follow-up questions about what happened, key dates, and witnesses.",
-      },
-      {
-        title: "Sent straight to your legal team",
-        description: `${params.firmName} receives an organized summary so they can review your matter quickly.`,
-      },
-    ]),
-    renderPrimaryButton("Begin case intake", params.intakeUrl, "brand"),
-    voiceSection,
-    renderCalloutBanner(
-      `This private link was created specifically for you by ${params.firmName}. Completing intake shares your facts with the firm for review and does not by itself create an attorney-client relationship.`,
-      "info",
-    ),
-    renderFallbackLink(
-      params.intakeUrl,
-      "If the button doesn't open, paste your private intake link into a browser:",
-    ),
-  ].join("");
+  const bodyHtml = isDocumentUpload
+    ? [
+        renderParagraph(
+          `${firstName ? `Hi ${firstName}, ` : ""}${params.firmName} is ready for your supporting documents. Your intake has already been submitted—use the same private link below to upload files directly to your matter without starting a new intake.`,
+        ),
+        renderDocketSummaryCard("Upload Details", detailsRows),
+        renderStepList([
+          {
+            title: "No new intake or login needed",
+            description:
+              "This reuses your submitted intake link—open it on your phone or computer with no password required.",
+          },
+          {
+            title: "Add files anytime",
+            description:
+              "Upload PDFs, photos, contracts, receipts, or other supporting files up to 50 MB each.",
+          },
+          {
+            title: "Attached directly to your matter",
+            description: `Every file you upload goes straight to ${params.firmName} inside your existing matter record.`,
+          },
+        ]),
+        renderPrimaryButton("Upload documents", params.intakeUrl, "brand"),
+        renderCalloutBanner(
+          `This private upload link reuses your submitted intake with ${params.firmName}. You can bookmark it and return whenever you have additional documents to share.`,
+          "info",
+        ),
+        renderFallbackLink(
+          params.intakeUrl,
+          "If the button doesn't open, paste your private upload link into a browser:",
+        ),
+      ].join("")
+    : [
+        renderParagraph(
+          `${firstName ? `Hi ${firstName}, ` : ""}${params.firmName} has sent you a private intake link so you can share the key facts, dates, and people involved in your matter at your own pace.`,
+        ),
+        renderDocketSummaryCard("Intake Overview", detailsRows),
+        renderStepList([
+          {
+            title: "No login needed",
+            description: "Open your private link on your phone or computer—no account or password required.",
+          },
+          {
+            title: "Explain in your own words",
+            description: "Answer guided follow-up questions about what happened, key dates, and witnesses.",
+          },
+          {
+            title: "Sent straight to your legal team",
+            description: `${params.firmName} receives an organized summary so they can review your matter quickly.`,
+          },
+        ]),
+        renderPrimaryButton("Begin case intake", params.intakeUrl, "brand"),
+        voiceSection,
+        renderCalloutBanner(
+          `This private link was created specifically for you by ${params.firmName}. Completing intake shares your facts with the firm for review and does not by itself create an attorney-client relationship.`,
+          "info",
+        ),
+        renderFallbackLink(
+          params.intakeUrl,
+          "If the button doesn't open, paste your private intake link into a browser:",
+        ),
+      ].join("");
 
-  const textLines = [
-    subject,
-    "",
-    `${firstName ? `Hi ${firstName}, ` : ""}${params.firmName} invited you to share the facts of your matter through a secure intake link (no login required).`,
-    ...(params.caseTitle?.trim() ? ["", `Matter: ${params.caseTitle.trim()}`] : []),
-    ...(params.expiresAt?.trim() ? [`Link expires: ${params.expiresAt.trim()}`] : []),
-    "",
-    `Begin intake: ${params.intakeUrl}`,
-    ...(params.voicePhoneNumber && params.voicePin
-      ? [
-          "",
-          `Prefer to call? Dial ${params.voicePhoneNumber} and enter code ${params.voicePin}.`,
-        ]
-      : []),
-    "",
-    `Powered by Lawstack on behalf of ${params.firmName}.`,
-  ];
+  const textLines = isDocumentUpload
+    ? [
+        subject,
+        "",
+        `${firstName ? `Hi ${firstName}, ` : ""}Your intake with ${params.firmName} has already been submitted. Use the same private link below to upload supporting documents directly to your matter (no new intake or login required):`,
+        ...(params.caseTitle?.trim() ? ["", `Matter: ${params.caseTitle.trim()}`] : []),
+        ...(params.expiresAt?.trim() ? [`Link expires: ${params.expiresAt.trim()}`] : []),
+        "",
+        `Upload documents: ${params.intakeUrl}`,
+        "",
+        `Powered by Lawstack on behalf of ${params.firmName}.`,
+      ]
+    : [
+        subject,
+        "",
+        `${firstName ? `Hi ${firstName}, ` : ""}${params.firmName} invited you to share the facts of your matter through a secure intake link (no login required).`,
+        ...(params.caseTitle?.trim() ? ["", `Matter: ${params.caseTitle.trim()}`] : []),
+        ...(params.expiresAt?.trim() ? [`Link expires: ${params.expiresAt.trim()}`] : []),
+        "",
+        `Begin intake: ${params.intakeUrl}`,
+        ...(params.voicePhoneNumber && params.voicePin
+          ? [
+              "",
+              `Prefer to call? Dial ${params.voicePhoneNumber} and enter code ${params.voicePin}.`,
+            ]
+          : []),
+        "",
+        `Powered by Lawstack on behalf of ${params.firmName}.`,
+      ];
 
   return {
     subject,
     previewText,
     html: renderEmailLayout({
       previewText,
-      badge: "Client Intake",
-      kicker: "Private Intake Link",
-      headline: "Share your case facts securely",
-      subheadline: `Prepared for you by ${params.firmName} — no account needed.`,
+      badge: isDocumentUpload ? "Document Upload" : "Client Intake",
+      kicker: isDocumentUpload ? "Existing Intake Link" : "Private Intake Link",
+      headline: isDocumentUpload
+        ? "Upload documents to your matter"
+        : "Share your case facts securely",
+      subheadline: isDocumentUpload
+        ? `Reuse your submitted intake link with ${params.firmName} — no new intake needed.`
+        : `Prepared for you by ${params.firmName} — no account needed.`,
       bodyHtml,
       footerNote: `Sent on behalf of ${params.firmName} via Lawstack.`,
       recipientEmail: params.recipientEmail,

@@ -33,7 +33,13 @@ export default async function FirmPublicIntakePage({
   if (usableToken) {
     const link = await getClientIntakeLinkByToken(usableToken);
     const initialMeta = link ? await getPublicIntakeMeta(link) : null;
-    return <PublicIntakeFlowLazy token={usableToken} initialMeta={initialMeta} />;
+    return (
+      <PublicIntakeFlowLazy
+        token={usableToken}
+        initialMeta={initialMeta}
+        firmSlug={org.intakeSlug ?? slug}
+      />
+    );
   }
 
   return <FirmIntakeSessionLoader slug={org.intakeSlug ?? slug} firmName={org.name} />;

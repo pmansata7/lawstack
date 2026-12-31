@@ -4,6 +4,7 @@ import {
   getPublicIntakeMeta,
   runClientIntakeTurn,
 } from "@/lib/client-intake/service";
+import { getClientIntakeLinkByToken } from "@/lib/client-intake/validate-link";
 import { logAnalyticsEvent } from "@/lib/analytics/log-event";
 import {
   logIntakeTurnLatency,
@@ -40,6 +41,7 @@ export type PublicIntakeTurnResult =
       assistantMessage: string | null;
       spokenMessage: string | null;
       transcript: Array<{ role: "user" | "assistant"; text: string }>;
+      meta?: Awaited<ReturnType<typeof getPublicIntakeMeta>>;
     }
   | { ok: false; status: number; error: string };
 
@@ -77,6 +79,16 @@ export async function executePublicIntakeTurn(
     const result = await runClientIntakeTurn(link, { narrative, answer }, options);
     const latencyMs = Date.now() - turnStarted;
     const sttPath = resolveIntakeVoiceSttPathForTelemetry(input);
+
+    // Refresh meta on completion so newly created standalone matters immediately expose
+    // caseTitle, completedAt, and documentUploadEnabled=true without a page reload.
+    let completedMeta: Awaited<ReturnType<typeof getPublicIntakeMeta>> | undefined;
+    if (result.complete) {
+      const refreshedLink = await getClientIntakeLinkByToken(link.token);
+      if (refreshedLink) {
+        completedMeta = await getPublicIntakeMeta(refreshedLink);
+      }
+    }
 
     const logTurnTelemetry = async () => {
       const timing = "intakeTiming" in result ? result.intakeTiming : undefined;
@@ -146,6 +158,7 @@ export async function executePublicIntakeTurn(
       assistantMessage: result.assistantMessage ?? null,
       spokenMessage: result.spokenMessage ?? null,
       transcript: result.transcript ?? [],
+      ...(completedMeta ? { meta: completedMeta } : {}),
     };
   } catch (error) {
     if (error instanceof PlatformClientIntakeNotConfiguredError) {

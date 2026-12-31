@@ -27,6 +27,12 @@ export type IntakeVoiceMeta = {
   sttAvailable?: boolean;
 };
 
+export type IntakeUploadedDocument = {
+  id: string;
+  title: string;
+  createdAt?: string;
+};
+
 export type IntakeMeta = {
   firmName: string;
   caseTitle: string | null;
@@ -37,6 +43,8 @@ export type IntakeMeta = {
   clientPhone?: string | null;
   contactComplete?: boolean;
   complete: boolean;
+  completedAt?: string | null;
+  uploadedDocuments?: IntakeUploadedDocument[];
   progress: number;
   pendingQuestions: IntakeQuestion[];
   evidenceNeeds: Array<{ title: string; reason: string }>;

@@ -30,7 +30,8 @@ When the deployment has Twilio voice configured, the Organization card may show 
 ## How sessions work
 
 - Visiting `/start/<slug>` starts or resumes an in-progress intake for that browser (httpOnly cookie).
-- After a client **completes** intake, the next visit starts a **new** submission.
+- After a client **completes** intake, revisiting `/start/<slug>` in the same browser reopens that **same submitted intake** for document uploads (instead of creating a second intake), with an explicit **Start a new intake** option if the client has a separate matter.
+- Attorneys can also reuse any submitted intake link for document uploads from a matter's **Facts & Evidence** page or **Workspace → Client intake → Submitted** (copying, renewing if expired, or emailing the upload link without creating a second intake).
 - Rate limits apply to creating new sessions and to public metadata endpoints.
 - If platform AI keys are missing on the deployment, clients see a friendly unavailable message (operators must set env keys — see below).
 

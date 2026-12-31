@@ -46,6 +46,7 @@ export async function sendClientIntakeInviteEmail(params: {
   expiresAt?: Date | string | null;
   voicePhoneNumber?: string | null;
   voicePin?: string | null;
+  purpose?: "intake" | "document_upload";
   siteUrl?: string;
 }): Promise<SendEmailResult> {
   const formattedExpiry =
@@ -66,6 +67,7 @@ export async function sendClientIntakeInviteEmail(params: {
     expiresAt: formattedExpiry,
     voicePhoneNumber: params.voicePhoneNumber,
     voicePin: params.voicePin,
+    purpose: params.purpose,
     recipientEmail: params.to,
     siteUrl: params.siteUrl ?? getEmailSiteUrl(),
   });
@@ -78,7 +80,13 @@ export async function sendClientIntakeInviteEmail(params: {
     replyTo: params.attorneyEmail?.trim() || undefined,
     tags: [
       { name: "category", value: "client_intake" },
-      { name: "template", value: "client_intake_invite" },
+      {
+        name: "template",
+        value:
+          params.purpose === "document_upload"
+            ? "client_intake_upload"
+            : "client_intake_invite",
+      },
     ],
   });
 }
