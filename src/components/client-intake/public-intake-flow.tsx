@@ -15,6 +15,7 @@ import {
   Paperclip,
   PenLine,
   PlusCircle,
+  Square,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -75,6 +76,7 @@ export function PublicIntakeFlow({
     streamingAssistantMessage,
     saveContact,
     submitTurn,
+    cancelTurn,
   } = usePublicIntake(token, { initialMeta, initialUnavailable });
 
   const [mode, setMode] = useState<IntakeMode>("type");
@@ -476,6 +478,7 @@ export function PublicIntakeFlow({
                   complete={complete}
                   submitting={submitting}
                   onSubmitTurn={submitTurn}
+                  onCancelTurn={cancelTurn}
                 />
               </div>
             ) : (
@@ -529,19 +532,27 @@ export function PublicIntakeFlow({
                     >
                       <Mic className="h-4 w-4" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={handleSend}
-                      disabled={submitting || !draft.trim()}
-                      aria-label="Send message"
-                      className="flex h-9 w-9 items-center justify-center rounded-xl bg-navy-950 text-white transition-colors hover:bg-navy-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-950/40 disabled:cursor-not-allowed disabled:opacity-35"
-                    >
-                      {submitting ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
+                    {submitting ? (
+                      <button
+                        type="button"
+                        onClick={cancelTurn}
+                        title="Stop response"
+                        aria-label="Stop response"
+                        className="flex h-9 w-9 items-center justify-center rounded-xl bg-navy-950 text-white transition-colors hover:bg-navy-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-950/40"
+                      >
+                        <Square className="h-3.5 w-3.5 fill-current" />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleSend}
+                        disabled={!draft.trim()}
+                        aria-label="Send message"
+                        className="flex h-9 w-9 items-center justify-center rounded-xl bg-navy-950 text-white transition-colors hover:bg-navy-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-950/40 disabled:cursor-not-allowed disabled:opacity-35"
+                      >
                         <ArrowUp className="h-4 w-4" />
-                      )}
-                    </button>
+                      </button>
+                    )}
                   </div>
                 </div>
 

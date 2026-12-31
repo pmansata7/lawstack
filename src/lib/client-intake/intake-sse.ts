@@ -14,11 +14,12 @@ export type IntakeSseHandlers<TDone> = {
   onAssistantDone?: (assistantMessage: string) => void;
   onDone?: (payload: TDone) => void;
   onError?: (error: { error: string; status?: number }) => void;
+  signal?: AbortSignal;
 };
 
 /**
  * Parses an SSE stream from POST /api/public/intake/[token] or /api/cases/[id]/intake.
- * Returns the final `done` payload or throws on `error` / premature EOF.
+ * Returns the final `done` payload or throws on `error` / premature EOF / abort.
  */
 export async function consumeIntakeSseStream<TDone>(
   body: ReadableStream<Uint8Array>,
@@ -31,6 +32,18 @@ export async function consumeIntakeSseStream<TDone>(
     donePayload?: TDone;
     streamError: { error: string; status?: number } | null;
   } = { streamError: null };
+
+  const signal = handlers.signal;
+  const onAbort = () => {
+    void reader.cancel().catch(() => {});
+  };
+  if (signal) {
+    if (signal.aborted) {
+      onAbort();
+    } else {
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+  }
 
   const dispatchBlock = (block: string) => {
     const trimmed = block.trim();
@@ -71,8 +84,9 @@ export async function consumeIntakeSseStream<TDone>(
 
   try {
     for (;;) {
+      if (signal?.aborted) break;
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done || signal?.aborted) break;
       buffer += decoder.decode(value, { stream: true });
       const blocks = buffer.split(/\r?\n\r?\n/);
       buffer = blocks.pop() ?? "";
@@ -80,14 +94,22 @@ export async function consumeIntakeSseStream<TDone>(
         dispatchBlock(block);
       }
     }
-    buffer += decoder.decode();
-    if (buffer.trim()) {
-      dispatchBlock(buffer);
+    if (!signal?.aborted) {
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        dispatchBlock(buffer);
+      }
     }
   } finally {
+    signal?.removeEventListener("abort", onAbort);
     reader.releaseLock();
   }
 
+  if (signal?.aborted) {
+    const abortErr = new Error("Turn interrupted.");
+    abortErr.name = "AbortError";
+    throw abortErr;
+  }
   if (state.streamError) {
     const err = new Error(state.streamError.error) as Error & { status?: number };
     err.status = state.streamError.status;

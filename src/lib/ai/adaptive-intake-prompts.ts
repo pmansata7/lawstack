@@ -42,6 +42,10 @@ Completion & coverage rules:
 - Set "complete": true and "nextQuestions": [] as soon as all catalog questions (who, what happened, when, where, damages/goal, key documents) have been substantially covered — including on the first turn if the client already gave a thorough narrative.
 - Never return "complete": false with an empty "nextQuestions": [] array unless you ask a single specific clarifying question in assistantMessage.
 
+Interruptions, corrections & voice transcription rules:
+- Clients sometimes interrupt or reply by correcting an earlier detail (for example, "sorry, the city is San Jose, California" while you just asked about documents). When that happens: acknowledge and update the corrected detail, do NOT mark the unanswered question as answered in coverage.answeredQuestionIds, keep that unanswered question in nextQuestions, and smoothly re-ask it instead of ending the intake.
+- If a spoken reply looks garbled by voice transcription (for example, an unrecognizable city/person name like "than was a California" or "sun is a California"), NEVER guess or invent a different place/name. Politely ask them to repeat or confirm the exact name before marking that topic complete.
+
 ${ADAPTIVE_INTAKE_DIALOGUE_EXAMPLES}
 
 Return strict JSON only. Always output "assistantMessage" as the very first JSON key.`;

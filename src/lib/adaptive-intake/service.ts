@@ -74,6 +74,7 @@ export async function runAdaptiveIntakeTurn(
       ? getDefendantIntakeQuestions()
       : getIntakeQuestionsForClaims(claimTypes);
 
+  const pendingQuestionId = input.answer?.questionId ?? null;
   if (input.answer) {
     const question =
       priorPendingQuestions.find((q) => q.id === input.answer!.questionId) ??
@@ -82,9 +83,6 @@ export async function runAdaptiveIntakeTurn(
       role: "user",
       content: `Q (${input.answer.questionId}): ${question?.prompt ?? input.answer.questionId}\nA: ${input.answer.answer}`,
     });
-    if (!answeredIds.includes(input.answer.questionId)) {
-      answeredIds.push(input.answer.questionId);
-    }
   }
 
   const narrative =
@@ -166,6 +164,7 @@ export async function runAdaptiveIntakeTurn(
     parsed,
     catalog,
     answeredIds,
+    pendingQuestionId,
   });
 
   messages.push({ role: "assistant", content: assistantMessage });
