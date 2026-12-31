@@ -27,11 +27,40 @@ export function resolveAdaptiveTurnState(input: {
   parsed: AdaptiveTurnParsed;
   catalog: IntakeQuestion[];
   answeredIds: string[];
+  pendingQuestionId?: string | null;
 }): ResolvedAdaptiveTurnState {
-  const { parsed, catalog, answeredIds } = input;
+  const { parsed, catalog, answeredIds, pendingQuestionId } = input;
+
+  const modelNextQuestionIds = new Set(
+    Array.isArray(parsed.nextQuestions)
+      ? parsed.nextQuestions
+          .map((q) => (q && typeof q.id === "string" ? q.id.trim() : ""))
+          .filter(Boolean)
+      : [],
+  );
+
+  const pendingKeptOpenByModel =
+    Boolean(pendingQuestionId) && modelNextQuestionIds.has(pendingQuestionId!);
+
+  // Only treat pendingQuestionId as answered when the model did not keep it open
+  // (e.g. if the client interrupted to correct an earlier city/date instead of
+  // answering the pending question, keep the pending question open).
+  const modelAnsweredIds = (parsed.coverage?.answeredQuestionIds ?? []).filter(
+    (id) => !(pendingKeptOpenByModel && id === pendingQuestionId),
+  );
+  const implicitlyAnsweredPending =
+    pendingQuestionId &&
+    !pendingKeptOpenByModel &&
+    (Boolean(parsed.complete) || modelNextQuestionIds.size > 0)
+      ? [pendingQuestionId]
+      : [];
 
   const mergedAnsweredIds = [
-    ...new Set([...answeredIds, ...(parsed.coverage?.answeredQuestionIds ?? [])]),
+    ...new Set([
+      ...answeredIds,
+      ...modelAnsweredIds,
+      ...implicitlyAnsweredPending,
+    ]),
   ];
   const nextCoverage = {
     answeredQuestionIds: mergedAnsweredIds,

@@ -368,6 +368,7 @@ async function runStandaloneClientIntakeTurn(
   const claimTypes = prefill.claimTypes ?? [];
   const catalog = catalogForPrefill(prefill, link.partyRole);
 
+  const pendingQuestionId = input.answer?.questionId ?? null;
   if (input.answer) {
     const question =
       priorPendingQuestions.find((q) => q.id === input.answer!.questionId) ??
@@ -376,9 +377,6 @@ async function runStandaloneClientIntakeTurn(
       role: "user",
       content: `Q (${input.answer.questionId}): ${question?.prompt ?? input.answer.questionId}\nA: ${input.answer.answer}`,
     });
-    if (!answeredIds.includes(input.answer.questionId)) {
-      answeredIds.push(input.answer.questionId);
-    }
   }
 
   const narrative =
@@ -461,6 +459,7 @@ async function runStandaloneClientIntakeTurn(
     parsed,
     catalog,
     answeredIds,
+    pendingQuestionId,
   });
 
   const factsToAdd = (parsed.suggestedFacts ?? [])

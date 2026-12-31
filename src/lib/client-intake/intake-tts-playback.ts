@@ -69,6 +69,17 @@ async function playIntakeTtsStream(
   prefetched?: IntakeTtsPrefetch | null,
   signal?: AbortSignal,
 ): Promise<StreamPlayResult> {
+  const onAbortPrefetch = () => {
+    prefetched?.abort();
+  };
+  if (prefetched && signal) {
+    if (signal.aborted) {
+      prefetched.abort();
+      return "played";
+    }
+    signal.addEventListener("abort", onAbortPrefetch, { once: true });
+  }
+
   let res: Response;
   try {
     res = prefetched
@@ -82,6 +93,10 @@ async function playIntakeTtsStream(
   } catch {
     if (signal?.aborted) return "played";
     return "retry_buffered";
+  } finally {
+    if (prefetched && signal) {
+      signal.removeEventListener("abort", onAbortPrefetch);
+    }
   }
 
   if (signal?.aborted) return "played";

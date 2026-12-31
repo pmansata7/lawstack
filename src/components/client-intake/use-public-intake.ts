@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { IntakeTranscriptEntry } from "@/lib/client-intake/transcript";
 import { publicIntakeFetchErrorMessage } from "@/lib/client-intake/public-intake-fetch";
@@ -63,6 +63,10 @@ export type UsePublicIntakeOptions = {
   initialUnavailable?: boolean;
 };
 
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === "AbortError";
+}
+
 export function usePublicIntake(token: string, options?: UsePublicIntakeOptions) {
   const hasServerState =
     options?.initialMeta !== undefined || Boolean(options?.initialUnavailable);
@@ -87,6 +91,9 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
   );
   const [optimisticUserMessage, setOptimisticUserMessage] = useState<string | null>(null);
   const [streamingAssistantMessage, setStreamingAssistantMessage] = useState<string>("");
+
+  const activeTurnAbortRef = useRef<AbortController | null>(null);
+  const activeTurnIdRef = useRef(0);
 
   const loadMeta = useCallback(async () => {
     const res = await fetch(`/api/public/intake/${token}`, { cache: "no-store" });
@@ -113,6 +120,15 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
       setLoading(false);
     })();
   }, [hasServerState, loadMeta]);
+
+  const cancelTurn = useCallback(() => {
+    activeTurnIdRef.current += 1;
+    activeTurnAbortRef.current?.abort();
+    activeTurnAbortRef.current = null;
+    setOptimisticUserMessage(null);
+    setStreamingAssistantMessage("");
+    setSubmitting(false);
+  }, []);
 
   const saveContact = useCallback(
     async (contact: { name: string; email: string; phone: string }) => {
@@ -187,6 +203,13 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
       const pendingUserText =
         turnBody.narrative?.trim() || turnBody.answer?.answer?.trim() || null;
 
+      activeTurnAbortRef.current?.abort();
+      const abortController = new AbortController();
+      activeTurnAbortRef.current = abortController;
+      const turnId = activeTurnIdRef.current + 1;
+      activeTurnIdRef.current = turnId;
+      const signal = abortController.signal;
+
       setSubmitting(true);
       setSubmitError(null);
       setOptimisticUserMessage(pendingUserText);
@@ -205,11 +228,16 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
               Accept: "text/event-stream, application/json",
             },
             body: JSON.stringify({ ...turnBody, stream: true }),
+            signal,
           });
         } catch (fetchError) {
+          if (signal.aborted || isAbortError(fetchError)) {
+            throw fetchError;
+          }
           if (networkRetry < 1) {
             const syncRes = await fetch(`/api/public/intake/${token}`, {
               cache: "no-store",
+              signal,
             }).catch(() => null);
             if (syncRes?.ok) {
               const syncBody = await syncRes.json().catch(() => ({}));
@@ -219,6 +247,7 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
               }
             }
             await new Promise((resolve) => setTimeout(resolve, 1500));
+            if (signal.aborted) throw fetchError;
             return postTurn(allowRetryOn429, networkRetry + 1);
           }
           throw fetchError;
@@ -231,6 +260,11 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
             ? Math.min(Math.max(retryAfterSec, 1), 15) * 1000
             : 2000;
           await new Promise((resolve) => setTimeout(resolve, waitMs));
+          if (signal.aborted) {
+            const abortErr = new Error("Turn interrupted.");
+            abortErr.name = "AbortError";
+            throw abortErr;
+          }
           return postTurn(false, networkRetry);
         }
 
@@ -238,15 +272,21 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
         if (res.ok && contentType.includes("text/event-stream") && res.body) {
           try {
             return await consumeIntakeSseStream<PublicIntakeTurnResponse>(res.body, {
+              signal,
               onDelta: (delta) => {
+                if (activeTurnIdRef.current !== turnId) return;
                 setStreamingAssistantMessage((prev) => prev + delta);
               },
               onAssistantDone: (fullAssistantMessage) => {
+                if (activeTurnIdRef.current !== turnId) return;
                 setStreamingAssistantMessage(fullAssistantMessage);
                 onAssistantDone?.(fullAssistantMessage);
               },
             });
           } catch (streamError) {
+            if (signal.aborted || isAbortError(streamError)) {
+              throw streamError;
+            }
             const status =
               streamError && typeof streamError === "object" && "status" in streamError
                 ? Number((streamError as { status?: unknown }).status)
@@ -254,11 +294,13 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
             if (status === 429 && allowRetryOn429) {
               setStreamingAssistantMessage("");
               await new Promise((resolve) => setTimeout(resolve, 2000));
+              if (signal.aborted) throw streamError;
               return postTurn(false, networkRetry);
             }
             if (!Number.isFinite(status) && networkRetry < 1) {
               const syncRes = await fetch(`/api/public/intake/${token}`, {
                 cache: "no-store",
+                signal,
               }).catch(() => null);
               if (syncRes?.ok) {
                 const syncBody = await syncRes.json().catch(() => ({}));
@@ -284,6 +326,11 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
 
       try {
         const data = await postTurn(true);
+        if (activeTurnIdRef.current !== turnId || signal.aborted) {
+          const abortErr = new Error("Turn interrupted.");
+          abortErr.name = "AbortError";
+          throw abortErr;
+        }
         const resolvedMeta = data.meta;
         if (resolvedMeta) {
           setMeta(resolvedMeta);
@@ -307,6 +354,9 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
         }
         return data;
       } catch (e) {
+        if (signal.aborted || isAbortError(e)) {
+          throw e;
+        }
         const message = publicIntakeFetchErrorMessage(e);
         if (errorSurface === "inline") {
           setSubmitError(message);
@@ -315,9 +365,14 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
         }
         throw e;
       } finally {
-        setOptimisticUserMessage(null);
-        setStreamingAssistantMessage("");
-        setSubmitting(false);
+        if (activeTurnIdRef.current === turnId) {
+          if (activeTurnAbortRef.current === abortController) {
+            activeTurnAbortRef.current = null;
+          }
+          setOptimisticUserMessage(null);
+          setStreamingAssistantMessage("");
+          setSubmitting(false);
+        }
       }
     },
     [token],
@@ -340,6 +395,7 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
     loadMeta,
     saveContact,
     submitTurn,
+    cancelTurn,
     setQuestions,
     setComplete,
     setProgress,
