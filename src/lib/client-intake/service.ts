@@ -72,16 +72,23 @@ function readAccumulated(link: ClientIntakeLink): AccumulatedClientIntake {
 function parsePrefillFromCaseContent(
   caseContent: string,
   partyRole: ClientIntakeLink["partyRole"],
+  clientName?: string | null,
 ): ClientIntakePrefill {
   let suggestion;
   try {
-    suggestion = normalizeCaseIntake(parseCompletionJson<unknown>(caseContent));
+    suggestion = normalizeCaseIntake(parseCompletionJson<unknown>(caseContent), {
+      clientName,
+      partyRole,
+    });
   } catch {
     console.warn("Client intake case prefill: could not parse model JSON");
-    suggestion = normalizeCaseIntake({
-      title: "New client intake",
-      claimTypes: [],
-    });
+    suggestion = normalizeCaseIntake(
+      {
+        title: "New client intake",
+        claimTypes: [],
+      },
+      { clientName, partyRole },
+    );
   }
   return {
     ...suggestion,
@@ -190,7 +197,13 @@ async function runFirstTurnAdaptiveAndCasePrefill(
 }> {
   const caseMessages = [
     { role: "system" as const, content: buildCaseIntakeSystemPrompt() },
-    { role: "user" as const, content: buildCaseIntakeUserPrompt(narrativeTrim) },
+    {
+      role: "user" as const,
+      content: buildCaseIntakeUserPrompt(narrativeTrim, {
+        clientName: clientName ?? null,
+        partyRole,
+      }),
+    },
   ];
   const knownParties = clientName?.trim()
     ? [`Client (${partyRole === "DEFENDANT" ? "Defendant" : "Plaintiff"}): ${clientName.trim()}`]
@@ -341,7 +354,11 @@ async function runStandaloneClientIntakeTurn(
     intakeTiming.adaptiveMs = firstTurn.adaptiveMs;
 
     prefill = firstTurn.caseContent
-      ? parsePrefillFromCaseContent(firstTurn.caseContent, link.partyRole)
+      ? parsePrefillFromCaseContent(
+          firstTurn.caseContent,
+          link.partyRole,
+          link.clientName,
+        )
       : interimPrefill;
     pendingCasePrefill = firstTurn.pendingCasePrefill;
 
@@ -491,7 +508,11 @@ async function runStandaloneClientIntakeTurn(
   if (complete && pendingCasePrefill) {
     const resolvedCaseContent = await pendingCasePrefill;
     if (resolvedCaseContent) {
-      prefill = parsePrefillFromCaseContent(resolvedCaseContent, link.partyRole);
+      prefill = parsePrefillFromCaseContent(
+        resolvedCaseContent,
+        link.partyRole,
+        link.clientName,
+      );
     }
     pendingCasePrefill = null;
   }
@@ -520,7 +541,11 @@ async function runStandaloneClientIntakeTurn(
     const persistDeferredPrefill = async () => {
       const resolvedCaseContent = await deferredCasePromise;
       if (!resolvedCaseContent) return;
-      const resolvedPrefill = parsePrefillFromCaseContent(resolvedCaseContent, partyRole);
+      const resolvedPrefill = parsePrefillFromCaseContent(
+        resolvedCaseContent,
+        partyRole,
+        updatedLink.clientName,
+      );
       await prisma.clientIntakeLink.update({
         where: { id: linkId },
         data: { prefill: resolvedPrefill as object },

@@ -14,6 +14,7 @@ import {
 import type { PartyRole } from "@prisma/client";
 import { sendClientIntakeCompletedEmail } from "@/lib/email/senders";
 import { formatClientContactFact } from "@/lib/client-intake/contact";
+import { resolveCaseIntakeCaption } from "@/lib/legal/case-caption";
 
 function asPrefill(raw: unknown): ClientIntakePrefill | null {
   if (!raw || typeof raw !== "object") return null;
@@ -183,16 +184,24 @@ export async function finalizeClientIntakeLink(
   const claims = buildClaimsFromPrefill(prefill, jurisdiction);
   const partyRole = (prefill.partyRole ?? link.partyRole) as PartyRole;
   const clientName = link.clientName?.trim() || null;
+  const caption = resolveCaseIntakeCaption({
+    title: prefill.title,
+    plaintiff: prefill.plaintiff,
+    defendant: prefill.defendant,
+    opposingParty: prefill.opposingParty,
+    clientName,
+    partyRole,
+  });
   const resolvedPlaintiff =
-    prefill.plaintiff?.trim() || (partyRole === "PLAINTIFF" ? clientName : null);
+    caption.plaintiff || (partyRole === "PLAINTIFF" ? clientName : null);
   const resolvedDefendant =
-    prefill.defendant?.trim() || (partyRole === "DEFENDANT" ? clientName : null);
+    caption.defendant || (partyRole === "DEFENDANT" ? clientName : null);
 
   const newCase = await createCaseWithClaims({
     organizationId: link.organizationId,
     createdByUserId: link.createdByUserId,
     createdByEmail: link.createdByEmail,
-    title: prefill.title,
+    title: caption.title,
     courtType: prefill.courtType,
     jurisdiction,
     courtName: prefill.courtName || null,

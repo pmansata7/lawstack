@@ -8,6 +8,8 @@ import {
   isValidJurisdictionValue,
   type CaseCourtType,
 } from "@/lib/legal/claim-templates";
+import { resolveCaseIntakeCaption } from "@/lib/legal/case-caption";
+import type { PartyRole } from "@prisma/client";
 
 export { coerceFactCategory, type FactCategoryValue };
 
@@ -46,7 +48,10 @@ export type CaseIntakeSuggestion = {
   notes: string;
 };
 
-export function normalizeCaseIntake(raw: unknown): CaseIntakeSuggestion {
+export function normalizeCaseIntake(
+  raw: unknown,
+  options?: { clientName?: string | null; partyRole?: PartyRole | null },
+): CaseIntakeSuggestion {
   const data = (raw ?? {}) as Record<string, unknown>;
   const courtType = VALID_COURT_TYPES.has(data.courtType as CaseCourtType)
     ? (data.courtType as CaseCourtType)
@@ -67,15 +72,24 @@ export function normalizeCaseIntake(raw: unknown): CaseIntakeSuggestion {
   const str = (key: string) =>
     typeof data[key] === "string" ? (data[key] as string).trim() : "";
 
-  return {
+  const caption = resolveCaseIntakeCaption({
     title: str("title"),
+    plaintiff: str("plaintiff"),
+    defendant: str("defendant"),
+    opposingParty: str("opposingParty"),
+    clientName: options?.clientName,
+    partyRole: options?.partyRole,
+  });
+
+  return {
+    title: caption.title,
     courtType,
     jurisdiction,
     courtName: str("courtName"),
     caseNumber: str("caseNumber"),
-    plaintiff: str("plaintiff"),
-    defendant: str("defendant"),
-    opposingParty: str("opposingParty") || str("defendant"),
+    plaintiff: caption.plaintiff,
+    defendant: caption.defendant,
+    opposingParty: caption.opposingParty || caption.defendant,
     claimTypes,
     notes: str("notes"),
   };
