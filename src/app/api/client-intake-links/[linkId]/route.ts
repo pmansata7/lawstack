@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth/session-from-request";
 import { prisma } from "@/lib/prisma";
 import { computeRenewedIntakeExpiry } from "@/lib/client-intake/dedupe-helpers";
+import { firmVisibleClientIntakeLinksWhere } from "@/lib/client-intake/inbox-links";
 
 export async function PATCH(
   req: NextRequest,
@@ -15,7 +16,11 @@ export async function PATCH(
   const body = await req.json().catch(() => ({}));
 
   const link = await prisma.clientIntakeLink.findFirst({
-    where: { id: linkId, organizationId: session.orgId },
+    where: {
+      id: linkId,
+      organizationId: session.orgId,
+      AND: [firmVisibleClientIntakeLinksWhere()],
+    },
     select: { id: true, revokedAt: true, expiresAt: true },
   });
   if (!link) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -84,7 +89,11 @@ export async function DELETE(
   const { linkId } = await params;
 
   const link = await prisma.clientIntakeLink.findFirst({
-    where: { id: linkId, organizationId: session.orgId },
+    where: {
+      id: linkId,
+      organizationId: session.orgId,
+      AND: [firmVisibleClientIntakeLinksWhere()],
+    },
     select: { id: true, status: true },
   });
   if (!link) return NextResponse.json({ error: "Not found" }, { status: 404 });

@@ -70,6 +70,49 @@ function toFactsSuggestion(
   };
 }
 
+const FIRM_PORTAL_PLACEHOLDER_EMAIL = "firm-portal@intake.lawstack";
+
+async function resolveCompletionNotificationRecipients(
+  link: ClientIntakeLink,
+): Promise<string[]> {
+  const creatorEmail = link.createdByEmail?.trim();
+  const isFirmPortalPlaceholder =
+    link.source === "FIRM_PORTAL" ||
+    !creatorEmail ||
+    creatorEmail.toLowerCase() === FIRM_PORTAL_PLACEHOLDER_EMAIL;
+
+  if (!isFirmPortalPlaceholder && creatorEmail.includes("@")) {
+    return [creatorEmail];
+  }
+
+  const members = await prisma.orgMember.findMany({
+    where: {
+      organizationId: link.organizationId,
+      role: { in: ["OWNER", "ADMIN"] },
+    },
+    orderBy: { createdAt: "asc" },
+    take: 5,
+    select: { email: true },
+  });
+
+  const emails = Array.from(
+    new Set(
+      members
+        .map((m) => m.email?.trim())
+        .filter((email): email is string => Boolean(email && email.includes("@"))),
+    ),
+  );
+  if (emails.length > 0) return emails;
+
+  const fallbackMember = await prisma.orgMember.findFirst({
+    where: { organizationId: link.organizationId },
+    orderBy: { createdAt: "asc" },
+    select: { email: true },
+  });
+  const fallback = fallbackMember?.email?.trim();
+  return fallback && fallback.includes("@") ? [fallback] : [];
+}
+
 async function notifyAttorneyIntakeCompleted(params: {
   link: ClientIntakeLink;
   caseId: string;
@@ -77,8 +120,8 @@ async function notifyAttorneyIntakeCompleted(params: {
   accumulated: AccumulatedClientIntake;
   evidenceNeeds: EvidenceNeed[];
 }) {
-  const recipient = params.link.createdByEmail?.trim();
-  if (!recipient || !recipient.includes("@")) return;
+  const recipients = await resolveCompletionNotificationRecipients(params.link);
+  if (recipients.length === 0) return;
 
   try {
     const org = await prisma.organization.findUnique({
@@ -86,23 +129,27 @@ async function notifyAttorneyIntakeCompleted(params: {
       select: { name: true },
     });
 
-    await sendClientIntakeCompletedEmail({
-      to: recipient,
-      caseId: params.caseId,
-      caseTitle: params.caseTitle,
-      clientLabel: params.link.label,
-      clientName: params.link.clientName,
-      clientEmail: params.link.clientEmail,
-      clientPhone: params.link.clientPhone,
-      firmName: org?.name ?? null,
-      factsCount: params.accumulated.facts.length,
-      timelineCount: params.accumulated.timeline.length,
-      witnessesCount: params.accumulated.witnesses.length,
-      damagesCount: params.accumulated.damages.length,
-      evidenceRequests: params.evidenceNeeds
-        .map((item) => item.title?.trim())
-        .filter((item): item is string => Boolean(item)),
-    });
+    await Promise.allSettled(
+      recipients.map((recipient) =>
+        sendClientIntakeCompletedEmail({
+          to: recipient,
+          caseId: params.caseId,
+          caseTitle: params.caseTitle,
+          clientLabel: params.link.label,
+          clientName: params.link.clientName,
+          clientEmail: params.link.clientEmail,
+          clientPhone: params.link.clientPhone,
+          firmName: org?.name ?? null,
+          factsCount: params.accumulated.facts.length,
+          timelineCount: params.accumulated.timeline.length,
+          witnessesCount: params.accumulated.witnesses.length,
+          damagesCount: params.accumulated.damages.length,
+          evidenceRequests: params.evidenceNeeds
+            .map((item) => item.title?.trim())
+            .filter((item): item is string => Boolean(item)),
+        }),
+      ),
+    );
   } catch (emailError) {
     console.error("[email] Client intake completion email failed:", emailError);
   }
@@ -214,6 +261,16 @@ export async function finalizeClientIntakeLink(
 
   const messages = (link.intakeMessages as ClientIntakeSessionMessage[]) ?? [];
 
+  const minCompletedExpiry =
+    link.source === "FIRM_PORTAL"
+      ? new Date(now.getTime() + 30 * 86_400_000)
+      : null;
+  const completedExpiresAt =
+    minCompletedExpiry &&
+    (!link.expiresAt || link.expiresAt.getTime() < minCompletedExpiry.getTime())
+      ? minCompletedExpiry
+      : undefined;
+
   await Promise.all([
     hasAccumulated
       ? applyFactsIntakeSuggestion(newCase.id, toFactsSuggestion(accumulated, contactFact))
@@ -243,6 +300,7 @@ export async function finalizeClientIntakeLink(
         completedAt: now,
         intakePhase: "complete",
         evidenceNeeds: evidenceNeeds as object,
+        ...(completedExpiresAt ? { expiresAt: completedExpiresAt } : {}),
       },
       select: { id: true },
     }),

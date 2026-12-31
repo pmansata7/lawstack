@@ -11,6 +11,8 @@ import {
 import {
   EMAIL_TEMPLATE_CATALOG,
   renderClientIntakeInviteEmail,
+  renderPublicIntakeExpiryWarningEmail,
+  renderPublicIntakeLinkEmail,
   renderDraftCommentMentionEmail,
   renderMagicLinkEmail,
   renderSecurityNoticeEmail,
@@ -77,7 +79,7 @@ describe("email layout helpers", () => {
 
 describe("branded Lawstack email templates", () => {
   it("renders all catalog templates with Lawstack branding, dark-mode safety, and plain-text fallbacks", () => {
-    assert.equal(EMAIL_TEMPLATE_CATALOG.length, 12);
+    assert.equal(EMAIL_TEMPLATE_CATALOG.length, 14);
 
     for (const meta of EMAIL_TEMPLATE_CATALOG) {
       const rendered = renderSampleEmail(
@@ -208,6 +210,31 @@ describe("branded Lawstack email templates", () => {
     assert.equal(email.html.includes("<script>"), false);
     assert.equal(email.html.includes("<img src=x"), false);
     assert.ok(email.html.includes("&lt;script&gt;bad&lt;/script&gt;"));
+  });
+
+  it("escapes untrusted strings in public intake link and 7-day deletion warning emails", () => {
+    const linkEmail = renderPublicIntakeLinkEmail({
+      firmName: 'Smith & <img src=x onerror=alert(1)> LLP',
+      intakeUrl: "https://lawstack.ai/intake/tok123",
+      clientName: "<script>bad</script>",
+      expiresAt: "Jan 30, 2027",
+      recipientEmail: "client@example.com",
+      siteUrl: "https://lawstack.ai",
+    });
+    assert.equal(linkEmail.html.includes("<script>"), false);
+    assert.equal(linkEmail.html.includes("<img src=x"), false);
+
+    const warnEmail = renderPublicIntakeExpiryWarningEmail({
+      firmName: 'Smith & <img src=x onerror=alert(1)> LLP',
+      intakeUrl: "https://lawstack.ai/intake/tok123",
+      clientName: "<script>bad</script>",
+      deletionDate: "Jan 30, 2027",
+      daysRemaining: 7,
+      recipientEmail: "client@example.com",
+      siteUrl: "https://lawstack.ai",
+    });
+    assert.equal(warnEmail.html.includes("<script>"), false);
+    assert.equal(warnEmail.html.includes("<img src=x"), false);
   });
 });
 

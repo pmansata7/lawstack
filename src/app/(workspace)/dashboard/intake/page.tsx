@@ -27,13 +27,13 @@ export default async function ClientIntakeInboxPage({ searchParams }: PageProps)
         <p className="section-kicker">Workspace</p>
         <h1 className="heading-display mt-1.5 text-[26px] sm:text-[32px]">Client intakes</h1>
         <p className="mt-1.5 max-w-2xl text-[14px] leading-relaxed text-ink-600 sm:text-[14.5px]">
-          <strong className="font-medium text-navy-950">Invitations</strong> are outstanding client
-          intake links. <strong className="font-medium text-navy-950">Submitted</strong> entries
-          created or updated a matter when the client finished. Configure your{" "}
+          <strong className="font-medium text-navy-950">Invitations</strong> are intake links
+          initiated by your firm. <strong className="font-medium text-navy-950">Submitted</strong>{" "}
+          entries appear once a client finishes and submits all details (from a firm invite or your{" "}
           <Link href="/settings" className="font-medium underline">
             public firm intake link
           </Link>{" "}
-          in Organization settings.
+          in Organization settings).
         </p>
         <IntakeFirmUrlLine />
       </div>

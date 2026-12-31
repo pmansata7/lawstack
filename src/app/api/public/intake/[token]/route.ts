@@ -20,6 +20,7 @@ import { buildPublicIntakeTurnResponse } from "@/lib/client-intake/public-turn-r
 import { parsePublicIntakeVoiceSttPath } from "@/lib/client-intake/public-turn-request";
 import { publicIntakeTurnValidationError } from "@/lib/client-intake/public-turn-validation";
 import { formatIntakeSseEvent } from "@/lib/client-intake/intake-sse";
+import { sendPublicIntakeContinuationEmail } from "@/lib/client-intake/public-lifecycle-service";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { PUBLIC_INTAKE_BUSY_MESSAGE } from "@/lib/client-intake/public-turn-errors";
 
@@ -96,11 +97,29 @@ export async function PATCH(
     );
   }
 
+  const previousEmail = link.clientEmail?.trim().toLowerCase() ?? "";
   const updatedLink = await savePublicIntakeContact(link, validated.contact);
+
+  let emailSent = false;
+  if (
+    updatedLink.source === "FIRM_PORTAL" &&
+    (!updatedLink.publicLinkEmailSentAt || previousEmail !== validated.contact.email)
+  ) {
+    const emailRes = await sendPublicIntakeContinuationEmail({
+      link: updatedLink,
+      origin: req.nextUrl.origin,
+    }).catch((err) => {
+      console.warn("[public-intake] Failed to send 30-day continuation email on contact update:", err);
+      return { ok: false as const, error: "Email delivery failed" };
+    });
+    emailSent = emailRes.ok;
+  }
+
   const meta = await getPublicIntakeMeta(updatedLink);
   return NextResponse.json({
     contact: validated.contact,
     contactComplete: true,
+    emailSent,
     meta,
   });
 }

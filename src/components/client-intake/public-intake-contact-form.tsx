@@ -22,6 +22,7 @@ export function PublicIntakeContactForm({
   initialPhone,
   isEditing = false,
   hasPriorConversation = false,
+  publicLinkNotice = false,
   saving = false,
   onSave,
   onCancel,
@@ -32,6 +33,7 @@ export function PublicIntakeContactForm({
   initialPhone?: string | null;
   isEditing?: boolean;
   hasPriorConversation?: boolean;
+  publicLinkNotice?: boolean;
   saving?: boolean;
   onSave: (contact: ClientIntakeContact) => Promise<SaveContactResult>;
   onCancel?: () => void;
@@ -75,7 +77,9 @@ export function PublicIntakeContactForm({
 
   const description = isEditing
     ? `Keep your name, email, and phone current so ${firmName} can follow up on your submission.`
-    : `Your full name, email address, and phone number are required so ${firmName} knows who this intake belongs to and can follow up.`;
+    : publicLinkNotice
+      ? `Enter your details to begin. We'll email you a private intake link valid for 30 days so you can finish at your own pace. ${firmName} will only receive your intake once you complete and submit all details.`
+      : `Your full name, email address, and phone number are required so ${firmName} knows who this intake belongs to and can follow up.`;
 
   return (
     <div className="mx-auto w-full max-w-lg py-2 sm:py-4">
@@ -87,6 +91,13 @@ export function PublicIntakeContactForm({
           {heading}
         </h2>
         <p className="text-sm leading-relaxed text-ink-600">{description}</p>
+        {publicLinkNotice && !isEditing && (
+          <p className="rounded-xl border border-navy-950/10 bg-paper px-3.5 py-2.5 text-xs leading-relaxed text-ink-600">
+            If you don&apos;t finish right away, we&apos;ll send a reminder 7 days before your
+            30-day window ends letting you know your intake link and details will be deleted—you
+            can choose whether to submit.
+          </p>
+        )}
       </div>
 
       <form onSubmit={(e) => void handleSubmit(e)} noValidate className="mt-5 space-y-4">

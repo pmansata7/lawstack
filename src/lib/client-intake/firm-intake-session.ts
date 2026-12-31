@@ -2,13 +2,18 @@ import { cookies } from "next/headers";
 import type { Organization } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { createClientIntakeLink } from "@/lib/client-intake/create-link";
+import type { ClientIntakeContact } from "@/lib/client-intake/contact";
 import { isFirmSessionLinkUsable } from "@/lib/client-intake/dedupe-helpers";
+import {
+  PUBLIC_INTAKE_COOKIE_MAX_AGE_SEC,
+  computePublicIntakeExpiresAt,
+} from "@/lib/client-intake/public-lifecycle";
 import { getClientIntakeLinkMetaByToken } from "@/lib/client-intake/validate-link";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 export const FIRM_INTAKE_COOKIE = "ls_firm_intake_token";
 
-const FIRM_PORTAL_ACTOR = {
+export const FIRM_PORTAL_ACTOR = {
   createdByUserId: "firm-portal",
   createdByEmail: "firm-portal@intake.lawstack",
 } as const;
@@ -46,13 +51,22 @@ export async function findUsableFirmIntakeTokenForOrg(
 
 export async function resolveFirmIntakeTokenForOrg(
   org: Pick<Organization, "id" | "intakeSlug">,
-  options: { clientIp?: string; existingToken?: string | null; forceNew?: boolean },
-): Promise<string> {
-  if (!options.forceNew) {
+  options: {
+    clientIp?: string;
+    existingToken?: string | null;
+    forceNew?: boolean;
+    contact?: ClientIntakeContact;
+  },
+): Promise<{ token: string; created: boolean }> {
+  if (!options.forceNew && !options.contact) {
     const usable = await findUsableFirmIntakeTokenForOrg(org.id, options.existingToken);
     if (usable) {
-      return usable;
+      return { token: usable, created: false };
     }
+  }
+
+  if (!options.contact) {
+    throw new Error("CONTACT_REQUIRED");
   }
 
   if (options.clientIp) {
@@ -67,10 +81,15 @@ export async function resolveFirmIntakeTokenForOrg(
     organizationId: org.id,
     ...FIRM_PORTAL_ACTOR,
     caseId: null,
+    label: options.contact.name,
+    clientName: options.contact.name,
+    clientEmail: options.contact.email,
+    clientPhone: options.contact.phone,
+    expiresAt: computePublicIntakeExpiresAt(),
     source: "FIRM_PORTAL",
   });
 
-  return link.token;
+  return { token: link.token, created: true };
 }
 
 export async function readFirmIntakeCookieToken(): Promise<string | null> {
@@ -79,7 +98,7 @@ export async function readFirmIntakeCookieToken(): Promise<string | null> {
   return value || null;
 }
 
-export function firmIntakeCookieOptions(maxAgeSec = 60 * 60 * 24 * 14) {
+export function firmIntakeCookieOptions(maxAgeSec = PUBLIC_INTAKE_COOKIE_MAX_AGE_SEC) {
   return {
     httpOnly: true,
     sameSite: "lax" as const,
@@ -87,4 +106,8 @@ export function firmIntakeCookieOptions(maxAgeSec = 60 * 60 * 24 * 14) {
     path: "/",
     maxAge: maxAgeSec,
   };
+}
+
+export function clearFirmIntakeCookieOptions() {
+  return firmIntakeCookieOptions(0);
 }

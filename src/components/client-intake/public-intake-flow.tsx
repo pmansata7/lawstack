@@ -121,17 +121,11 @@ export function PublicIntakeFlow({
       const res = await fetch(
         `/api/public/firm-intake/${encodeURIComponent(firmSlug)}`,
         {
-          method: "POST",
+          method: "DELETE",
           credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ startNew: true }),
           cache: "no-store",
         },
       );
-      if (res.status === 429) {
-        toast.error("Too many new intake sessions were started recently. Please wait and try again.");
-        return;
-      }
       if (!res.ok) {
         toast.error("Could not start a new intake right now. Try again in a moment.");
         return;
@@ -251,7 +245,9 @@ export function PublicIntakeFlow({
                 )}
                 <span className="inline-flex items-center gap-1">
                   <Lock className="h-3 w-3" aria-hidden />
-                  Shared only with {meta.firmName}
+                  {!complete && meta.source === "FIRM_PORTAL"
+                    ? `Sent to ${meta.firmName} only after you submit all details`
+                    : `Shared only with ${meta.firmName}`}
                 </span>
               </div>
               {contactComplete && !showContactStep && (
@@ -271,6 +267,17 @@ export function PublicIntakeFlow({
                     </button>
                   )}
                 </div>
+              )}
+              {!complete && meta.source === "FIRM_PORTAL" && meta.expiresAt && (
+                <p className="mt-1.5 text-[11px] text-ink-500">
+                  Private draft · Complete by{" "}
+                  {new Date(meta.expiresAt).toLocaleDateString(undefined, {
+                    month: "short",
+                    day: "numeric",
+                    year: "numeric",
+                  })}{" "}
+                  (auto-deleted after 30 days if not submitted)
+                </p>
               )}
             </div>
             <span
@@ -299,6 +306,7 @@ export function PublicIntakeFlow({
               initialPhone={meta.clientPhone}
               isEditing={editingContact}
               hasPriorConversation={hasUserTurns}
+              publicLinkNotice={meta.source === "FIRM_PORTAL"}
               saving={savingContact}
               onSave={async (contact) => {
                 const res = await saveContact(contact);

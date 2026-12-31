@@ -498,6 +498,9 @@ async function runStandaloneClientIntakeTurn(
 
   messages.push({ role: "assistant", content: assistantMessage });
 
+  // Keep standalone intakes in IN_PROGRESS until finalizeClientIntakeLink creates
+  // the matter and sets status=COMPLETED + completedAt + caseId, so the law firm
+  // never sees an incomplete or half-finalized public intake.
   const updatedLink = await prisma.clientIntakeLink.update({
     where: { id: link.id },
     data: {
@@ -506,10 +509,10 @@ async function runStandaloneClientIntakeTurn(
       intakeMessages: messages as object,
       intakePendingQuestions: nextQuestionsResolved as object,
       intakeCoverage: nextCoverage as object,
-      intakePhase: phase,
+      intakePhase: complete ? "active" : phase,
       accumulatedIntake: accumulated as object,
       evidenceNeeds: evidenceNeeds.length ? (evidenceNeeds as object) : undefined,
-      status: complete ? "COMPLETED" : "IN_PROGRESS",
+      status: "IN_PROGRESS",
     },
   });
 
@@ -555,6 +558,9 @@ export async function savePublicIntakeContact(
   link: ClientIntakeLink,
   contact: ClientIntakeContact,
 ): Promise<ClientIntakeLink> {
+  const emailChanged =
+    (link.clientEmail?.trim().toLowerCase() ?? "") !== contact.email;
+  const needsPublicExpiry = link.source === "FIRM_PORTAL" && !link.expiresAt;
   return prisma.clientIntakeLink.update({
     where: { id: link.id },
     data: {
@@ -562,6 +568,12 @@ export async function savePublicIntakeContact(
       clientEmail: contact.email,
       clientPhone: contact.phone,
       ...(link.label?.trim() ? {} : { label: contact.name }),
+      ...(needsPublicExpiry
+        ? { expiresAt: new Date(Date.now() + 30 * 86_400_000) }
+        : {}),
+      ...(link.source === "FIRM_PORTAL" && emailChanged
+        ? { expiryWarningSentAt: null }
+        : {}),
       lastAccessedAt: new Date(),
     },
   });
@@ -618,6 +630,8 @@ export async function getPublicIntakeMeta(link: ClientIntakeLink) {
   return {
     firmName: org?.name ?? "Your law firm",
     caseTitle,
+    source: withPin.source,
+    expiresAt: withPin.expiresAt?.toISOString() ?? null,
     documentUploadEnabled,
     label: withPin.label,
     clientName: withPin.clientName ?? null,

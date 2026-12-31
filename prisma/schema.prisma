@@ -484,6 +484,8 @@ model ClientIntakeLink {
   accumulatedIntake      Json?                    @map("accumulated_intake")
   evidenceNeeds          Json?                    @map("evidence_needs")
   lastAccessedAt         DateTime?                @map("last_accessed_at")
+  publicLinkEmailSentAt  DateTime?                @map("public_link_email_sent_at")
+  expiryWarningSentAt    DateTime?                @map("expiry_warning_sent_at")
   voicePin               String?                  @unique @map("voice_pin")
   createdAt              DateTime                 @default(now()) @map("created_at")
   updatedAt              DateTime                 @updatedAt @map("updated_at")
@@ -497,6 +499,7 @@ model ClientIntakeLink {
   @@index([organizationId, clientEmail, caseId])
   @@index([organizationId, completedAt, updatedAt])
   @@index([organizationId, createdAt])
+  @@index([source, status, expiresAt])
   @@map("client_intake_links")
 }
 
