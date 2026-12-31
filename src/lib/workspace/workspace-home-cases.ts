@@ -10,6 +10,7 @@ import {
   MATTERS_DIRECTORY_CASES_LIMIT,
 } from "@/lib/cases/case-list-limits";
 import type { WorkspaceCaseSummary } from "@/lib/workspace/product-guide";
+import { formatCaseCaptionTitle } from "@/lib/legal/case-caption";
 
 /** Shared include for workspace home + sidebar (deduped per request via `cache`). */
 export const workspaceHomeCaseInclude = {
@@ -26,6 +27,9 @@ export const workspaceHomeCaseInclude = {
 export const workspaceHomeCaseSelect = {
   id: true,
   title: true,
+  plaintiff: true,
+  defendant: true,
+  opposingParty: true,
   status: true,
   courtType: true,
   jurisdiction: true,
@@ -42,7 +46,7 @@ export function serializeWorkspaceHomeCaseRow(
 ): WorkspaceCaseSummary {
   return {
     id: item.id,
-    title: item.title,
+    title: formatCaseCaptionTitle(item),
     status: item.status,
     courtType: item.courtType,
     jurisdiction: item.jurisdiction,
@@ -78,21 +82,40 @@ export type WorkspaceSidebarRecentCase = {
   status: string;
 };
 
+function mapSidebarRecentCase(row: {
+  id: string;
+  title: string;
+  plaintiff: string | null;
+  defendant: string | null;
+  opposingParty: string | null;
+  status: string;
+}): WorkspaceSidebarRecentCase {
+  return {
+    id: row.id,
+    title: formatCaseCaptionTitle(row),
+    status: row.status,
+  };
+}
+
 /** Lightweight recent rows for sidebar off `/dashboard` (layout-only routes). */
 export const getWorkspaceSidebarRecentCases = cache(
   async function getWorkspaceSidebarRecentCases(
     session: CaseAccessSession,
   ): Promise<WorkspaceSidebarRecentCase[]> {
-    return prisma.case.findMany({
+    const rows = await prisma.case.findMany({
       where: caseListWhere(session),
       orderBy: { updatedAt: "desc" },
       take: WORKSPACE_SIDEBAR_RECENT_TAKE,
       select: {
         id: true,
         title: true,
+        plaintiff: true,
+        defendant: true,
+        opposingParty: true,
         status: true,
       },
     });
+    return rows.map(mapSidebarRecentCase);
   },
 );
 

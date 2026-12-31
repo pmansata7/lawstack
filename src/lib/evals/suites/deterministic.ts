@@ -282,6 +282,42 @@ export const DETERMINISTIC_EVAL_SUITES: EvalSuiteDefinition[] = [
         },
       },
       {
+        id: "case-intake-caption-dangling-versus",
+        name: "Client intake caption drops dangling versus without defendant",
+        description:
+          "When the model returns a plaintiff-only caption ending in v., normalizeCaseIntake uses the plaintiff name without a trailing versus.",
+        tags: ["intake", "caption"],
+        async execute() {
+          const normalized = normalizeCaseIntake({
+            title: "Promo Slowmo v.",
+            courtType: "STATE",
+            jurisdiction: "unspecified",
+            plaintiff: "",
+            defendant: "",
+            claimTypes: [],
+          });
+
+          const assertions: EvalAssertion[] = [
+            makeAssertion(
+              "No dangling versus in title",
+              normalized.title === "Promo Slowmo",
+              { expected: "Promo Slowmo", actual: normalized.title },
+            ),
+            makeAssertion(
+              "Plaintiff parsed from broken title",
+              normalized.plaintiff === "Promo Slowmo",
+              { expected: "Promo Slowmo", actual: normalized.plaintiff },
+            ),
+          ];
+
+          return {
+            assertions,
+            input: { title: "Promo Slowmo v." },
+            output: { normalized },
+          };
+        },
+      },
+      {
         id: "case-intake-caption-client-party",
         name: "Client intake caption fills missing plaintiff from contact",
         description:
