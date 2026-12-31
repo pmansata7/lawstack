@@ -1,6 +1,5 @@
 import type { ClientIntakeLink } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { createCaseWithClaims } from "@/lib/cases/create-case";
 import { hasRequiredClientContact } from "@/lib/client-intake/contact";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/admin";
 import { getOrCreateIntakeSession } from "@/lib/adaptive-intake/service";
@@ -74,36 +73,69 @@ export async function ensureClientIntakeUploadMatter(
     return { ok: false, reason: "storage" };
   }
 
-  if (link.caseId) {
-    const refreshed = await prisma.clientIntakeLink.findUnique({ where: { id: link.id } });
-    if (!refreshed) {
-      return { ok: false, reason: "incomplete" };
+  const now = new Date();
+  const title = provisionalCaseTitle(link);
+
+  const ensured = await prisma.$transaction(async (tx) => {
+    const current = await tx.clientIntakeLink.findUnique({ where: { id: link.id } });
+    if (!current) {
+      return { ok: false as const, reason: "incomplete" as const };
     }
-    return { ok: true, link: refreshed };
+    if (current.caseId) {
+      return { ok: true as const, link: current, provisioned: false };
+    }
+
+    const newCase = await tx.case.create({
+      data: {
+        organizationId: link.organizationId,
+        title,
+        jurisdiction: "unspecified",
+        partyRole: link.partyRole,
+        guidedSmallClaims: false,
+        status: "SETUP",
+        collaborators: {
+          create: {
+            userId: link.createdByUserId,
+            email: link.createdByEmail,
+            permission: "edit",
+          },
+        },
+      },
+      select: { id: true },
+    });
+
+    const claimed = await tx.clientIntakeLink.updateMany({
+      where: { id: link.id, caseId: null },
+      data: {
+        caseId: newCase.id,
+        uploadMatterProvisionedAt: now,
+        lastAccessedAt: now,
+      },
+    });
+
+    if (claimed.count === 0) {
+      await tx.case.delete({ where: { id: newCase.id } }).catch(() => {});
+      const winner = await tx.clientIntakeLink.findUnique({ where: { id: link.id } });
+      if (!winner?.caseId) {
+        return { ok: false as const, reason: "incomplete" as const };
+      }
+      return { ok: true as const, link: winner, provisioned: false };
+    }
+
+    const updated = await tx.clientIntakeLink.findUnique({ where: { id: link.id } });
+    if (!updated) {
+      return { ok: false as const, reason: "incomplete" as const };
+    }
+    return { ok: true as const, link: updated, provisioned: true };
+  });
+
+  if (!ensured.ok) {
+    return ensured;
   }
 
-  const now = new Date();
-  const newCase = await createCaseWithClaims({
-    organizationId: link.organizationId,
-    createdByUserId: link.createdByUserId,
-    createdByEmail: link.createdByEmail,
-    title: provisionalCaseTitle(link),
-    jurisdiction: "unspecified",
-    partyRole: link.partyRole,
-    guidedSmallClaims: false,
-    claims: [],
-  });
+  if (ensured.provisioned && ensured.link.caseId) {
+    await seedIntakeSessionFromLink(link, ensured.link.caseId);
+  }
 
-  const updated = await prisma.clientIntakeLink.update({
-    where: { id: link.id },
-    data: {
-      caseId: newCase.id,
-      uploadMatterProvisionedAt: now,
-      lastAccessedAt: now,
-    },
-  });
-
-  await seedIntakeSessionFromLink(link, newCase.id);
-
-  return { ok: true, link: updated };
+  return { ok: true, link: ensured.link };
 }

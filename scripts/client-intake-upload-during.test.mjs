@@ -96,5 +96,9 @@ describe("client intake upload during active intake", () => {
     );
     assert.match(read("src/lib/client-intake/upload-evidence.ts"), /getClientIntakeLinkMetaByToken/);
     assert.match(read("src/lib/client-intake/upload-evidence.ts"), /getClientIntakeLinkByToken/);
+    assert.match(
+      read("src/lib/client-intake/intake-upload-matter.ts"),
+      /updateMany\(\s*\{\s*where:\s*\{\s*id:\s*link\.id,\s*caseId:\s*null/,
+    );
   });
 });
