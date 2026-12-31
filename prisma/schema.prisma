@@ -486,6 +486,14 @@ model ClientIntakeLink {
   lastAccessedAt         DateTime?                @map("last_accessed_at")
   publicLinkEmailSentAt  DateTime?                @map("public_link_email_sent_at")
   expiryWarningSentAt    DateTime?                @map("expiry_warning_sent_at")
+  /** Set once the intake has been opened in a browser; from then on reopening it requires an emailed one-time code. */
+  accessStartedAt        DateTime?                @map("access_started_at")
+  /** Random per-link secret used to sign access tickets and hash one-time access codes. */
+  accessKey              String?                  @map("access_key")
+  accessCodeHash         String?                  @map("access_code_hash")
+  accessCodeExpiresAt    DateTime?                @map("access_code_expires_at")
+  accessCodeSentAt       DateTime?                @map("access_code_sent_at")
+  accessCodeAttempts     Int                      @default(0) @map("access_code_attempts")
   voicePin               String?                  @unique @map("voice_pin")
   createdAt              DateTime                 @default(now()) @map("created_at")
   updatedAt              DateTime                 @updatedAt @map("updated_at")

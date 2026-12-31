@@ -1,5 +1,7 @@
 "use client";
 
+import { intakeAccessFetch } from "@/lib/client-intake/intake-access-client";
+
 export type IntakeTtsPrefetch = {
   response: Promise<Response>;
   abort: () => void;
@@ -12,7 +14,7 @@ export type PlayIntakeTtsOptions = {
 
 export function prefetchIntakeTts(token: string, text: string): IntakeTtsPrefetch {
   const controller = new AbortController();
-  const response = fetch(`/api/public/intake/${token}/voice/tts/stream`, {
+  const response = intakeAccessFetch(token, `/api/public/intake/${token}/voice/tts/stream`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text }),
@@ -84,7 +86,7 @@ async function playIntakeTtsStream(
   try {
     res = prefetched
       ? await prefetched.response
-      : await fetch(`/api/public/intake/${token}/voice/tts/stream`, {
+      : await intakeAccessFetch(token, `/api/public/intake/${token}/voice/tts/stream`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text }),
@@ -124,7 +126,7 @@ async function playIntakeTtsBuffered(
   text: string,
   signal?: AbortSignal,
 ): Promise<boolean> {
-  const res = await fetch(`/api/public/intake/${token}/voice/tts`, {
+  const res = await intakeAccessFetch(token, `/api/public/intake/${token}/voice/tts`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text }),

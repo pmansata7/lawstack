@@ -2,6 +2,7 @@ import {
   evidenceTitleFromFile,
   inferEvidenceType,
 } from "@/lib/evidence/infer-evidence-type";
+import { intakeAccessFetch } from "@/lib/client-intake/intake-access-client";
 
 export type PublicIntakeUploadedEvidence = {
   id: string;
@@ -29,7 +30,7 @@ export async function uploadPublicIntakeEvidence(
     formData.append("relativePath", relativePath);
   }
 
-  const res = await fetch(`/api/public/intake/${token}/evidence`, {
+  const res = await intakeAccessFetch(token, `/api/public/intake/${token}/evidence`, {
     method: "POST",
     body: formData,
   });

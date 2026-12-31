@@ -1,5 +1,13 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import {
+  intakeAccessDeniedResponse,
+  isIntakeAccessLocked,
+  issueIntakeAccessTicket,
+  withIntakeAccessTicket,
+} from "@/lib/client-intake/intake-access";
+import { INTAKE_ACCESS_TICKET_HEADER } from "@/lib/client-intake/intake-access-contract";
+import type { ClientIntakeLink } from "@prisma/client";
+import {
   getClientIntakeLinkByToken,
   clientIntakeLinkError,
 } from "@/lib/client-intake/validate-link";
@@ -23,6 +31,19 @@ import { formatIntakeSseEvent } from "@/lib/client-intake/intake-sse";
 import { sendPublicIntakeContinuationEmail } from "@/lib/client-intake/public-lifecycle-service";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { PUBLIC_INTAKE_BUSY_MESSAGE } from "@/lib/client-intake/public-turn-errors";
+
+/**
+ * An intake that was open gets locked the first time contact details are saved to it,
+ * so the client keeps working in the same tab via the ticket returned here.
+ */
+async function withNewIntakeAccessTicket(
+  response: NextResponse,
+  wasLocked: boolean,
+  link: Pick<ClientIntakeLink, "id" | "clientEmail">,
+): Promise<NextResponse> {
+  if (wasLocked) return response;
+  return withIntakeAccessTicket(response, await issueIntakeAccessTicket(link));
+}
 
 export const maxDuration = 60;
 
@@ -57,6 +78,8 @@ export async function GET(
   if (!link) {
     return NextResponse.json({ error: "This intake link is not available." }, { status: 404 });
   }
+  const denied = intakeAccessDeniedResponse(_req, link);
+  if (denied) return denied;
 
   const meta = await getPublicIntakeMeta(link);
   return NextResponse.json({ meta });
@@ -81,6 +104,9 @@ export async function PATCH(
   if (err === "not_found" || err === "revoked" || err === "expired" || !link) {
     return NextResponse.json({ error: "This intake link is not available." }, { status: 404 });
   }
+  const wasLocked = isIntakeAccessLocked(link);
+  const denied = intakeAccessDeniedResponse(req, link);
+  if (denied) return denied;
   if (err === "completed") {
     return NextResponse.json(await getCompletedPublicIntakeResponse(link));
   }
@@ -116,12 +142,16 @@ export async function PATCH(
   }
 
   const meta = await getPublicIntakeMeta(updatedLink);
-  return NextResponse.json({
-    contact: validated.contact,
-    contactComplete: true,
-    emailSent,
-    meta,
-  });
+  return withNewIntakeAccessTicket(
+    NextResponse.json({
+      contact: validated.contact,
+      contactComplete: true,
+      emailSent,
+      meta,
+    }),
+    wasLocked,
+    updatedLink,
+  );
 }
 
 export async function POST(
@@ -146,6 +176,9 @@ export async function POST(
   if (!link) {
     return NextResponse.json({ error: "This intake link is not available." }, { status: 404 });
   }
+  const wasLocked = isIntakeAccessLocked(link);
+  const denied = intakeAccessDeniedResponse(req, link);
+  if (denied) return denied;
   if (err === "completed") {
     return NextResponse.json(await getCompletedPublicIntakeResponse(link));
   }
@@ -206,7 +239,11 @@ export async function POST(
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });
     }
-    return NextResponse.json(buildPublicIntakeTurnResponse(result));
+    return withNewIntakeAccessTicket(
+      NextResponse.json(buildPublicIntakeTurnResponse(result)),
+      wasLocked,
+      activeLink,
+    );
   }
 
   const hasPriorNarrative =
@@ -280,13 +317,16 @@ export async function POST(
     },
   });
 
-  return new Response(stream, {
-    status: 200,
-    headers: {
-      "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
-      "X-Accel-Buffering": "no",
-    },
+  const streamHeaders = new Headers({
+    "Content-Type": "text/event-stream; charset=utf-8",
+    "Cache-Control": "no-cache, no-transform",
+    Connection: "keep-alive",
+    "X-Accel-Buffering": "no",
   });
+  if (!wasLocked) {
+    const ticket = await issueIntakeAccessTicket(activeLink);
+    if (ticket) streamHeaders.set(INTAKE_ACCESS_TICKET_HEADER, ticket);
+  }
+
+  return new Response(stream, { status: 200, headers: streamHeaders });
 }

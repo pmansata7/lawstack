@@ -4,6 +4,7 @@ import {
   clientIntakeLinkError,
 } from "@/lib/client-intake/validate-link";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { intakeAccessDeniedResponse } from "@/lib/client-intake/intake-access";
 import {
   transcribeAudioBuffer,
   TranscriptionNotConfiguredError,
@@ -38,6 +39,8 @@ export async function POST(
   if (err === "not_found" || err === "revoked" || err === "expired" || !link) {
     return NextResponse.json({ error: "Unavailable." }, { status: 404 });
   }
+  const denied = intakeAccessDeniedResponse(req, link);
+  if (denied) return denied;
 
   const file = form?.get("audio");
   if (!file || !(file instanceof Blob) || file.size === 0) {

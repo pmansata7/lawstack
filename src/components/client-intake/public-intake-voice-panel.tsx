@@ -10,6 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Loader2, Mic, MicOff, Volume2 } from "lucide-react";
 import { toast } from "sonner";
+import { intakeAccessFetch } from "@/lib/client-intake/intake-access-client";
 import type { IntakeMeta, IntakeQuestion } from "@/components/client-intake/use-public-intake";
 import {
   formatQuestionForSpeech,
@@ -389,7 +390,7 @@ export function PublicIntakeVoicePanel({
         const form = new FormData();
         const ext = mimeType.includes("mp4") ? "m4a" : "webm";
         form.append("audio", blob, `utterance.${ext}`);
-        const res = await fetch(`/api/public/intake/${token}/voice/transcribe`, {
+        const res = await intakeAccessFetch(token, `/api/public/intake/${token}/voice/transcribe`, {
           method: "POST",
           body: form,
           signal: controller.signal,

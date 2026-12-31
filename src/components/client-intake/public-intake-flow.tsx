@@ -680,7 +680,8 @@ function CompleteCard({
               />
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-900/12 bg-white/75 px-3.5 py-2.5">
                 <p className="text-xs text-ink-600">
-                  Save this private link to upload more files later from any device.
+                  Save this private link to upload more files later from any device. Reopening
+                  it asks for a one-time code emailed to you.
                 </p>
                 <Button
                   type="button"

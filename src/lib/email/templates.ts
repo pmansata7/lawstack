@@ -31,6 +31,7 @@ export type EmailTemplateId =
   | "client_intake_invite"
   | "public_intake_link"
   | "public_intake_expiry_warning"
+  | "intake_access_code"
   | "client_intake_completed"
   | "task_assigned"
   | "draft_comment_mention"
@@ -136,6 +137,14 @@ export const EMAIL_TEMPLATE_CATALOG: EmailTemplateMeta[] = [
     trigger: "7 days before unfinished public intake is deleted",
     description:
       "Reminds the prospective client that their intake link and details will be deleted so they can choose to submit or ignore.",
+  },
+  {
+    id: "intake_access_code",
+    name: "Intake Security Code",
+    category: "Client Intake",
+    trigger: "Client reopens an intake in a new tab",
+    description:
+      "Emails a one-time code the client enters to reopen an intake that was started or submitted earlier.",
   },
   {
     id: "client_intake_completed",
@@ -744,7 +753,7 @@ export function renderClientIntakeInviteEmail(
           {
             title: "No new intake or login needed",
             description:
-              "This reuses your submitted intake link—open it on your phone or computer with no password required.",
+              "This reuses your submitted intake link—open it on your phone or computer with no password required. Reopening it later asks for a one-time code we email to you.",
           },
           {
             title: "Add files anytime",
@@ -774,7 +783,8 @@ export function renderClientIntakeInviteEmail(
         renderStepList([
           {
             title: "No login needed",
-            description: "Open your private link on your phone or computer—no account or password required.",
+            description:
+              "Open your private link on your phone or computer—no account or password required. If you close the page and return later, we email you a one-time code to confirm it's you.",
           },
           {
             title: "Explain in your own words",
@@ -817,6 +827,7 @@ export function renderClientIntakeInviteEmail(
         ...(params.expiresAt?.trim() ? [`Link expires: ${params.expiresAt.trim()}`] : []),
         "",
         `Begin intake: ${params.intakeUrl}`,
+        "If you close the page and return later, we will email you a one-time code to confirm it's you.",
         ...(params.voicePhoneNumber && params.voicePin
           ? [
               "",
@@ -893,7 +904,7 @@ export function renderPublicIntakeLinkEmail(
     renderStepList([
       {
         title: "30 days to complete",
-        description: `Bookmark this email and resume on your phone or computer anytime before ${params.expiresAt}.`,
+        description: `Bookmark this email and resume on your phone or computer anytime before ${params.expiresAt}. If you close the page and return later, we email you a one-time code to confirm it's you.`,
       },
       {
         title: "Only shared once complete",
@@ -924,6 +935,7 @@ export function renderPublicIntakeLinkEmail(
     `You have 30 days (until ${params.expiresAt}) to complete and submit your intake.`,
     "",
     `Continue your intake: ${params.intakeUrl}`,
+    "If you close the page and return later, we will email you a one-time code to confirm it's you.",
     ...(params.voicePhoneNumber && params.voicePin
       ? [
           "",
@@ -1032,6 +1044,75 @@ export function renderPublicIntakeExpiryWarningEmail(
       subheadline: `Complete and submit before ${params.deletionDate}, or ignore this email to let your draft be deleted.`,
       bodyHtml,
       footerNote: `Automated 7-day reminder for your unfinished public intake with ${params.firmName} via Lawstack.`,
+      recipientEmail: params.recipientEmail,
+      siteUrl: params.siteUrl,
+      partnerLabel: params.firmName,
+    }),
+    text: textLines.join("\n"),
+  };
+}
+
+// ─── 8d. Intake Access Code (reopen a locked intake) ─────────────────────
+
+export interface IntakeAccessCodeEmailParams {
+  firmName: string;
+  code: string;
+  /** Minutes the code stays valid. */
+  expiresMinutes: number;
+  recipientEmail: string;
+  siteUrl: string;
+}
+
+export function renderIntakeAccessCodeEmail(
+  params: IntakeAccessCodeEmailParams,
+): RenderedEmail {
+  const subject = `Your security code to open your intake for ${params.firmName}`;
+  const previewText = `Enter this one-time code to open your intake for ${params.firmName}.`;
+  const expiresLabel =
+    params.expiresMinutes === 1 ? "1 minute" : `${params.expiresMinutes} minutes`;
+
+  const codeCard = renderOtpCodeCard(
+    params.code,
+    "Intake security code",
+    `This code works once and expires in ${expiresLabel}.`,
+  );
+
+  const bodyHtml = [
+    renderParagraph(
+      `Someone is opening your intake for ${params.firmName} in a new browser tab. Enter the code below on that page to confirm it's you.`,
+    ),
+    codeCard,
+    renderCalloutBanner(
+      `If you are not opening your intake right now, you can ignore this email. Your intake cannot be opened without this code. Never share it with anyone.`,
+      "security",
+    ),
+  ].join("");
+
+  const textLines = [
+    subject,
+    "",
+    `Someone is opening your intake for ${params.firmName} in a new browser tab. Enter this one-time code on that page to confirm it's you:`,
+    "",
+    `Code: ${params.code}`,
+    "",
+    `This code works once and expires in ${expiresLabel}.`,
+    "",
+    `If you are not opening your intake right now, ignore this email. Never share this code with anyone.`,
+    "",
+    `Powered by Lawstack on behalf of ${params.firmName}.`,
+  ];
+
+  return {
+    subject,
+    previewText,
+    html: renderEmailLayout({
+      previewText,
+      badge: "Client Intake",
+      kicker: "One-Time Security Code",
+      headline: "Confirm it's you to open your intake",
+      subheadline: `Use this code to reopen your intake for ${params.firmName}.`,
+      bodyHtml,
+      footerNote: `Sent because your intake for ${params.firmName} was reopened via Lawstack.`,
       recipientEmail: params.recipientEmail,
       siteUrl: params.siteUrl,
       partnerLabel: params.firmName,
@@ -1486,6 +1567,14 @@ export function renderSampleEmail(
         clientName: "Elena Morales",
         deletionDate: "Jan 30, 2027",
         daysRemaining: 7,
+        recipientEmail,
+        siteUrl: base,
+      });
+    case "intake_access_code":
+      return renderIntakeAccessCodeEmail({
+        firmName: "Vance & Mercer LLP",
+        code: "847291",
+        expiresMinutes: 10,
         recipientEmail,
         siteUrl: base,
       });

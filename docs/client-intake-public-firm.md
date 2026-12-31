@@ -36,6 +36,23 @@ When the deployment has Twilio voice configured, the Organization card may show 
 - After a client **completes** intake, revisiting `/start/<slug>` in the same browser reopens that **same submitted intake** for document uploads (instead of creating a second intake), with an explicit **Start a new intake** option if the client has a separate matter.
 - Attorneys can also reuse any submitted intake link for document uploads from a matter's **Facts & Evidence** page or **Workspace → Client intake → Submitted** (copying, renewing if expired, or emailing the upload link without creating a second intake).
 - Rate limits apply to creating new sessions and to public metadata endpoints.
+
+## Reopening an intake requires an emailed code
+
+An intake link (`/intake/<token>`) alone is not enough to reopen an intake that has already been opened.
+
+- The **first time** an intake with an email on file is opened in a browser, it is marked as *started*. That tab stays signed in while it is open, including on refresh.
+- **Closing the tab locks the intake.** Opening the link again — from an email, a bookmark, the firm's `/start/<slug>` page, or the copied upload link — shows a code screen, whether the intake is still in progress or already submitted.
+- The client chooses **Email me the code**. A six-digit code is sent to the email address on file for the intake. It works once and expires after 10 minutes.
+- Entering the code reopens the intake in that tab.
+
+Details:
+
+- The signed-in state is held by the tab only (browser `sessionStorage`), so another tab, device, or browser profile always needs the code.
+- A new code can be requested once a minute. Each code allows five wrong attempts before it must be replaced.
+- Links with **no email on file are never locked**, because there is nowhere to send the code. They stay open until contact details are saved, and are locked from then on.
+- Phone intake is unaffected: it is already protected by its own PIN.
+- Code emails need `RESEND_API_KEY`. Without it, clients see a "couldn't email your code" error. For local development only, the page shows the code directly when no email provider is configured.
 - If platform AI keys are missing on the deployment, clients see a friendly unavailable message (operators must set env keys — see below).
 
 ## Operator / deployment env

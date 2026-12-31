@@ -9,6 +9,7 @@ import {
 import { isPlatformClientIntakeAiConfigured } from "@/lib/client-intake/resolve-ai-provider";
 import { getClientIntakeLinkByToken } from "@/lib/client-intake/validate-link";
 import { getPublicIntakeMeta } from "@/lib/client-intake/service";
+import { isIntakeAccessLocked } from "@/lib/client-intake/intake-access-token";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,16 @@ export default async function FirmPublicIntakePage({
 
   if (usableToken) {
     const link = await getClientIntakeLinkByToken(usableToken);
+    if (link && isIntakeAccessLocked(link)) {
+      // Resuming in a tab that already holds an access ticket, or asking for the code.
+      return (
+        <PublicIntakeFlowLazy
+          token={usableToken}
+          accessLocked
+          firmSlug={org.intakeSlug ?? slug}
+        />
+      );
+    }
     const initialMeta = link ? await getPublicIntakeMeta(link) : null;
     return (
       <PublicIntakeFlowLazy

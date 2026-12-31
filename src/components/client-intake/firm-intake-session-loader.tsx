@@ -8,14 +8,15 @@ import {
   PublicIntakeContactForm,
   type SaveContactResult,
 } from "@/components/client-intake/public-intake-contact-form";
-import { PublicIntakeFlow } from "@/components/client-intake/public-intake-flow";
+import { PublicIntakeFlowLazy } from "@/components/client-intake/public-intake-flow-lazy";
+import { storeIntakeAccessToken } from "@/lib/client-intake/intake-access-client";
 import { PublicIntakeIntroPanel } from "@/components/client-intake/public-intake-intro-panel";
 import type { IntakeMeta } from "@/components/client-intake/use-public-intake";
 import type { ClientIntakeContact } from "@/lib/client-intake/contact";
 
 type SessionState =
   | { status: "contact"; startNew?: boolean }
-  | { status: "ready"; token: string; meta: IntakeMeta | null }
+  | { status: "ready"; token: string; meta: IntakeMeta | undefined }
   | { status: "rate_limited" }
   | { status: "unavailable" };
 
@@ -66,6 +67,7 @@ export function FirmIntakeSessionLoader({
           token?: unknown;
           meta?: IntakeMeta | null;
           emailSent?: boolean;
+          accessToken?: string;
           error?: string;
           fieldErrors?: Partial<Record<"name" | "email" | "phone", string>>;
         };
@@ -91,10 +93,12 @@ export function FirmIntakeSessionLoader({
           );
         }
 
+        // The ticket keeps this tab signed in; a reopened tab is asked for the emailed code.
+        storeIntakeAccessToken(data.token, data.accessToken);
         setState({
           status: "ready",
           token: data.token,
-          meta: data.meta ?? null,
+          meta: data.meta ?? undefined,
         });
         return { ok: true };
       } catch {
@@ -153,7 +157,7 @@ export function FirmIntakeSessionLoader({
 
   if (state.status === "ready") {
     return (
-      <PublicIntakeFlow
+      <PublicIntakeFlowLazy
         key={state.token}
         token={state.token}
         initialMeta={state.meta}

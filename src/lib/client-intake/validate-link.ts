@@ -15,6 +15,9 @@ export type ClientIntakeLinkMeta = Pick<
   | "source"
   | "revokedAt"
   | "expiresAt"
+  | "accessStartedAt"
+  | "accessKey"
+  | "clientEmail"
 >;
 
 export async function getClientIntakeLinkByToken(
@@ -50,12 +53,25 @@ export async function getClientIntakeLinkMetaByToken(
       source: true,
       revokedAt: true,
       expiresAt: true,
+      accessStartedAt: true,
+      accessKey: true,
+      clientEmail: true,
     },
   });
   if (!link) return null;
   if (link.revokedAt) return null;
   if (link.expiresAt && link.expiresAt.getTime() < Date.now()) return null;
   return link;
+}
+
+/**
+ * True only when the link cannot be used at all. A completed intake is still a valid,
+ * openable link, so it is deliberately not "unavailable" here.
+ */
+export function isIntakeLinkUnavailable(
+  error: ReturnType<typeof clientIntakeLinkError>,
+): boolean {
+  return error === "not_found" || error === "revoked" || error === "expired";
 }
 
 export function clientIntakeLinkError(

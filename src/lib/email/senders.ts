@@ -3,6 +3,7 @@ import { sendEmailViaResend, type SendEmailResult } from "./resend";
 import {
   renderClientIntakeCompletedEmail,
   renderClientIntakeInviteEmail,
+  renderIntakeAccessCodeEmail,
   renderPublicIntakeExpiryWarningEmail,
   renderPublicIntakeLinkEmail,
   renderInviteUserEmail,
@@ -158,6 +159,32 @@ export async function sendPublicIntakeExpiryWarningEmail(params: {
     tags: [
       { name: "category", value: "client_intake" },
       { name: "template", value: "public_intake_expiry_warning" },
+    ],
+  });
+}
+
+export async function sendIntakeAccessCodeEmail(params: {
+  to: string;
+  firmName: string;
+  code: string;
+  expiresMinutes: number;
+}): Promise<SendEmailResult> {
+  const rendered = renderIntakeAccessCodeEmail({
+    firmName: params.firmName,
+    code: params.code,
+    expiresMinutes: params.expiresMinutes,
+    recipientEmail: params.to,
+    siteUrl: getEmailSiteUrl(),
+  });
+
+  return sendEmailViaResend({
+    to: params.to,
+    subject: rendered.subject,
+    html: rendered.html,
+    text: rendered.text,
+    tags: [
+      { name: "category", value: "client_intake" },
+      { name: "template", value: "intake_access_code" },
     ],
   });
 }

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { intakeAccessDeniedResponse } from "@/lib/client-intake/intake-access";
+import { getClientIntakeLinkMetaByToken } from "@/lib/client-intake/validate-link";
 import { uploadClientIntakeEvidence } from "@/lib/client-intake/upload-evidence";
 import { parsePublicIntakeEvidenceFields } from "@/lib/client-intake/public-evidence-form";
 
@@ -29,6 +31,16 @@ export async function POST(
       },
     );
   }
+
+  const link = await getClientIntakeLinkMetaByToken(token);
+  if (!link) {
+    return NextResponse.json(
+      { error: "This intake link is not available." },
+      { status: 404, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+  const denied = intakeAccessDeniedResponse(req, link);
+  if (denied) return denied;
 
   const formData = await req.formData();
   const file = formData.get("file");

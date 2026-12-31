@@ -4,6 +4,7 @@ import {
   clientIntakeLinkError,
 } from "@/lib/client-intake/validate-link";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { intakeAccessDeniedResponse } from "@/lib/client-intake/intake-access";
 import {
   synthesizeSpeechMp3,
   TextToSpeechNotConfiguredError,
@@ -37,6 +38,8 @@ export async function POST(
   if (err === "not_found" || err === "revoked" || err === "expired" || !link) {
     return NextResponse.json({ error: "Unavailable." }, { status: 404 });
   }
+  const denied = intakeAccessDeniedResponse(req, link);
+  if (denied) return denied;
 
   const text = typeof body.text === "string" ? body.text.trim() : "";
   if (!text || text.length > 4096) {

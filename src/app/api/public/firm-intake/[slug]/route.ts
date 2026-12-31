@@ -15,6 +15,10 @@ import {
 import { sendPublicIntakeContinuationEmail } from "@/lib/client-intake/public-lifecycle-service";
 import { getClientIntakeLinkByToken } from "@/lib/client-intake/validate-link";
 import { getPublicIntakeMeta } from "@/lib/client-intake/service";
+import {
+  isIntakeAccessLocked,
+  issueIntakeAccessTicket,
+} from "@/lib/client-intake/intake-access";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 function clientIp(req: NextRequest): string {
@@ -84,10 +88,11 @@ export async function POST(
   if (!startNew && !rawContact && existingToken) {
     const usable = await findUsableFirmIntakeTokenForOrg(org.id, existingToken);
     if (usable) {
-      const existingLink = await getClientIntakeLinkByToken(usable);
-      const existingMeta = existingLink ? await getPublicIntakeMeta(existingLink) : null;
       return NextResponse.json(
-        { token: usable, ...(existingMeta ? { meta: existingMeta } : {}), emailSent: false },
+        {
+          ...(await resumeIntakeAccess(await getClientIntakeLinkByToken(usable))),
+          emailSent: false,
+        },
         { headers: { "Cache-Control": "no-store" } },
       );
     }
@@ -152,16 +157,31 @@ export async function POST(
     emailSent = emailResult.ok;
   }
 
-  const meta = link ? await getPublicIntakeMeta(link) : null;
-
   const response = NextResponse.json(
-    { token: resolved.token, ...(meta ? { meta } : {}), emailSent },
+    {
+      token: resolved.token,
+      ...(await resumeIntakeAccess(link)),
+      emailSent,
+    },
     { headers: { "Cache-Control": "no-store" } },
   );
   if (existingToken !== resolved.token) {
     response.cookies.set(FIRM_INTAKE_COOKIE, resolved.token, firmIntakeCookieOptions());
   }
   return response;
+}
+
+/**
+ * Intake details for an intake that is not locked. The first open starts it and
+ * returns a ticket for this tab; a locked intake returns no details or ticket.
+ */
+async function resumeIntakeAccess(link: Awaited<ReturnType<typeof getClientIntakeLinkByToken>>) {
+  if (!link || isIntakeAccessLocked(link)) return {};
+  const [meta, accessToken] = await Promise.all([
+    getPublicIntakeMeta(link),
+    issueIntakeAccessTicket(link),
+  ]);
+  return { meta, accessToken };
 }
 
 /** Clears the browser's public intake session cookie without creating a new draft row. */

@@ -79,7 +79,7 @@ describe("email layout helpers", () => {
 
 describe("branded Lawstack email templates", () => {
   it("renders all catalog templates with Lawstack branding, dark-mode safety, and plain-text fallbacks", () => {
-    assert.equal(EMAIL_TEMPLATE_CATALOG.length, 14);
+    assert.equal(EMAIL_TEMPLATE_CATALOG.length, 15);
 
     for (const meta of EMAIL_TEMPLATE_CATALOG) {
       const rendered = renderSampleEmail(

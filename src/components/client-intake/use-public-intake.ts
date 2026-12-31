@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { IntakeTranscriptEntry } from "@/lib/client-intake/transcript";
 import { publicIntakeFetchErrorMessage } from "@/lib/client-intake/public-intake-fetch";
+import { intakeAccessFetch } from "@/lib/client-intake/intake-access-client";
 import {
   publicIntakeMetaReflectsPendingTurn,
   turnPayloadFromPublicIntakeMeta,
@@ -106,7 +107,9 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
   const activeTurnIdRef = useRef(0);
 
   const loadMeta = useCallback(async () => {
-    const res = await fetch(`/api/public/intake/${token}`, { cache: "no-store" });
+    const res = await intakeAccessFetch(token, `/api/public/intake/${token}`, {
+      cache: "no-store",
+    });
     if (!res.ok) {
       setUnavailable(true);
       return;
@@ -145,7 +148,7 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
       setSavingContact(true);
       setSubmitError(null);
       try {
-        const res = await fetch(`/api/public/intake/${token}`, {
+        const res = await intakeAccessFetch(token, `/api/public/intake/${token}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(contact),
@@ -231,7 +234,7 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
       ): Promise<PublicIntakeTurnResponse> => {
         let res: Response;
         try {
-          res = await fetch(`/api/public/intake/${token}`, {
+          res = await intakeAccessFetch(token, `/api/public/intake/${token}`, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
@@ -245,7 +248,7 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
             throw fetchError;
           }
           if (networkRetry < 1) {
-            const syncRes = await fetch(`/api/public/intake/${token}`, {
+            const syncRes = await intakeAccessFetch(token, `/api/public/intake/${token}`, {
               cache: "no-store",
               signal,
             }).catch(() => null);
@@ -308,7 +311,7 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
               return postTurn(false, networkRetry);
             }
             if (!Number.isFinite(status) && networkRetry < 1) {
-              const syncRes = await fetch(`/api/public/intake/${token}`, {
+              const syncRes = await intakeAccessFetch(token, `/api/public/intake/${token}`, {
                 cache: "no-store",
                 signal,
               }).catch(() => null);
