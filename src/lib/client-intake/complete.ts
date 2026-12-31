@@ -175,6 +175,130 @@ export async function finalizeClientIntakeLink(
   const accumulated = asAccumulated(link.accumulatedIntake);
   const contactFact = formatClientContactFact(link);
 
+  if (link.caseId && link.uploadMatterProvisionedAt) {
+    const prefill = asPrefill(link.prefill);
+    if (!prefill?.title?.trim() || !prefill.jurisdiction) {
+      throw new Error("Intake incomplete — case details missing");
+    }
+
+    const jurisdiction = prefill.jurisdiction;
+    const claims = buildClaimsFromPrefill(prefill, jurisdiction);
+    const partyRole = (prefill.partyRole ?? link.partyRole) as PartyRole;
+    const clientName = link.clientName?.trim() || null;
+    const caption = resolveCaseIntakeCaption({
+      title: prefill.title,
+      plaintiff: prefill.plaintiff,
+      defendant: prefill.defendant,
+      opposingParty: prefill.opposingParty,
+      clientName,
+      partyRole,
+    });
+    const resolvedPlaintiff =
+      caption.plaintiff || (partyRole === "PLAINTIFF" ? clientName : null);
+    const resolvedDefendant =
+      caption.defendant || (partyRole === "DEFENDANT" ? clientName : null);
+
+    const hasAccumulated =
+      Boolean(contactFact) ||
+      accumulated.facts.length > 0 ||
+      accumulated.timeline.length > 0 ||
+      accumulated.witnesses.length > 0 ||
+      accumulated.damages.length > 0;
+
+    const sessionRow = await prisma.intakeSession.findUnique({
+      where: { caseId: link.caseId },
+      select: { messages: true },
+    });
+    const messages =
+      (sessionRow?.messages as ClientIntakeSessionMessage[] | undefined) ??
+      ((link.intakeMessages as ClientIntakeSessionMessage[]) ?? []);
+
+    const minCompletedExpiry =
+      link.source === "FIRM_PORTAL"
+        ? new Date(now.getTime() + 30 * 86_400_000)
+        : null;
+    const completedExpiresAt =
+      minCompletedExpiry &&
+      (!link.expiresAt || link.expiresAt.getTime() < minCompletedExpiry.getTime())
+        ? minCompletedExpiry
+        : undefined;
+
+    const [updatedCase] = await Promise.all([
+      prisma.case.update({
+        where: { id: link.caseId },
+        data: {
+          title: caption.title,
+          courtType: prefill.courtType,
+          jurisdiction,
+          courtName: prefill.courtName || null,
+          caseNumber: prefill.caseNumber || null,
+          plaintiff: resolvedPlaintiff,
+          defendant: resolvedDefendant,
+          opposingParty: prefill.opposingParty || null,
+          partyRole,
+          guidedSmallClaims: prefill.courtType === "SMALL_CLAIMS",
+          ...(claims.length > 0
+            ? {
+                claims: {
+                  deleteMany: {},
+                  create: claims.map((claim) => ({
+                    claimType: claim.claimType,
+                    jurisdiction: claim.jurisdiction,
+                    elements: claim.elements,
+                  })),
+                },
+              }
+            : {}),
+        },
+        select: { id: true, title: true },
+      }),
+      hasAccumulated
+        ? applyFactsIntakeSuggestion(
+            link.caseId,
+            toFactsSuggestion(accumulated, contactFact),
+          )
+        : Promise.resolve(),
+      prisma.intakeSession.upsert({
+        where: { caseId: link.caseId },
+        create: {
+          caseId: link.caseId,
+          messages,
+          pendingQuestions: link.intakePendingQuestions ?? [],
+          coverage: link.intakeCoverage ?? {},
+          phase: "complete",
+        },
+        update: {
+          messages,
+          pendingQuestions: link.intakePendingQuestions ?? [],
+          coverage: link.intakeCoverage ?? {},
+          phase: "complete",
+        },
+        select: { id: true },
+      }),
+      prisma.clientIntakeLink.update({
+        where: { id: link.id },
+        data: {
+          status: "COMPLETED",
+          completedAt: now,
+          intakePhase: "complete",
+          evidenceNeeds: evidenceNeeds as object,
+          ...(completedExpiresAt ? { expiresAt: completedExpiresAt } : {}),
+        },
+        select: { id: true },
+      }),
+    ]);
+
+    scheduleAttorneyIntakeCompleted({
+      link,
+      caseId: link.caseId,
+      caseTitle: updatedCase?.title ?? caption.title,
+      accumulated,
+      evidenceNeeds,
+    });
+
+    return { caseId: link.caseId };
+  }
+
   if (link.caseId) {
     const [, existingCase, existingContactFact] = await Promise.all([
       prisma.clientIntakeLink.update({

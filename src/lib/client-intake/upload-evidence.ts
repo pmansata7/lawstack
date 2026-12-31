@@ -14,8 +14,12 @@ import {
   isSupabaseAdminConfigured,
 } from "@/lib/supabase/admin";
 import { prisma } from "@/lib/prisma";
-import { getClientIntakeLinkMetaByToken } from "@/lib/client-intake/validate-link";
+import {
+  getClientIntakeLinkByToken,
+  getClientIntakeLinkMetaByToken,
+} from "@/lib/client-intake/validate-link";
 import { clientIntakeLinkAllowsDocumentUpload } from "@/lib/client-intake/document-upload-policy";
+import { ensureClientIntakeUploadMatter } from "@/lib/client-intake/intake-upload-matter";
 
 export { clientIntakeLinkAllowsDocumentUpload } from "@/lib/client-intake/document-upload-policy";
 
@@ -27,7 +31,45 @@ export async function uploadClientIntakeEvidence(
   | { ok: true; evidence: { id: string; title: string; type: string } }
   | { ok: false; error: string; status: number }
 > {
-  const link = await getClientIntakeLinkMetaByToken(token);
+  let link = await getClientIntakeLinkMetaByToken(token);
+  if (!link) {
+    return {
+      ok: false,
+      status: 404,
+      error: "Document upload is not available for this link.",
+    };
+  }
+
+  if (!link.caseId) {
+    const fullLink = await getClientIntakeLinkByToken(token);
+    if (!fullLink) {
+      return {
+        ok: false,
+        status: 404,
+        error: "Document upload is not available for this link.",
+      };
+    }
+    const provisioned = await ensureClientIntakeUploadMatter(fullLink);
+    if (!provisioned.ok) {
+      return {
+        ok: false,
+        status: provisioned.reason === "contact" ? 400 : 503,
+        error:
+          provisioned.reason === "contact"
+            ? "Save your name, email, and phone before uploading documents."
+            : "Document upload is temporarily unavailable.",
+      };
+    }
+    link = await getClientIntakeLinkMetaByToken(token);
+    if (!link) {
+      return {
+        ok: false,
+        status: 404,
+        error: "Document upload is not available for this link.",
+      };
+    }
+  }
+
   if (!clientIntakeLinkAllowsDocumentUpload(link)) {
     return {
       ok: false,

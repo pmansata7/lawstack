@@ -32,6 +32,14 @@ describe("Phase 7: Public client intake, inbox, voice TTS & Twilio perf", () => 
         /getClientIntakeLinkMetaByToken/,
         `${rel} should use slim getClientIntakeLinkMetaByToken`,
       );
+      if (rel === "src/lib/client-intake/upload-evidence.ts") {
+        assert.match(
+          src,
+          /ensureClientIntakeUploadMatter/,
+          "upload path may load full link only when provisioning an upload matter",
+        );
+        continue;
+      }
       assert.doesNotMatch(
         src,
         /getClientIntakeLinkByToken/,

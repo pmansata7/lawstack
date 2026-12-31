@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { hiddenClientIntakeUploadMatterCaseWhere } from "../client-intake/intake-upload-matter-policy.ts";
 import { isOrgAdminRole } from "../auth/roles.ts";
 import type { SessionUser } from "../auth/session.ts";
 
@@ -20,7 +21,10 @@ export function canAccessAllOrgCases(session: CaseAccessSession): boolean {
 export function caseListWhere(
   session: CaseAccessSession,
 ): Prisma.CaseWhereInput {
-  const base: Prisma.CaseWhereInput = { organizationId: session.orgId };
+  const base: Prisma.CaseWhereInput = {
+    organizationId: session.orgId,
+    ...hiddenClientIntakeUploadMatterCaseWhere(),
+  };
   if (canAccessAllOrgCases(session)) {
     return base;
   }
