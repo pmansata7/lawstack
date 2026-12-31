@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, it } from "node:test";
 import {
+  DISABLED_SECRET_SENTINEL,
   decryptSecret,
   encryptSecret,
+  isDisabledSecretSentinel,
   isEncryptedSecret,
 } from "../src/lib/security/secret-crypto.ts";
 import { mergePlatformEnvWithDb } from "../src/lib/ai/platform-config-core.ts";
@@ -211,5 +215,139 @@ describe("mergePlatformEnvWithDb + resolvePlatformAiConfig integration", () => {
     assert.equal(merged.env.TWILIO_ACCOUNT_SID, "ACenv");
     assert.equal(merged.env.TWILIO_AUTH_TOKEN, "tok_env");
     assert.equal(merged.sources.twilio, "env");
+  });
+
+  it("never decrypts DISABLED_SECRET_SENTINEL as a plaintext secret", () => {
+    assert.equal(isDisabledSecretSentinel(DISABLED_SECRET_SENTINEL), true);
+    assert.equal(isDisabledSecretSentinel(`  ${DISABLED_SECRET_SENTINEL}  `), true);
+    assert.equal(isDisabledSecretSentinel("sk-real-key"), false);
+    assert.equal(decryptSecret(DISABLED_SECRET_SENTINEL, { secrets }), null);
+  });
+
+  it("deletes/disables env-backed keys across all single and multi-field slots via sentinel", () => {
+    const baseEnv = {
+      OPENAI_API_KEY: "sk-env-openai",
+      OPENROUTER_API_KEY: "sk-or-env",
+      CARTESIA_API_KEY: "sk_car_env",
+      ANTHROPIC_API_KEY: "sk-ant-env",
+      AWS_ACCESS_KEY_ID: "AKIAENV",
+      AWS_SECRET_ACCESS_KEY: "SECRETENV",
+      RESEND_API_KEY: "re_env",
+      TWILIO_ACCOUNT_SID: "ACenv",
+      TWILIO_AUTH_TOKEN: "tok_env",
+      SUPABASE_AUTH_HOOK_SECRET: "v1,whsec_env",
+    };
+
+    const disabled = mergePlatformEnvWithDb(
+      {
+        defaultProvider: null,
+        defaultModel: null,
+        openaiApiKey: DISABLED_SECRET_SENTINEL,
+        openrouterApiKey: DISABLED_SECRET_SENTINEL,
+        cartesiaApiKey: DISABLED_SECRET_SENTINEL,
+        anthropicApiKey: DISABLED_SECRET_SENTINEL,
+        awsAccessKeyId: DISABLED_SECRET_SENTINEL,
+        awsSecretAccessKey: DISABLED_SECRET_SENTINEL,
+        awsRegion: null,
+        resendApiKey: DISABLED_SECRET_SENTINEL,
+        supabaseAuthHookSecret: DISABLED_SECRET_SENTINEL,
+        twilioAccountSid: DISABLED_SECRET_SENTINEL,
+        twilioAuthToken: DISABLED_SECRET_SENTINEL,
+      },
+      baseEnv,
+      { secrets },
+    );
+
+    assert.equal(disabled.env.OPENAI_API_KEY, undefined);
+    assert.equal(disabled.env.OPENROUTER_API_KEY, undefined);
+    assert.equal(disabled.env.CARTESIA_API_KEY, undefined);
+    assert.equal(disabled.env.ANTHROPIC_API_KEY, undefined);
+    assert.equal(disabled.env.AWS_ACCESS_KEY_ID, undefined);
+    assert.equal(disabled.env.AWS_SECRET_ACCESS_KEY, undefined);
+    assert.equal(disabled.env.RESEND_API_KEY, undefined);
+    assert.equal(disabled.env.TWILIO_ACCOUNT_SID, undefined);
+    assert.equal(disabled.env.TWILIO_AUTH_TOKEN, undefined);
+    assert.equal(disabled.env.SUPABASE_AUTH_HOOK_SECRET, undefined);
+
+    for (const slot of [
+      "openai",
+      "openrouter",
+      "cartesia",
+      "anthropic",
+      "bedrock",
+      "resend",
+      "twilio",
+      "supabaseAuthHook",
+    ]) {
+      assert.equal(disabled.sources[slot], "none", `${slot} source`);
+      assert.equal(disabled.hasDbKeys[slot], false, `${slot} hasDbKey`);
+      assert.equal(disabled.hasEnvKeys[slot], true, `${slot} hasEnvKey`);
+      assert.equal(disabled.envDisabled[slot], true, `${slot} envDisabled`);
+    }
+
+    assert.equal(disabled.email.resend.configured, false);
+    assert.equal(disabled.email.resend.envDisabled, true);
+    assert.equal(disabled.email.supabaseAuthHook.configured, false);
+    assert.equal(disabled.email.supabaseAuthHook.envDisabled, true);
+    assert.equal(disabled.twilio.credentials.configured, false);
+    assert.equal(disabled.twilio.credentials.envDisabled, true);
+    assert.equal(resolvePlatformAiConfig({ env: disabled.env }), null);
+
+    // Restoring to null re-enables env vars cleanly.
+    const restored = mergePlatformEnvWithDb(
+      {
+        defaultProvider: null,
+        defaultModel: null,
+        openaiApiKey: null,
+        openrouterApiKey: null,
+        cartesiaApiKey: null,
+        anthropicApiKey: null,
+        awsAccessKeyId: null,
+        awsSecretAccessKey: null,
+        awsRegion: null,
+        resendApiKey: null,
+        supabaseAuthHookSecret: null,
+        twilioAccountSid: null,
+        twilioAuthToken: null,
+      },
+      baseEnv,
+      { secrets },
+    );
+    assert.equal(restored.env.OPENAI_API_KEY, "sk-env-openai");
+    assert.equal(restored.sources.openai, "env");
+    assert.equal(restored.envDisabled.openai, false);
+    assert.equal(restored.sources.bedrock, "env");
+    assert.equal(restored.sources.twilio, "env");
+  });
+
+  it("does not report envDisabled when sentinel is stored without a matching server env var", () => {
+    const merged = mergePlatformEnvWithDb(
+      {
+        defaultProvider: null,
+        defaultModel: null,
+        openaiApiKey: DISABLED_SECRET_SENTINEL,
+        openrouterApiKey: null,
+        cartesiaApiKey: null,
+        anthropicApiKey: null,
+        awsAccessKeyId: null,
+        awsSecretAccessKey: null,
+        awsRegion: null,
+      },
+      {},
+      { secrets },
+    );
+
+    assert.equal(merged.sources.openai, "none");
+    assert.equal(merged.hasEnvKeys.openai, false);
+    assert.equal(merged.envDisabled.openai, false);
+  });
+
+  it("renders Delete button for all configured keys (including Env var keys) in Super Admin panel", () => {
+    const adminPanel = readFileSync(
+      resolve(process.cwd(), "src/components/admin/admin-api-keys-panel.tsx"),
+      "utf-8",
+    );
+    assert.match(adminPanel, /\(status\.configured \|\| status\.hasDbKey\)/);
+    assert.match(adminPanel, /Restore env/);
   });
 });

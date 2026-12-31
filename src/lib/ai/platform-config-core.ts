@@ -1,6 +1,7 @@
 import {
   decryptSecret,
   isDedicatedEncryptionKeyConfigured,
+  isDisabledSecretSentinel,
 } from "../security/secret-crypto.ts";
 
 export type CredentialSource = "database" | "env" | "none";
@@ -39,6 +40,7 @@ export interface PlatformProviderCredentialStatus {
   source: CredentialSource;
   hasDbKey: boolean;
   hasEnvKey: boolean;
+  envDisabled: boolean;
 }
 
 export interface PlatformVoiceSettingsStatus {
@@ -96,6 +98,16 @@ export interface MergedPlatformEnvResult {
     twilio: boolean;
     supabaseAuthHook: boolean;
   };
+  envDisabled: {
+    openai: boolean;
+    openrouter: boolean;
+    cartesia: boolean;
+    anthropic: boolean;
+    bedrock: boolean;
+    resend: boolean;
+    twilio: boolean;
+    supabaseAuthHook: boolean;
+  };
   voice: PlatformVoiceSettingsStatus;
   email: PlatformEmailSettingsStatus;
   twilio: PlatformTwilioSettingsStatus;
@@ -128,7 +140,21 @@ function mergeSecret(
   envKey: string,
   merged: NodeJS.ProcessEnv,
   cryptoOptions?: { secrets?: string[] },
-): { source: CredentialSource; hasDb: boolean; hasEnv: boolean } {
+): {
+  source: CredentialSource;
+  hasDb: boolean;
+  hasEnv: boolean;
+  envDisabled: boolean;
+} {
+  if (isDisabledSecretSentinel(dbEncrypted)) {
+    delete merged[envKey];
+    return {
+      source: "none",
+      hasDb: false,
+      hasEnv: Boolean(envPlain),
+      envDisabled: Boolean(envPlain),
+    };
+  }
   const dbPlain = decryptSecret(dbEncrypted, cryptoOptions);
   if (dbPlain) {
     merged[envKey] = dbPlain;
@@ -136,18 +162,21 @@ function mergeSecret(
       source: "database",
       hasDb: true,
       hasEnv: Boolean(envPlain),
+      envDisabled: false,
     };
   }
   return {
     source: envPlain ? "env" : "none",
     hasDb: Boolean(dbEncrypted?.trim()),
     hasEnv: Boolean(envPlain),
+    envDisabled: false,
   };
 }
 
 /**
  * Merges decrypted Super Admin DB overrides onto a copy of server process.env.
- * DB values override env vars; null DB values fall back cleanly to env vars.
+ * DB values override env vars; disabled sentinels suppress env vars; null DB
+ * values fall back cleanly to env vars.
  */
 export function mergePlatformEnvWithDb(
   dbRow: PlatformAiConfigRow | null | undefined,
@@ -195,16 +224,37 @@ export function mergePlatformEnvWithDb(
     cryptoOptions,
   );
 
+  const dbBedrockDisabled =
+    isDisabledSecretSentinel(dbRow?.awsAccessKeyId) ||
+    isDisabledSecretSentinel(dbRow?.awsSecretAccessKey);
   const dbAwsAccess = decryptSecret(dbRow?.awsAccessKeyId, cryptoOptions);
   const dbAwsSecret = decryptSecret(dbRow?.awsSecretAccessKey, cryptoOptions);
   const envAwsAccess = baseEnv.AWS_ACCESS_KEY_ID?.trim() || null;
   const envAwsSecret = baseEnv.AWS_SECRET_ACCESS_KEY?.trim() || null;
-  const dbBedrockReady = Boolean(dbAwsAccess && dbAwsSecret);
+  const dbBedrockReady =
+    !dbBedrockDisabled && Boolean(dbAwsAccess && dbAwsSecret);
   const envBedrockReady = Boolean(envAwsAccess && envAwsSecret);
-  if (dbBedrockReady) {
+  if (dbBedrockDisabled) {
+    delete merged.AWS_ACCESS_KEY_ID;
+    delete merged.AWS_SECRET_ACCESS_KEY;
+  } else if (dbBedrockReady) {
     merged.AWS_ACCESS_KEY_ID = dbAwsAccess!;
     merged.AWS_SECRET_ACCESS_KEY = dbAwsSecret!;
   }
+  const bedrockSource: CredentialSource = dbBedrockDisabled
+    ? "none"
+    : dbBedrockReady
+      ? "database"
+      : envBedrockReady
+        ? "env"
+        : "none";
+  const bedrockHasDb =
+    Boolean(dbAwsAccess || dbAwsSecret) ||
+    (!dbBedrockDisabled &&
+      Boolean(
+        dbRow?.awsAccessKeyId?.trim() || dbRow?.awsSecretAccessKey?.trim(),
+      ));
+  const bedrockEnvDisabled = dbBedrockDisabled && envBedrockReady;
 
   mergePlainString(
     dbRow?.intakeVoiceProvider,
@@ -271,21 +321,37 @@ export function mergePlatformEnvWithDb(
     cryptoOptions,
   );
 
+  const dbTwilioDisabled =
+    isDisabledSecretSentinel(dbRow?.twilioAccountSid) ||
+    isDisabledSecretSentinel(dbRow?.twilioAuthToken);
   const envTwilioSid = baseEnv.TWILIO_ACCOUNT_SID?.trim() || null;
   const envTwilioToken = baseEnv.TWILIO_AUTH_TOKEN?.trim() || null;
   const dbTwilioSid = decryptSecret(dbRow?.twilioAccountSid, cryptoOptions);
   const dbTwilioToken = decryptSecret(dbRow?.twilioAuthToken, cryptoOptions);
-  const dbTwilioReady = Boolean(dbTwilioSid && dbTwilioToken);
+  const dbTwilioReady =
+    !dbTwilioDisabled && Boolean(dbTwilioSid && dbTwilioToken);
   const envTwilioReady = Boolean(envTwilioSid && envTwilioToken);
-  if (dbTwilioReady) {
+  if (dbTwilioDisabled) {
+    delete merged.TWILIO_ACCOUNT_SID;
+    delete merged.TWILIO_AUTH_TOKEN;
+  } else if (dbTwilioReady) {
     merged.TWILIO_ACCOUNT_SID = dbTwilioSid ?? undefined;
     merged.TWILIO_AUTH_TOKEN = dbTwilioToken ?? undefined;
   }
-  const twilioSource: CredentialSource = dbTwilioReady
-    ? "database"
-    : envTwilioReady
-      ? "env"
-      : "none";
+  const twilioSource: CredentialSource = dbTwilioDisabled
+    ? "none"
+    : dbTwilioReady
+      ? "database"
+      : envTwilioReady
+        ? "env"
+        : "none";
+  const twilioHasDb =
+    Boolean(dbTwilioSid || dbTwilioToken) ||
+    (!dbTwilioDisabled &&
+      Boolean(
+        dbRow?.twilioAccountSid?.trim() || dbRow?.twilioAuthToken?.trim(),
+      ));
+  const twilioEnvDisabled = dbTwilioDisabled && envTwilioReady;
 
   mergePlainString(
     dbRow?.twilioPhoneNumber,
@@ -314,11 +380,13 @@ export function mergePlatformEnvWithDb(
     source: CredentialSource,
     hasDb: boolean,
     hasEnv: boolean,
+    envDisabled: boolean,
   ): PlatformProviderCredentialStatus => ({
     configured: source !== "none",
     source,
     hasDbKey: hasDb,
     hasEnvKey: hasEnv,
+    envDisabled,
   });
 
   return {
@@ -328,7 +396,7 @@ export function mergePlatformEnvWithDb(
       openrouter: openrouter.source,
       cartesia: cartesia.source,
       anthropic: anthropic.source,
-      bedrock: dbBedrockReady ? "database" : envBedrockReady ? "env" : "none",
+      bedrock: bedrockSource,
       resend: resend.source,
       twilio: twilioSource,
       supabaseAuthHook: supabaseAuthHook.source,
@@ -338,9 +406,9 @@ export function mergePlatformEnvWithDb(
       openrouter: openrouter.hasDb,
       cartesia: cartesia.hasDb,
       anthropic: anthropic.hasDb,
-      bedrock: dbBedrockReady || Boolean(dbAwsAccess || dbAwsSecret),
+      bedrock: bedrockHasDb,
       resend: resend.hasDb,
-      twilio: dbTwilioReady || Boolean(dbTwilioSid || dbTwilioToken),
+      twilio: twilioHasDb,
       supabaseAuthHook: supabaseAuthHook.hasDb,
     },
     hasEnvKeys: {
@@ -352,6 +420,16 @@ export function mergePlatformEnvWithDb(
       resend: resend.hasEnv,
       twilio: envTwilioReady,
       supabaseAuthHook: supabaseAuthHook.hasEnv,
+    },
+    envDisabled: {
+      openai: openai.envDisabled,
+      openrouter: openrouter.envDisabled,
+      cartesia: cartesia.envDisabled,
+      anthropic: anthropic.envDisabled,
+      bedrock: bedrockEnvDisabled,
+      resend: resend.envDisabled,
+      twilio: twilioEnvDisabled,
+      supabaseAuthHook: supabaseAuthHook.envDisabled,
     },
     voice: {
       voiceProvider: merged.INTAKE_VOICE_PROVIDER?.trim() || null,
@@ -365,11 +443,17 @@ export function mergePlatformEnvWithDb(
     email: {
       from: merged.EMAIL_FROM?.trim() || null,
       replyTo: merged.EMAIL_REPLY_TO?.trim() || null,
-      resend: credentialStatus(resend.source, resend.hasDb, resend.hasEnv),
+      resend: credentialStatus(
+        resend.source,
+        resend.hasDb,
+        resend.hasEnv,
+        resend.envDisabled,
+      ),
       supabaseAuthHook: credentialStatus(
         supabaseAuthHook.source,
         supabaseAuthHook.hasDb,
         supabaseAuthHook.hasEnv,
+        supabaseAuthHook.envDisabled,
       ),
     },
     twilio: {
@@ -377,8 +461,9 @@ export function mergePlatformEnvWithDb(
       webhookBaseUrl: merged.TWILIO_WEBHOOK_BASE_URL?.trim() || null,
       credentials: credentialStatus(
         twilioSource,
-        dbTwilioReady || Boolean(dbTwilioSid || dbTwilioToken),
+        twilioHasDb,
         envTwilioReady,
+        twilioEnvDisabled,
       ),
     },
     awsRegion,

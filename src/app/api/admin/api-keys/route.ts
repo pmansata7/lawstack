@@ -80,19 +80,23 @@ export async function PUT(req: NextRequest) {
       openaiSecret:
         typeof body.openaiSecret === "string" ? body.openaiSecret : undefined,
       clearOpenaiSecret: Boolean(body.clearOpenaiSecret),
+      restoreOpenaiEnv: Boolean(body.restoreOpenaiEnv),
       openrouterSecret:
         typeof body.openrouterSecret === "string"
           ? body.openrouterSecret
           : undefined,
       clearOpenrouterSecret: Boolean(body.clearOpenrouterSecret),
+      restoreOpenrouterEnv: Boolean(body.restoreOpenrouterEnv),
       cartesiaSecret:
         typeof body.cartesiaSecret === "string" ? body.cartesiaSecret : undefined,
       clearCartesiaSecret: Boolean(body.clearCartesiaSecret),
+      restoreCartesiaEnv: Boolean(body.restoreCartesiaEnv),
       anthropicSecret:
         typeof body.anthropicSecret === "string"
           ? body.anthropicSecret
           : undefined,
       clearAnthropicSecret: Boolean(body.clearAnthropicSecret),
+      restoreAnthropicEnv: Boolean(body.restoreAnthropicEnv),
       awsAccessKeyId:
         typeof body.awsAccessKeyId === "string"
           ? body.awsAccessKeyId
@@ -106,6 +110,7 @@ export async function PUT(req: NextRequest) {
           ? body.awsRegion
           : undefined,
       clearBedrockCredentials: Boolean(body.clearBedrockCredentials),
+      restoreBedrockEnv: Boolean(body.restoreBedrockEnv),
       intakeVoiceProvider:
         typeof body.intakeVoiceProvider === "string" ||
         body.intakeVoiceProvider === null
@@ -144,6 +149,7 @@ export async function PUT(req: NextRequest) {
       resendSecret:
         typeof body.resendSecret === "string" ? body.resendSecret : undefined,
       clearResendSecret: Boolean(body.clearResendSecret),
+      restoreResendEnv: Boolean(body.restoreResendEnv),
       emailFrom:
         typeof body.emailFrom === "string" || body.emailFrom === null
           ? body.emailFrom
@@ -157,6 +163,7 @@ export async function PUT(req: NextRequest) {
           ? body.supabaseAuthHookSecret
           : undefined,
       clearSupabaseAuthHookSecret: Boolean(body.clearSupabaseAuthHookSecret),
+      restoreSupabaseAuthHookEnv: Boolean(body.restoreSupabaseAuthHookEnv),
       twilioAccountSid:
         typeof body.twilioAccountSid === "string"
           ? body.twilioAccountSid
@@ -164,6 +171,7 @@ export async function PUT(req: NextRequest) {
       twilioAuthToken:
         typeof body.twilioAuthToken === "string" ? body.twilioAuthToken : undefined,
       clearTwilioCredentials: Boolean(body.clearTwilioCredentials),
+      restoreTwilioEnv: Boolean(body.restoreTwilioEnv),
       twilioPhoneNumber:
         typeof body.twilioPhoneNumber === "string" ||
         body.twilioPhoneNumber === null

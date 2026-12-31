@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
   const platformEnv = await getEffectivePlatformEnv();
   if (
     !skipValidate &&
-    !validateTwilioRequest(req, params, platformEnv.TWILIO_AUTH_TOKEN)
+    !validateTwilioRequest(req, params, platformEnv.TWILIO_AUTH_TOKEN ?? null)
   ) {
     return new NextResponse("Forbidden", { status: 403 });
   }

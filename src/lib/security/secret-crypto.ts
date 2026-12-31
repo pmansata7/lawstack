@@ -6,6 +6,7 @@ import {
 } from "node:crypto";
 
 const ENCRYPTED_PREFIX = "enc:v1:";
+export const DISABLED_SECRET_SENTINEL = "enc:disabled:v1";
 const KEY_DOMAIN = "lawstack:api-key-encryption:v1";
 const IV_BYTES = 12;
 const AUTH_TAG_BYTES = 16;
@@ -45,6 +46,12 @@ export function isDedicatedEncryptionKeyConfigured(
 
 export function isEncryptedSecret(value: string | null | undefined): boolean {
   return typeof value === "string" && value.startsWith(ENCRYPTED_PREFIX);
+}
+
+export function isDisabledSecretSentinel(
+  value: string | null | undefined,
+): boolean {
+  return typeof value === "string" && value.trim() === DISABLED_SECRET_SENTINEL;
 }
 
 /**
@@ -92,6 +99,7 @@ export function decryptSecret(
 ): string | null {
   const trimmed = stored?.trim();
   if (!trimmed) return null;
+  if (isDisabledSecretSentinel(trimmed)) return null;
   if (!isEncryptedSecret(trimmed)) return trimmed;
 
   const payload = trimmed.slice(ENCRYPTED_PREFIX.length);
