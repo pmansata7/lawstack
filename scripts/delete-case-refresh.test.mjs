@@ -74,12 +74,12 @@ describe("case deletion automatic refresh", () => {
 
     assert.match(homeView, /subscribeDashboardHomeInvalidation/);
     assert.match(homeView, /item\.id !== deletedCaseId/);
-    assert.match(homeView, /cache:\s*"no-store"/);
+    assert.match(homeView, /fetchWorkspaceAuthenticated/);
     assert.match(homeView, /\[orgId,\s*refreshToken\]/);
 
-    assert.match(mattersView, /mattersInvalidationListeners/);
+    assert.match(mattersView, /subscribeMattersDirectoryInvalidation/);
     assert.match(mattersView, /item\.id !== deletedCaseId/);
-    assert.match(mattersView, /cache:\s*"no-store"/);
+    assert.match(mattersView, /fetchWorkspaceAuthenticated/);
     assert.match(mattersView, /\[orgName,\s*refreshToken\]/);
   });
 

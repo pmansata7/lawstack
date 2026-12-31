@@ -1,4 +1,9 @@
-import type { WorkspaceCaseSummary } from "@/lib/workspace/product-guide";
+import type { WorkspaceCaseSummary } from "./product-guide";
+
+export type WorkspaceSidebarCaseHints = {
+  caseCount: number;
+  latestCase: { id: string; title: string; status: string } | null;
+};
 
 export type DashboardHomePayload = {
   cases: WorkspaceCaseSummary[];

@@ -13,17 +13,26 @@ type WorkspaceSidebarLoaderProps = {
     role: string;
     isSuperAdmin: boolean;
   };
+  deferCaseSummary?: boolean;
   inDrawer?: boolean;
   className?: string;
 };
 
 export async function WorkspaceSidebarLoader({
   session,
+  deferCaseSummary = false,
   inDrawer,
   className,
 }: WorkspaceSidebarLoaderProps) {
-  const sidebarContext: WorkspaceSidebarContext =
-    await getWorkspaceSidebarContext(session);
+  let caseCount = 0;
+  let latestCase: WorkspaceSidebarContext["latestCase"] = null;
+
+  if (!deferCaseSummary) {
+    const sidebarContext: WorkspaceSidebarContext =
+      await getWorkspaceSidebarContext(session);
+    caseCount = sidebarContext.caseCount;
+    latestCase = sidebarContext.latestCase;
+  }
 
   return (
     <DashboardSidebar
@@ -33,8 +42,9 @@ export async function WorkspaceSidebarLoader({
       role={session.role}
       isSuperAdmin={session.isSuperAdmin}
       orgId={session.orgId}
-      caseCount={sidebarContext.caseCount}
-      latestCase={sidebarContext.latestCase}
+      caseCount={caseCount}
+      latestCase={latestCase}
+      deferCaseSummary={deferCaseSummary}
       inDrawer={inDrawer}
       className={className}
     />
