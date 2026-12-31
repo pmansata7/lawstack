@@ -100,7 +100,7 @@ export const ACCESS_TIER_SUMMARY: readonly {
     title: "Super Admin",
     subtitle: "Platform owner (Lawstack)",
     capabilities: [
-      "Controls all platform AI API keys (OpenAI, OpenRouter, Anthropic, Bedrock) and model routing",
+      "Controls all platform AI API keys (OpenRouter, Cartesia, Anthropic, Bedrock) and model routing",
       "Accesses /admin console, Email Studio, Evals, and cross-organization administration",
       "Can manage any organization and their own personal Granola key",
     ],

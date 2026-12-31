@@ -1,5 +1,5 @@
 // ─── Pluggable AI Provider Abstraction ───────────────────────────────
-// Supports OpenAI, OpenRouter, Anthropic Claude, and AWS Bedrock via a unified interface.
+// Supports OpenRouter, Anthropic Claude, and AWS Bedrock via a unified interface.
 // SDKs are lazily imported on demand and cached per credential fingerprint so
 // cold starts only load the active provider and warm instances reuse HTTP pools.
 
@@ -51,12 +51,21 @@ const bedrockClientCache = new Map<
 
 function getCachedOpenAIClient(
   apiKey: string,
-  baseURL?: string,
+  baseURL: string,
 ): Promise<OpenAI> {
+  const trimmedBaseURL = baseURL.trim();
+  if (
+    !trimmedBaseURL ||
+    /^https?:\/\/api\.openai\.com(\/|$)/i.test(trimmedBaseURL)
+  ) {
+    throw new Error(
+      "Direct OpenAI API access is disabled on Lawstack; use OpenRouter.",
+    );
+  }
   const siteUrl =
     process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://lawstack.app";
-  const isOpenRouter = baseURL === OPENROUTER_BASE_URL;
-  const cacheKey = `${apiKey}\0${baseURL ?? ""}\0${isOpenRouter ? siteUrl : ""}`;
+  const isOpenRouter = trimmedBaseURL === OPENROUTER_BASE_URL;
+  const cacheKey = `${apiKey}\0${trimmedBaseURL}\0${isOpenRouter ? siteUrl : ""}`;
   const existing = openAiClientCache.get(cacheKey);
   if (existing) return existing;
 
@@ -64,7 +73,7 @@ function getCachedOpenAIClient(
     .then(({ default: OpenAIClient }) => {
       return new OpenAIClient({
         apiKey,
-        baseURL,
+        baseURL: trimmedBaseURL,
         ...(isOpenRouter
           ? {
               defaultHeaders: {
@@ -139,22 +148,22 @@ function getCachedBedrockClient(options: {
   return setBoundedCache(bedrockClientCache, cacheKey, pending);
 }
 
-// ─── OpenAI Provider ──────────────────────────────────────────────────
+// ─── OpenAI-Compatible Provider (OpenRouter) ──────────────────────────
 
 export class OpenAIProvider implements IAiProvider {
   name: AiProvider;
   private apiKey: string;
-  private baseURL?: string;
+  private baseURL: string;
   private defaultModel: string;
 
   constructor(
     apiKey: string,
-    model = "gpt-4o",
+    model = defaultModelForProvider("openrouter"),
     options?: { baseURL?: string; providerName?: AiProvider },
   ) {
     this.apiKey = apiKey.trim();
-    this.baseURL = options?.baseURL;
-    this.name = options?.providerName ?? "openai";
+    this.baseURL = options?.baseURL?.trim() || OPENROUTER_BASE_URL;
+    this.name = options?.providerName ?? "openrouter";
     this.defaultModel = model.trim();
   }
 
@@ -396,9 +405,6 @@ export function createAiProvider(
 ): IAiProvider {
   let base: IAiProvider;
   switch (provider) {
-    case "openai":
-      base = new OpenAIProvider(apiKey, model);
-      break;
     case "openrouter":
       base = new OpenAIProvider(apiKey, model ?? defaultModelForProvider("openrouter"), {
         baseURL: OPENROUTER_BASE_URL,

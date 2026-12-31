@@ -5,7 +5,7 @@
 Public intake (`/intake/<token>` and firm `/start/<slug>` links) is **turn-based conversation**:
 
 1. Client speaks or types in natural language.
-2. Platform AI (**server env** `OPENROUTER_API_KEY` / `OPENAI_API_KEY` / intake provider — not per-firm keys) acknowledges and asks the next adaptive question, streaming the reply in real time.
+2. Platform AI (**server env** `OPENROUTER_API_KEY` / intake provider — not per-firm keys) acknowledges and asks the next adaptive question, streaming the reply in real time.
 3. A **conversational transcript** shows the thread (voice and type share the same backend).
 
 Phone intake uses the same adaptive logic via **Twilio** gather + TTS.
@@ -17,7 +17,7 @@ Phone intake uses the same adaptive logic via **Twilio** gather + TTS.
 | Approach | Fit |
 |----------|-----|
 | **Synthesia** (video avatar) | Marketing / explainer video — not live, two-way intake. |
-| **Lawstack Talk tab** | Browser speech recognition (with Cartesia/Whisper fallback) → streaming intake turns → progressive Cartesia/OpenAI TTS playback. Good for guided Q&A. |
+| **Lawstack Talk tab** | Browser speech recognition (with Cartesia STT fallback) → streaming intake turns → progressive Cartesia TTS playback. Good for guided Q&A. |
 | **Twilio phone** | Same turns over PSTN. |
 | **Realtime voice agent** (OpenAI Realtime, Vapi, Retell, etc.) | Optional later if you want **full-duplex** interruptible speech and sub-second latency. Adds cost, compliance review, and ops. |
 
@@ -31,8 +31,8 @@ Default product path: improve **turn-based** conversation (streaming transcript,
 - POST turn API supports Server-Sent Events (`Accept: text/event-stream` or `{ stream: true }`) emitting `delta`, `assistant_done`, and `done` events (`src/lib/client-intake/intake-sse.ts`), while preserving JSON responses for non-streaming callers (`buildPublicIntakeTurnResponse` in `public-turn-response.ts`).
 - Page load hydration: `/intake/[token]` and returning `/start/[slug]` sessions hydrate `initialMeta` on the server; `POST /api/public/firm-intake/[slug]` returns `{ token, meta }` in one round trip.
 - UI: conversation-first chat sheet inside `PublicIntakeChrome` (`PublicIntakeFlow` + `PublicIntakeTranscript`) with instant optimistic user messages, live streaming replies, pinned Enter-to-send composer, and integrated Talk mode.
-- Talk TTS: Cartesia when `CARTESIA_API_KEY` is set (`INTAKE_CARTESIA_MODEL`, `INTAKE_CARTESIA_VOICE_ID`); OpenAI fallback via `INTAKE_TTS_MODEL` / `INTAKE_TTS_VOICE`. Routes: `/api/public/intake/[token]/voice/tts` and `.../tts/stream`, with progressive MediaSource playback starting on the first MP3 chunk and early prefetch triggered on `assistant_done`.
-- Talk STT: prefers live browser Web Speech Recognition (`interimResults: true`) with automatic server fallback (`POST .../voice/transcribe` via Cartesia/Whisper); audio is not retained after transcription.
+- Talk TTS: Cartesia when `CARTESIA_API_KEY` is set (`INTAKE_CARTESIA_MODEL`, `INTAKE_CARTESIA_VOICE_ID`). Routes: `/api/public/intake/[token]/voice/tts` and `.../tts/stream`, with progressive MediaSource playback starting on the first MP3 chunk and early prefetch triggered on `assistant_done`.
+- Talk STT: prefers live browser Web Speech Recognition (`interimResults: true`) with automatic server fallback (`POST .../voice/transcribe` via Cartesia `ink-whisper`); audio is not retained after transcription.
 
 Phone intake speaks `spokenMessage` when present (Twilio `<Play>` / `<Say>`), same as the browser Talk tab.
 
@@ -44,7 +44,7 @@ This tracks the **human-like intake voice** plan in the Grok Build Project store
 |-------|--------|
 | Foundation | Transcript UI, `assistantMessage`, Talk auto-listen |
 | Dialogue | Prompt few-shots, phone `<Say>` parity |
-| Web STT/TTS | Whisper/Cartesia upload path, Cartesia/OpenAI TTS + streaming playback |
+| Web STT/TTS | Cartesia STT upload path, Cartesia TTS + streaming playback |
 | Hardening | Rate limits, privacy copy, observability |
 
 **Tests:** `scripts/intake-transcript.test.mjs`, `scripts/adaptive-intake-parse.test.mjs`, `scripts/public-intake-turn-contract.test.mjs`, `scripts/intake-assistant-message.test.mjs`, `scripts/conversational-intake-streaming.test.mjs`.

@@ -77,10 +77,6 @@ export async function PUT(req: NextRequest) {
           ? body.defaultModel
           : undefined,
       clearDefaultModel: Boolean(body.clearDefaultModel),
-      openaiSecret:
-        typeof body.openaiSecret === "string" ? body.openaiSecret : undefined,
-      clearOpenaiSecret: Boolean(body.clearOpenaiSecret),
-      restoreOpenaiEnv: Boolean(body.restoreOpenaiEnv),
       openrouterSecret:
         typeof body.openrouterSecret === "string"
           ? body.openrouterSecret
@@ -135,16 +131,6 @@ export async function PUT(req: NextRequest) {
         typeof body.intakeCartesiaApiVersion === "string" ||
         body.intakeCartesiaApiVersion === null
           ? body.intakeCartesiaApiVersion
-          : undefined,
-      intakeOpenAiTtsModel:
-        typeof body.intakeOpenAiTtsModel === "string" ||
-        body.intakeOpenAiTtsModel === null
-          ? body.intakeOpenAiTtsModel
-          : undefined,
-      intakeOpenAiTtsVoice:
-        typeof body.intakeOpenAiTtsVoice === "string" ||
-        body.intakeOpenAiTtsVoice === null
-          ? body.intakeOpenAiTtsVoice
           : undefined,
       resendSecret:
         typeof body.resendSecret === "string" ? body.resendSecret : undefined,

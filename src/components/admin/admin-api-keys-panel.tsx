@@ -82,12 +82,6 @@ const PROVIDERS: ReadonlyArray<{
     ],
   },
   {
-    value: "openai",
-    shortLabel: "OpenAI",
-    label: "OpenAI (GPT-4o, Whisper, TTS)",
-    models: ["gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "o1-preview"],
-  },
-  {
     value: "anthropic",
     shortLabel: "Anthropic",
     label: "Anthropic Claude (Claude Sonnet 4, 3.5)",
@@ -125,7 +119,7 @@ const EDITABLE_AI_KEY_ROWS: Array<{
     envVar: "CARTESIA_API_KEY",
     placeholder: "sk_car_...",
     description:
-      "Primary voice stack: intake Talk TTS, uploaded-audio STT (ink-whisper), case transcript transcription, and Twilio phone playback.",
+      "Platform voice stack: intake Talk TTS, uploaded-audio STT (ink-whisper), case transcript transcription, and Twilio phone playback.",
   },
   {
     key: "openrouter",
@@ -134,14 +128,6 @@ const EDITABLE_AI_KEY_ROWS: Array<{
     placeholder: "sk-or-...",
     description:
       "Recommended platform default for chat, intake, and drafting (Claude, GPT, GLM, and more behind one key).",
-  },
-  {
-    key: "openai",
-    label: "OpenAI & Whisper",
-    envVar: "OPENAI_API_KEY",
-    placeholder: "sk-...",
-    description:
-      "Whisper when Cartesia STT is unset; OpenAI TTS fallback. Optional for OpenAI-native chat models.",
   },
   {
     key: "anthropic",
@@ -244,7 +230,6 @@ export function AdminApiKeysPanel({
   );
   const [expandedSlot, setExpandedSlot] = useState<EditableAiSlot | null>(null);
   const [cartesiaSecret, setCartesiaSecret] = useState("");
-  const [openaiSecret, setOpenaiSecret] = useState("");
   const [openrouterSecret, setOpenrouterSecret] = useState("");
   const [anthropicSecret, setAnthropicSecret] = useState("");
   const [awsAccessKeyId, setAwsAccessKeyId] = useState("");
@@ -273,12 +258,6 @@ export function AdminApiKeysPanel({
   );
   const [intakeCartesiaApiVersion, setIntakeCartesiaApiVersion] = useState(
     initialPlatformEnv.voice.cartesiaApiVersion ?? "",
-  );
-  const [intakeOpenAiTtsModel, setIntakeOpenAiTtsModel] = useState(
-    initialPlatformEnv.voice.openAiTtsModel ?? "",
-  );
-  const [intakeOpenAiTtsVoice, setIntakeOpenAiTtsVoice] = useState(
-    initialPlatformEnv.voice.openAiTtsVoice ?? "",
   );
   const [emailFrom, setEmailFrom] = useState(
     initialPlatformEnv.email.from ?? "",
@@ -314,7 +293,9 @@ export function AdminApiKeysPanel({
   const [provider, setProvider] = useState<AiProvider>(
     selectedOrg?.provider ?? initialPlatformEnv.defaultProvider,
   );
-  const [model, setModel] = useState(selectedOrg?.model ?? "gpt-4o");
+  const [model, setModel] = useState(
+    selectedOrg?.model ?? "anthropic/claude-opus-5.5",
+  );
   const [analysisModel, setAnalysisModel] = useState(
     selectedOrg?.analysisModel ?? "",
   );
@@ -354,7 +335,6 @@ export function AdminApiKeysPanel({
 
   const pendingPlatformKeyCount = [
     cartesiaSecret.trim(),
-    openaiSecret.trim(),
     openrouterSecret.trim(),
     anthropicSecret.trim(),
     awsAccessKeyId.trim() || awsSecretAccessKey.trim(),
@@ -365,7 +345,6 @@ export function AdminApiKeysPanel({
 
   const clearDraftPlatformSecrets = () => {
     setCartesiaSecret("");
-    setOpenaiSecret("");
     setOpenrouterSecret("");
     setAnthropicSecret("");
     setAwsAccessKeyId("");
@@ -388,7 +367,6 @@ export function AdminApiKeysPanel({
         slotAction?.type === "delete"
           ? {
               clearCartesiaSecret: slotAction.slot === "cartesia",
-              clearOpenaiSecret: slotAction.slot === "openai",
               clearOpenrouterSecret: slotAction.slot === "openrouter",
               clearAnthropicSecret: slotAction.slot === "anthropic",
               clearBedrockCredentials: slotAction.slot === "bedrock",
@@ -400,7 +378,6 @@ export function AdminApiKeysPanel({
           : slotAction?.type === "restoreEnv"
             ? {
                 restoreCartesiaEnv: slotAction.slot === "cartesia",
-                restoreOpenaiEnv: slotAction.slot === "openai",
                 restoreOpenrouterEnv: slotAction.slot === "openrouter",
                 restoreAnthropicEnv: slotAction.slot === "anthropic",
                 restoreBedrockEnv: slotAction.slot === "bedrock",
@@ -415,7 +392,6 @@ export function AdminApiKeysPanel({
                   platformModel === AUTO_MODEL_VALUE ? null : platformModel,
                 clearDefaultModel: platformModel === AUTO_MODEL_VALUE,
                 cartesiaSecret: cartesiaSecret.trim() || undefined,
-                openaiSecret: openaiSecret.trim() || undefined,
                 openrouterSecret: openrouterSecret.trim() || undefined,
                 anthropicSecret: anthropicSecret.trim() || undefined,
                 awsAccessKeyId: awsAccessKeyId.trim() || undefined,
@@ -432,8 +408,6 @@ export function AdminApiKeysPanel({
                 intakeCartesiaVoiceId: intakeCartesiaVoiceId.trim() || null,
                 intakeCartesiaApiVersion:
                   intakeCartesiaApiVersion.trim() || null,
-                intakeOpenAiTtsModel: intakeOpenAiTtsModel.trim() || null,
-                intakeOpenAiTtsVoice: intakeOpenAiTtsVoice.trim() || null,
                 emailFrom: emailFrom.trim() || null,
                 emailReplyTo: emailReplyTo.trim() || null,
                 twilioPhoneNumber: twilioPhoneNumber.trim() || null,
@@ -463,8 +437,6 @@ export function AdminApiKeysPanel({
       setIntakeCartesiaVoiceId(nextVoiceId);
       setCustomCartesiaVoiceMode(isCustomCartesiaVoiceId(nextVoiceId));
       setIntakeCartesiaApiVersion(nextPlatform.voice.cartesiaApiVersion ?? "");
-      setIntakeOpenAiTtsModel(nextPlatform.voice.openAiTtsModel ?? "");
-      setIntakeOpenAiTtsVoice(nextPlatform.voice.openAiTtsVoice ?? "");
       setEmailFrom(nextPlatform.email.from ?? "");
       setEmailReplyTo(nextPlatform.email.replyTo ?? "");
       setTwilioPhoneNumber(nextPlatform.twilio.phoneNumber ?? "");
@@ -645,7 +617,7 @@ export function AdminApiKeysPanel({
               <Select
                 value={platformProvider}
                 onValueChange={(value: string | null) => {
-                  const nextProvider = (value ?? "openai") as AiProvider;
+                  const nextProvider = (value ?? "openrouter") as AiProvider;
                   setPlatformProvider(nextProvider);
                   setPlatformModel(AUTO_MODEL_VALUE);
                 }}
@@ -729,21 +701,16 @@ export function AdminApiKeysPanel({
                     <SelectValue>
                       {intakeVoiceProvider.trim() === "cartesia"
                         ? "Cartesia"
-                        : intakeVoiceProvider.trim() === "openai"
-                          ? "OpenAI"
-                          : intakeVoiceProvider.trim() ||
-                            "Automatic (Cartesia when keyed, else OpenAI)"}
+                        : "Automatic (Cartesia)"}
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value={VOICE_SETTING_AUTO_VALUE}>
-                      Automatic (Cartesia when keyed, else OpenAI)
+                      Automatic (Cartesia)
                     </SelectItem>
                     {PLATFORM_VOICE_BACKEND_OPTIONS.map((backend) => (
                       <SelectItem key={backend} value={backend}>
-                        {backend === "cartesia"
-                          ? "Cartesia"
-                          : "OpenAI"}
+                        Cartesia
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -949,25 +916,23 @@ export function AdminApiKeysPanel({
                 const hasPendingInput =
                   row.key === "cartesia"
                     ? Boolean(cartesiaSecret.trim())
-                    : row.key === "openai"
-                      ? Boolean(openaiSecret.trim())
-                      : row.key === "openrouter"
-                        ? Boolean(openrouterSecret.trim())
-                        : row.key === "anthropic"
-                          ? Boolean(anthropicSecret.trim())
-                          : row.key === "resend"
-                            ? Boolean(resendSecret.trim())
-                            : row.key === "twilio"
-                              ? Boolean(
-                                  twilioAccountSid.trim() ||
-                                    twilioAuthToken.trim(),
-                                )
-                              : row.key === "supabaseAuthHook"
-                                ? Boolean(supabaseAuthHookSecret.trim())
-                                : Boolean(
-                                    awsAccessKeyId.trim() ||
-                                      awsSecretAccessKey.trim(),
-                                  );
+                    : row.key === "openrouter"
+                      ? Boolean(openrouterSecret.trim())
+                      : row.key === "anthropic"
+                        ? Boolean(anthropicSecret.trim())
+                        : row.key === "resend"
+                          ? Boolean(resendSecret.trim())
+                          : row.key === "twilio"
+                            ? Boolean(
+                                twilioAccountSid.trim() ||
+                                  twilioAuthToken.trim(),
+                              )
+                            : row.key === "supabaseAuthHook"
+                              ? Boolean(supabaseAuthHookSecret.trim())
+                              : Boolean(
+                                  awsAccessKeyId.trim() ||
+                                    awsSecretAccessKey.trim(),
+                                );
 
                 return (
                   <div
@@ -1230,22 +1195,18 @@ export function AdminApiKeysPanel({
                                 value={
                                   row.key === "cartesia"
                                     ? cartesiaSecret
-                                    : row.key === "openai"
-                                      ? openaiSecret
-                                      : row.key === "openrouter"
-                                        ? openrouterSecret
-                                        : row.key === "resend"
-                                          ? resendSecret
-                                          : row.key === "supabaseAuthHook"
-                                            ? supabaseAuthHookSecret
-                                            : anthropicSecret
+                                    : row.key === "openrouter"
+                                      ? openrouterSecret
+                                      : row.key === "resend"
+                                        ? resendSecret
+                                        : row.key === "supabaseAuthHook"
+                                          ? supabaseAuthHookSecret
+                                          : anthropicSecret
                                 }
                                 onChange={(e) => {
                                   const val = e.target.value;
                                   if (row.key === "cartesia") {
                                     setCartesiaSecret(val);
-                                  } else if (row.key === "openai") {
-                                    setOpenaiSecret(val);
                                   } else if (row.key === "openrouter") {
                                     setOpenrouterSecret(val);
                                   } else if (row.key === "resend") {
@@ -1430,7 +1391,7 @@ export function AdminApiKeysPanel({
                   <Select
                     value={provider}
                     onValueChange={(value: string | null) => {
-                      const nextProvider = (value ?? "openai") as AiProvider;
+                      const nextProvider = (value ?? "openrouter") as AiProvider;
                       setProvider(nextProvider);
                       const firstModel =
                         PROVIDERS.find((p) => p.value === nextProvider)

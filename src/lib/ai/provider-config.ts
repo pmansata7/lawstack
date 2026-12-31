@@ -2,7 +2,7 @@
 // Safe to import in non-AI routes (org-metrics, onboarding, settings, admin)
 // without bundling or cold-loading OpenAI, Anthropic, or AWS Bedrock SDKs.
 
-export type AiProvider = "openai" | "openrouter" | "anthropic" | "bedrock";
+export type AiProvider = "openrouter" | "anthropic" | "bedrock";
 
 /** Platform default when `AI_PROVIDER` / Super Admin default is unset. */
 export const PLATFORM_PRIMARY_AI_PROVIDER: AiProvider = "openrouter";
@@ -10,7 +10,6 @@ export const PLATFORM_PRIMARY_AI_PROVIDER: AiProvider = "openrouter";
 /** Credential scan order when the configured provider has no key. */
 export const PLATFORM_PROVIDER_FALLBACK_ORDER: readonly AiProvider[] = [
   "openrouter",
-  "openai",
   "anthropic",
   "bedrock",
 ] as const;
@@ -103,11 +102,7 @@ export function buildOpenAIChatParams(
       isClaude5 || isOpenRouterReasoning
         ? Math.max(options.maxTokens, 8192)
         : options.maxTokens;
-    if (providerName === "openai" && disallowTemp) {
-      params.max_completion_tokens = effectiveMaxTokens;
-    } else {
-      params.max_tokens = effectiveMaxTokens;
-    }
+    params.max_tokens = effectiveMaxTokens;
   }
 
   if (
@@ -123,7 +118,6 @@ export function buildOpenAIChatParams(
 }
 
 const VALID_AI_PROVIDERS = new Set<AiProvider>([
-  "openai",
   "openrouter",
   "anthropic",
   "bedrock",
@@ -137,15 +131,13 @@ export function isValidAiProvider(value: unknown): value is AiProvider {
 
 export function defaultModelForProvider(provider: AiProvider): string {
   switch (provider) {
-    case "openrouter":
-      return "anthropic/claude-opus-5.5";
     case "anthropic":
       return "claude-sonnet-4-20250514";
     case "bedrock":
       return "anthropic.claude-3-5-sonnet-20241022-v2:0";
-    case "openai":
+    case "openrouter":
     default:
-      return "gpt-4o";
+      return "anthropic/claude-opus-5.5";
   }
 }
 
@@ -160,9 +152,8 @@ export function resolveEnvApiKey(
       return env.ANTHROPIC_API_KEY?.trim() ?? "";
     case "bedrock":
       return env.AWS_ACCESS_KEY_ID?.trim() ?? "";
-    case "openai":
     default:
-      return env.OPENAI_API_KEY?.trim() ?? "";
+      return "";
   }
 }
 
@@ -179,9 +170,8 @@ export function hasPlatformCredentialsForProvider(
       return Boolean(
         env.AWS_ACCESS_KEY_ID?.trim() && env.AWS_SECRET_ACCESS_KEY?.trim(),
       );
-    case "openai":
     default:
-      return Boolean(env.OPENAI_API_KEY?.trim());
+      return false;
   }
 }
 
@@ -231,29 +221,14 @@ export interface OrgAiRoutingRecord {
 
 /**
  * Returns true when an org's AiSetting row represents an explicit routing
- * override rather than an untouched legacy auto-provisioned default row.
+ * override for an active platform provider rather than a disabled/legacy row.
  */
 export function hasExplicitOrgAiRouting(
   setting: OrgAiRoutingRecord | null | undefined,
 ): setting is OrgAiRoutingRecord {
   if (!setting) return false;
-  const createdMs = setting.createdAt
-    ? new Date(setting.createdAt).getTime()
-    : null;
-  const updatedMs = setting.updatedAt
-    ? new Date(setting.updatedAt).getTime()
-    : null;
-  const untouchedDefault =
-    createdMs !== null &&
-    updatedMs !== null &&
-    createdMs === updatedMs &&
-    setting.provider === "openai" &&
-    setting.model === "gpt-4o" &&
-    !setting.analysisModel &&
-    !setting.draftingModel &&
-    setting.temperature === 0.7;
-
-  return !untouchedDefault;
+  if (!isValidAiProvider(setting.provider)) return false;
+  return true;
 }
 
 export type AiTaskKind = "default" | "analysis" | "drafting";

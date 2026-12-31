@@ -35,7 +35,6 @@ export interface PlatformEnvStatus {
   updatedByEmail: string | null;
   updatedAt: string | null;
   providers: {
-    openai: boolean;
     openrouter: boolean;
     cartesia: boolean;
     anthropic: boolean;
@@ -44,7 +43,6 @@ export interface PlatformEnvStatus {
     twilio: boolean;
   };
   aiKeyStatus: {
-    openai: PlatformProviderCredentialStatus;
     openrouter: PlatformProviderCredentialStatus;
     cartesia: PlatformProviderCredentialStatus;
     anthropic: PlatformProviderCredentialStatus;
@@ -62,9 +60,6 @@ export interface UpdatePlatformAiConfigInput {
   defaultProvider?: string | null;
   defaultModel?: string | null;
   clearDefaultModel?: boolean;
-  openaiSecret?: string;
-  clearOpenaiSecret?: boolean;
-  restoreOpenaiEnv?: boolean;
   openrouterSecret?: string;
   clearOpenrouterSecret?: boolean;
   restoreOpenrouterEnv?: boolean;
@@ -84,8 +79,6 @@ export interface UpdatePlatformAiConfigInput {
   intakeCartesiaSttModel?: string | null;
   intakeCartesiaVoiceId?: string | null;
   intakeCartesiaApiVersion?: string | null;
-  intakeOpenAiTtsModel?: string | null;
-  intakeOpenAiTtsVoice?: string | null;
   resendSecret?: string;
   clearResendSecret?: boolean;
   restoreResendEnv?: boolean;
@@ -139,7 +132,6 @@ function buildPlatformEnvStatusFromDetails(
     updatedByEmail: details.updatedByEmail,
     updatedAt: details.updatedAt,
     providers: {
-      openai: hasPlatformCredentialsForProvider("openai", effectiveEnv),
       openrouter: hasPlatformCredentialsForProvider("openrouter", effectiveEnv),
       cartesia: hasCartesiaVoiceCredentials(effectiveEnv),
       anthropic: hasPlatformCredentialsForProvider("anthropic", effectiveEnv),
@@ -148,13 +140,6 @@ function buildPlatformEnvStatusFromDetails(
       twilio: details.twilio.credentials.configured,
     },
     aiKeyStatus: {
-      openai: {
-        configured: details.sources.openai !== "none",
-        source: details.sources.openai,
-        hasDbKey: details.hasDbKeys.openai,
-        hasEnvKey: details.hasEnvKeys.openai,
-        envDisabled: details.envDisabled.openai,
-      },
       openrouter: {
         configured: details.sources.openrouter !== "none",
         source: details.sources.openrouter,
@@ -262,14 +247,6 @@ export async function updatePlatformAiConfigForSuperAdmin(
       process.env.TWILIO_AUTH_TOKEN?.trim(),
   );
 
-  const openaiUpdate = resolveEncryptedUpdate(
-    input.openaiSecret,
-    input.clearOpenaiSecret,
-    {
-      hasEnvFallback: Boolean(process.env.OPENAI_API_KEY?.trim()),
-      restoreEnv: input.restoreOpenaiEnv,
-    },
-  );
   const openrouterUpdate = resolveEncryptedUpdate(
     input.openrouterSecret,
     input.clearOpenrouterSecret,
@@ -344,22 +321,27 @@ export async function updatePlatformAiConfigForSuperAdmin(
     },
   );
 
+  const normalizedVoiceProvider =
+    input.intakeVoiceProvider === undefined
+      ? undefined
+      : trimOrNull(input.intakeVoiceProvider)?.toLowerCase() === "cartesia"
+        ? "cartesia"
+        : null;
+
   const upserted = await prisma.platformAiConfig.upsert({
     where: { id: PLATFORM_AI_CONFIG_ID },
     create: {
       id: PLATFORM_AI_CONFIG_ID,
       defaultProvider: defaultProviderUpdate ?? null,
       defaultModel: defaultModelUpdate ?? null,
-      openaiApiKey: openaiUpdate ?? null,
+      openaiApiKey: null,
       openrouterApiKey: openrouterUpdate ?? null,
       cartesiaApiKey: cartesiaUpdate ?? null,
       anthropicApiKey: anthropicUpdate ?? null,
       awsAccessKeyId: awsAccessKeyIdUpdate ?? null,
       awsSecretAccessKey: awsSecretAccessKeyUpdate ?? null,
       awsRegion: awsRegionUpdate ?? null,
-      intakeVoiceProvider: optionalPlainStringUpdate(
-        input.intakeVoiceProvider,
-      ),
+      intakeVoiceProvider: normalizedVoiceProvider ?? null,
       intakeCartesiaModel: optionalPlainStringUpdate(input.intakeCartesiaModel),
       intakeCartesiaSttModel: optionalPlainStringUpdate(
         input.intakeCartesiaSttModel,
@@ -370,8 +352,6 @@ export async function updatePlatformAiConfigForSuperAdmin(
       intakeCartesiaApiVersion: optionalPlainStringUpdate(
         input.intakeCartesiaApiVersion,
       ),
-      intakeOpenAiTtsModel: optionalPlainStringUpdate(input.intakeOpenAiTtsModel),
-      intakeOpenAiTtsVoice: optionalPlainStringUpdate(input.intakeOpenAiTtsVoice),
       resendApiKey: resendUpdate ?? null,
       emailFrom: optionalPlainStringUpdate(input.emailFrom),
       emailReplyTo: optionalPlainStringUpdate(input.emailReplyTo),
@@ -385,14 +365,14 @@ export async function updatePlatformAiConfigForSuperAdmin(
     update: {
       defaultProvider: defaultProviderUpdate,
       defaultModel: defaultModelUpdate,
-      openaiApiKey: openaiUpdate,
+      openaiApiKey: null,
       openrouterApiKey: openrouterUpdate,
       cartesiaApiKey: cartesiaUpdate,
       anthropicApiKey: anthropicUpdate,
       awsAccessKeyId: awsAccessKeyIdUpdate,
       awsSecretAccessKey: awsSecretAccessKeyUpdate,
       awsRegion: awsRegionUpdate,
-      intakeVoiceProvider: optionalPlainStringUpdate(input.intakeVoiceProvider),
+      intakeVoiceProvider: normalizedVoiceProvider,
       intakeCartesiaModel: optionalPlainStringUpdate(input.intakeCartesiaModel),
       intakeCartesiaSttModel: optionalPlainStringUpdate(
         input.intakeCartesiaSttModel,
@@ -403,8 +383,6 @@ export async function updatePlatformAiConfigForSuperAdmin(
       intakeCartesiaApiVersion: optionalPlainStringUpdate(
         input.intakeCartesiaApiVersion,
       ),
-      intakeOpenAiTtsModel: optionalPlainStringUpdate(input.intakeOpenAiTtsModel),
-      intakeOpenAiTtsVoice: optionalPlainStringUpdate(input.intakeOpenAiTtsVoice),
       resendApiKey: resendUpdate,
       emailFrom: optionalPlainStringUpdate(input.emailFrom),
       emailReplyTo: optionalPlainStringUpdate(input.emailReplyTo),

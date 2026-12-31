@@ -32,6 +32,8 @@ export const loadWorkspaceAiSummary = cache(
             analysisModel: true,
             draftingModel: true,
             temperature: true,
+            createdAt: true,
+            updatedAt: true,
           },
         }),
         getEffectivePlatformEnv(),

@@ -39,11 +39,6 @@ export async function isPlatformIntakeSttConfigured(): Promise<boolean> {
   return resolveIntakeSttProvider(effectiveEnv) !== null;
 }
 
-/** @deprecated Use isPlatformIntakeTtsConfigured */
-export async function isPlatformOpenAiTtsConfigured(): Promise<boolean> {
-  return isPlatformIntakeTtsConfigured();
-}
-
 /**
  * Public client intake only — always uses Lawstack platform credentials (Super Admin DB config or env), never org AiSetting.
  */

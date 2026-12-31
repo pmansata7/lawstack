@@ -10,15 +10,8 @@ import {
   synthesizeCartesiaSpeechMp3,
   synthesizeCartesiaSpeechMp3Stream,
 } from "@/lib/voice/cartesia-tts";
-import {
-  OpenAiTtsNotConfiguredError,
-  synthesizeSpeechMp3 as synthesizeOpenAiSpeechMp3,
-  synthesizeSpeechMp3Stream as synthesizeOpenAiSpeechMp3Stream,
-} from "@/lib/voice/openai-tts";
 
 export {
-  getIntakeTtsModel,
-  getIntakeTtsVoice,
   resolveIntakeTtsProvider,
   type IntakeTtsBackend,
 } from "@/lib/voice/platform-voice-config";
@@ -26,7 +19,7 @@ export {
 export class TextToSpeechNotConfiguredError extends Error {
   constructor() {
     super(
-      "Public intake TTS requires Cartesia (CARTESIA_API_KEY) or OpenAI (OPENAI_API_KEY) in Super Admin (/admin) or server environment.",
+      "Public intake TTS requires Cartesia (CARTESIA_API_KEY) in Super Admin (/admin) or server environment.",
     );
     this.name = "TextToSpeechNotConfiguredError";
   }
@@ -45,21 +38,11 @@ export async function synthesizeSpeechMp3(
   organizationId: string,
   text: string,
 ): Promise<Buffer> {
-  const provider = await activeTtsBackend();
-  if (provider === "cartesia") {
-    try {
-      return await synthesizeCartesiaSpeechMp3(organizationId, text);
-    } catch (error) {
-      if (error instanceof CartesiaTtsNotConfiguredError) {
-        throw new TextToSpeechNotConfiguredError();
-      }
-      throw error;
-    }
-  }
+  await activeTtsBackend();
   try {
-    return await synthesizeOpenAiSpeechMp3(organizationId, text);
+    return await synthesizeCartesiaSpeechMp3(organizationId, text);
   } catch (error) {
-    if (error instanceof OpenAiTtsNotConfiguredError) {
+    if (error instanceof CartesiaTtsNotConfiguredError) {
       throw new TextToSpeechNotConfiguredError();
     }
     throw error;
@@ -70,21 +53,11 @@ export async function synthesizeSpeechMp3Stream(
   organizationId: string,
   text: string,
 ): Promise<ReadableStream<Uint8Array>> {
-  const provider = await activeTtsBackend();
-  if (provider === "cartesia") {
-    try {
-      return await synthesizeCartesiaSpeechMp3Stream(organizationId, text);
-    } catch (error) {
-      if (error instanceof CartesiaTtsNotConfiguredError) {
-        throw new TextToSpeechNotConfiguredError();
-      }
-      throw error;
-    }
-  }
+  await activeTtsBackend();
   try {
-    return await synthesizeOpenAiSpeechMp3Stream(organizationId, text);
+    return await synthesizeCartesiaSpeechMp3Stream(organizationId, text);
   } catch (error) {
-    if (error instanceof OpenAiTtsNotConfiguredError) {
+    if (error instanceof CartesiaTtsNotConfiguredError) {
       throw new TextToSpeechNotConfiguredError();
     }
     throw error;
