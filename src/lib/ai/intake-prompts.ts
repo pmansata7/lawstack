@@ -3,6 +3,7 @@ import {
   DAMAGE_CATEGORIES,
   getAllJurisdictionOptions,
 } from "@/lib/legal/claim-templates";
+import type { PartyRole } from "@prisma/client";
 
 const JURISDICTION_LIST = getAllJurisdictionOptions()
   .map((j) => `${j.value} (${j.label})`)
@@ -34,15 +35,31 @@ Rules:
 - jurisdiction MUST be exactly one of the provided jurisdiction value codes (e.g. ca-small-claims), or empty string if unknown.
 - claimTypes MUST use only claim type codes from the provided list. Pick all that reasonably apply (1–4 typical).
 - Do not invent parties or amounts not implied by the narrative; use empty strings when unknown.
+- title must name BOTH parties in caption form (e.g. Smith v. Acme Corp.). Never output a title that starts with "v." only.
+- When the client party is identified below, use their name as plaintiff (when plaintiff) or defendant (when defendant) in title and party fields.
 - Respond ONLY with valid JSON matching the schema. No markdown.`;
 }
 
-export function buildCaseIntakeUserPrompt(narrative: string): string {
+export function buildCaseIntakeUserPrompt(
+  narrative: string,
+  context?: { clientName?: string | null; partyRole?: PartyRole | null },
+): string {
+  const clientName = context?.clientName?.trim() ?? "";
+  const partyRole = context?.partyRole;
+  const clientPartyBlock =
+    clientName && partyRole
+      ? `
+Known client party:
+- Name: ${clientName}
+- Role: ${partyRole === "DEFENDANT" ? "Defendant" : "Plaintiff"}
+`
+      : "";
+
   return `User narrative:
 """
 ${narrative}
 """
-
+${clientPartyBlock}
 Valid jurisdiction values (use the code before the parenthesis):
 ${JURISDICTION_LIST}
 

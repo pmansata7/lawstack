@@ -176,10 +176,14 @@ export const DETERMINISTIC_EVAL_SUITES: EvalSuiteDefinition[] = [
           const normalized = normalizeCaseIntake(raw);
 
           const assertions: EvalAssertion[] = [
-            makeAssertion("Title preserved", normalized.title === raw.title, {
-              expected: raw.title,
-              actual: normalized.title,
-            }),
+            makeAssertion(
+              "Canonical caption from party fields",
+              normalized.title === "Maya Chen v. Oakridge Residential LLC",
+              {
+                expected: "Maya Chen v. Oakridge Residential LLC",
+                actual: normalized.title,
+              },
+            ),
             makeAssertion(
               "Court type preserved as SMALL_CLAIMS",
               normalized.courtType === "SMALL_CLAIMS",
@@ -245,9 +249,9 @@ export const DETERMINISTIC_EVAL_SUITES: EvalSuiteDefinition[] = [
               typeof parsed === "object" && parsed !== null,
             ),
             makeAssertion(
-              "Whitespace trimmed from title",
-              normalized.title === "Acme v. Beta",
-              { expected: "Acme v. Beta", actual: normalized.title },
+              "Canonical caption from trimmed party fields",
+              normalized.title === "Acme Corp v. Beta LLC",
+              { expected: "Acme Corp v. Beta LLC", actual: normalized.title },
             ),
             makeAssertion(
               "Unknown courtType defaults to STATE",
@@ -273,6 +277,48 @@ export const DETERMINISTIC_EVAL_SUITES: EvalSuiteDefinition[] = [
           return {
             assertions,
             input: { rawLength: fencedPayload.length },
+            output: { normalized },
+          };
+        },
+      },
+      {
+        id: "case-intake-caption-client-party",
+        name: "Client intake caption fills missing plaintiff from contact",
+        description:
+          "When the model returns a defendant-only caption, normalizeCaseIntake uses the client name for plaintiff matters.",
+        tags: ["intake", "caption"],
+        async execute() {
+          const normalized = normalizeCaseIntake(
+            {
+              title: "v. Samsung Electronics",
+              courtType: "STATE",
+              jurisdiction: "unspecified",
+              plaintiff: "",
+              defendant: "Samsung Electronics",
+              claimTypes: [],
+            },
+            { clientName: "Jamie Rivera", partyRole: "PLAINTIFF" },
+          );
+
+          const assertions: EvalAssertion[] = [
+            makeAssertion(
+              "Full caption title",
+              normalized.title === "Jamie Rivera v. Samsung Electronics",
+              {
+                expected: "Jamie Rivera v. Samsung Electronics",
+                actual: normalized.title,
+              },
+            ),
+            makeAssertion(
+              "Plaintiff from client contact",
+              normalized.plaintiff === "Jamie Rivera",
+              { expected: "Jamie Rivera", actual: normalized.plaintiff },
+            ),
+          ];
+
+          return {
+            assertions,
+            input: { title: "v. Samsung Electronics", clientName: "Jamie Rivera" },
             output: { normalized },
           };
         },
