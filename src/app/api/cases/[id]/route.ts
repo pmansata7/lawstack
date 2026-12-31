@@ -3,6 +3,7 @@ import { getSessionFromRequest } from "@/lib/auth/session-from-request";
 import { deleteCaseForOrganization } from "@/lib/cases/delete-case";
 import { prisma } from "@/lib/prisma";
 import { caseByIdWhere } from "@/lib/cases/case-access";
+import { matchesCaseDeleteConfirmation } from "@/lib/legal/case-caption";
 
 const ROLES_CAN_DELETE = new Set(["OWNER", "ADMIN", "ATTORNEY", "PARALEGAL"]);
 
@@ -32,6 +33,9 @@ export async function DELETE(
       where: caseByIdWhere(session, id),
       select: {
         title: true,
+        plaintiff: true,
+        defendant: true,
+        opposingParty: true,
         organizationId: true,
         evidence: { select: { fileUrl: true } },
       },
@@ -40,7 +44,7 @@ export async function DELETE(
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
-    if (!confirmTitle || confirmTitle !== caseRow.title) {
+    if (!matchesCaseDeleteConfirmation(confirmTitle, caseRow)) {
       return NextResponse.json(
         { error: "Type the exact case title to confirm deletion" },
         { status: 400 },

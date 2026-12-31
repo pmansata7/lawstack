@@ -41,7 +41,8 @@ export function DeleteCaseDialog({
   const [confirm, setConfirm] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const canDelete = confirm === caseTitle;
+  const expectedTitle = caseTitle.trim();
+  const canDelete = expectedTitle.length > 0 && confirm.trim() === expectedTitle;
 
   const handleOpen = () => {
     setHasOpened(true);
@@ -55,7 +56,7 @@ export function DeleteCaseDialog({
       const res = await fetch(`/api/cases/${caseId}`, {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ confirmTitle: confirm }),
+        body: JSON.stringify({ confirmTitle: confirm.trim() }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -132,8 +133,8 @@ export function DeleteCaseDialog({
             <div className="space-y-2 py-2">
               <p className="break-words text-sm text-ink-600">
                 Type{" "}
-                <span className="font-semibold text-navy-950">{caseTitle}</span> to
-                confirm.
+                <span className="font-semibold text-navy-950">{expectedTitle}</span>{" "}
+                to confirm.
               </p>
               <Label htmlFor={`delete-confirm-${caseId}`} className="sr-only">
                 Confirm case title
@@ -142,7 +143,7 @@ export function DeleteCaseDialog({
                 id={`delete-confirm-${caseId}`}
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
-                placeholder={caseTitle}
+                placeholder={expectedTitle}
                 autoComplete="off"
                 disabled={loading}
               />

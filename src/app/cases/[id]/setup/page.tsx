@@ -15,6 +15,7 @@ import {
 } from "@/lib/legal/claim-templates";
 import { CaseWorkflowGuide } from "@/components/cases/case-workflow-guide";
 import { isExampleMatterTitle } from "@/lib/workspace/product-guide";
+import { formatCaseCaptionTitle } from "@/lib/legal/case-caption";
 
 export default async function CaseSetupPage({
   params,
@@ -31,7 +32,8 @@ export default async function CaseSetupPage({
 
   if (!caseData) notFound();
 
-  const isExample = isExampleMatterTitle(caseData.title);
+  const caseTitle = formatCaseCaptionTitle(caseData);
+  const isExample = isExampleMatterTitle(caseTitle);
 
   return (
     <div className="mx-auto max-w-4xl p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8">
@@ -46,7 +48,7 @@ export default async function CaseSetupPage({
             <CardTitle>Case Details</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
-            <DetailRow label="Title" value={caseData.title} />
+            <DetailRow label="Title" value={caseTitle} />
             <DetailRow
               label="Court Type"
               value={getCourtTypeLabel(caseData.courtType as CaseCourtType)}
@@ -109,7 +111,7 @@ export default async function CaseSetupPage({
       </div>
 
       <div className="mt-8 flex flex-col-reverse gap-3 pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
-        <DeleteCaseDialog caseId={id} caseTitle={caseData.title} />
+        <DeleteCaseDialog caseId={id} caseTitle={caseTitle} />
         <Button className="h-11 w-full rounded-full px-5 sm:h-9 sm:w-auto" asChild>
           <Link href={`/cases/${id}/facts`}>
             Continue to Facts & Evidence
