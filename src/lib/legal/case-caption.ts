@@ -1,16 +1,22 @@
 import type { PartyRole } from "@prisma/client";
 
-const FULL_CAPTION_RE = /^(.+?)\s+v\.?\s+(.+)$/i;
-const DEFENDANT_ONLY_CAPTION_RE = /^\s*v\.?\s+(.+)$/i;
+const VERSUS_SEGMENT = String.raw`v(?:s\.?|ersus)?\.?`;
 
-export function resolveCaseIntakeCaption(input: {
+const FULL_CAPTION_RE = new RegExp(`^(.+?)\\s+${VERSUS_SEGMENT}\\s+(.+)$`, "i");
+const DEFENDANT_ONLY_CAPTION_RE = new RegExp(`^\\s*${VERSUS_SEGMENT}\\s+(.+)$`, "i");
+const PLAINTIFF_ONLY_CAPTION_RE = new RegExp(`^(.+?)\\s+${VERSUS_SEGMENT}\\s*$`, "i");
+const SPLIT_CAPTION_RE = new RegExp(`^(.+?)\\s+${VERSUS_SEGMENT}\\s*(.*)$`, "i");
+
+export type CaseCaptionInput = {
   title?: string | null;
   plaintiff?: string | null;
   defendant?: string | null;
   opposingParty?: string | null;
   clientName?: string | null;
   partyRole?: PartyRole | null;
-}): {
+};
+
+export function resolveCaseIntakeCaption(input: CaseCaptionInput): {
   title: string;
   plaintiff: string;
   defendant: string;
@@ -32,9 +38,17 @@ export function resolveCaseIntakeCaption(input: {
       if (left && !plaintiff) plaintiff = left;
       if (right && !defendant) defendant = right;
     } else {
-      const defendantOnly = title.match(DEFENDANT_ONLY_CAPTION_RE);
-      if (defendantOnly?.[1]?.trim() && !defendant) {
-        defendant = defendantOnly[1].trim();
+      const split = title.match(SPLIT_CAPTION_RE);
+      if (split) {
+        const left = split[1].trim();
+        const right = split[2].trim();
+        if (left && !plaintiff) plaintiff = left;
+        if (right && !defendant) defendant = right;
+      } else {
+        const defendantOnly = title.match(DEFENDANT_ONLY_CAPTION_RE);
+        if (defendantOnly?.[1]?.trim() && !defendant) {
+          defendant = defendantOnly[1].trim();
+        }
       }
     }
   }
@@ -52,6 +66,10 @@ export function resolveCaseIntakeCaption(input: {
   let resolvedTitle = title;
   if (plaintiff && defendant) {
     resolvedTitle = `${plaintiff} v. ${defendant}`;
+  } else if (plaintiff && PLAINTIFF_ONLY_CAPTION_RE.test(title)) {
+    resolvedTitle = plaintiff;
+  } else if (defendant && DEFENDANT_ONLY_CAPTION_RE.test(title)) {
+    resolvedTitle = defendant;
   }
 
   return {
@@ -60,4 +78,15 @@ export function resolveCaseIntakeCaption(input: {
     defendant,
     opposingParty,
   };
+}
+
+export function formatCaseCaptionTitle(
+  caseRow: Pick<CaseCaptionInput, "title" | "plaintiff" | "defendant" | "opposingParty">,
+): string {
+  return resolveCaseIntakeCaption({
+    title: caseRow.title,
+    plaintiff: caseRow.plaintiff,
+    defendant: caseRow.defendant,
+    opposingParty: caseRow.opposingParty,
+  }).title;
 }

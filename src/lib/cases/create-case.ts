@@ -5,6 +5,7 @@ import {
   PGBOUNCER_DATABASE_HINT,
 } from "@/lib/prisma/database-url";
 import { prisma } from "@/lib/prisma";
+import { resolveCaseIntakeCaption } from "@/lib/legal/case-caption";
 
 export type CreateCaseClaimInput = {
   claimType: string;
@@ -39,18 +40,30 @@ export async function createCaseWithClaims(
   input: CreateCaseInput,
 ): Promise<Case & { claims: Claim[] }> {
   const claimRows = input.claims ?? [];
+  const caption = resolveCaseIntakeCaption({
+    title: input.title,
+    plaintiff: input.plaintiff,
+    defendant: input.defendant,
+    opposingParty: input.opposingParty,
+    partyRole: input.partyRole,
+  });
+  const plaintiff = emptyToNull(caption.plaintiff || input.plaintiff);
+  const defendant = emptyToNull(caption.defendant || input.defendant);
+  const opposingParty = emptyToNull(
+    caption.opposingParty || input.opposingParty || caption.defendant,
+  );
 
   return prisma.case.create({
     data: {
       organizationId: input.organizationId,
-      title: input.title.trim(),
+      title: caption.title.trim(),
       courtType: input.courtType ?? "FEDERAL",
       jurisdiction: input.jurisdiction,
       courtName: emptyToNull(input.courtName),
       caseNumber: emptyToNull(input.caseNumber),
-      plaintiff: emptyToNull(input.plaintiff),
-      defendant: emptyToNull(input.defendant),
-      opposingParty: emptyToNull(input.opposingParty),
+      plaintiff,
+      defendant,
+      opposingParty,
       partyRole: input.partyRole ?? "PLAINTIFF",
       guidedSmallClaims: input.guidedSmallClaims ?? false,
       status: "SETUP",

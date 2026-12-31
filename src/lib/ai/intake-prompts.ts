@@ -35,7 +35,7 @@ Rules:
 - jurisdiction MUST be exactly one of the provided jurisdiction value codes (e.g. ca-small-claims), or empty string if unknown.
 - claimTypes MUST use only claim type codes from the provided list. Pick all that reasonably apply (1–4 typical).
 - Do not invent parties or amounts not implied by the narrative; use empty strings when unknown.
-- title must name BOTH parties in caption form (e.g. Smith v. Acme Corp.). Never output a title that starts with "v." only.
+- title must name BOTH parties in caption form (e.g. Smith v. Acme Corp.). Never output a title that starts with "v." only or ends with a dangling "v." without the opposing party.
 - When the client party is identified below, use their name as plaintiff (when plaintiff) or defendant (when defendant) in title and party fields.
 - Respond ONLY with valid JSON matching the schema. No markdown.`;
 }

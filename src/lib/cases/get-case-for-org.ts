@@ -5,7 +5,6 @@ import {
   caseByIdWhere,
   type CaseAccessSession,
 } from "@/lib/cases/case-access";
-
 function sessionCacheKey(session: CaseAccessSession): string {
   return [
     session.orgId,
@@ -107,6 +106,9 @@ const fetchCaseShellForSession = cache(
       select: {
         id: true,
         title: true,
+        plaintiff: true,
+        defendant: true,
+        opposingParty: true,
         status: true,
         _count: {
           select: {
