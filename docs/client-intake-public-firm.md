@@ -41,9 +41,9 @@ Public client intake uses **server environment variables only** (not per-firm AP
 
 | Capability | Env vars |
 |------------|----------|
-| Intake logic (text + Talk) | Super Admin or env: `OPENROUTER_API_KEY` (platform default when `AI_PROVIDER` unset), optional `AI_PROVIDER` / `AI_MODEL`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` |
-| Browser Talk TTS | `CARTESIA_API_KEY` (preferred); fallback `OPENAI_API_KEY`. Optional `INTAKE_TTS_PROVIDER`, `INTAKE_CARTESIA_MODEL` / `INTAKE_CARTESIA_VOICE_ID`, or OpenAI `INTAKE_TTS_MODEL` / `INTAKE_TTS_VOICE` |
-| Browser Talk STT | `CARTESIA_API_KEY` (ink-whisper) preferred; fallback OpenAI Whisper — audio is transcribed and not stored |
+| Intake logic (text + Talk) | Super Admin or env: `OPENROUTER_API_KEY` (platform default when `AI_PROVIDER` unset), optional `AI_PROVIDER` / `AI_MODEL`, `ANTHROPIC_API_KEY`, AWS Bedrock |
+| Browser Talk TTS | `CARTESIA_API_KEY`. Optional `INTAKE_VOICE_PROVIDER=cartesia`, `INTAKE_CARTESIA_MODEL` / `INTAKE_CARTESIA_VOICE_ID` |
+| Browser Talk STT | `CARTESIA_API_KEY` (ink-whisper) — audio is transcribed and not stored |
 | Phone intake | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`, `TWILIO_WEBHOOK_BASE_URL` (or `NEXT_PUBLIC_SITE_URL` / `VERCEL_URL`) |
 
 ## Lawyer inbox
@@ -60,8 +60,8 @@ Completed standalone intakes automatically create a matter and attach the intake
 
 Public intake is **turn-based**: each client utterance (typed or spoken) becomes text, runs through the same adaptive intake engine, and returns a short **assistant** reply plus an on-screen **transcript**. See [conversational-intake.md](./conversational-intake.md).
 
-**Browser Talk** uses the device microphone with built-in speech recognition, or server TTS for spoken replies when Cartesia or OpenAI TTS is configured. **Phone** uses Twilio gather + TTS with the same adaptive turns.
+**Browser Talk** uses the device microphone with built-in speech recognition, or server TTS for spoken replies when Cartesia TTS is configured. **Phone** uses Twilio gather + TTS with the same adaptive turns.
 
-**Voice audio retention:** microphone audio sent for server transcription (Cartesia or OpenAI path, when enabled) is processed to produce text and is **not** stored as a long-term recording on Lawstack. Operators should document any third-party processor retention (Cartesia, OpenAI, Twilio) in their privacy notices. Spoken replies use ephemeral TTS buffers (no client-downloadable recording archive in the intake product path).
+**Voice audio retention:** microphone audio sent for server transcription (Cartesia path, when enabled) is processed to produce text and is **not** stored as a long-term recording on Lawstack. Operators should document any third-party processor retention (Cartesia, Twilio) in their privacy notices. Spoken replies use ephemeral TTS buffers (no client-downloadable recording archive in the intake product path).
 
 **Telemetry:** deployments log anonymized intake metrics (`intake.turn_latency_ms`, `intake.voice_stt_path`, `intake.tts_stream_ms`) on the firm organization for operational tuning — not shared with the client.

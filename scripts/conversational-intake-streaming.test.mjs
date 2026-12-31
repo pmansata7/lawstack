@@ -92,7 +92,7 @@ describe("generateAdaptiveCompletion", () => {
       '"complete": false}',
     ];
     const provider = {
-      name: "openai",
+      name: "openrouter",
       async generateCompletion() {
         throw new Error("should not call generateCompletion when streaming");
       },
@@ -123,7 +123,7 @@ describe("generateAdaptiveCompletion", () => {
   it("fails fast on billing errors without retrying", async () => {
     let calls = 0;
     const provider = {
-      name: "openai",
+      name: "openrouter",
       async generateCompletion() {
         return { content: "{}" };
       },

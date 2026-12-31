@@ -92,7 +92,7 @@ export async function POST(
       data: { status: "FAILED" },
     });
     return NextResponse.json(
-      { error: "Transcription failed. Check OpenAI key and try again." },
+      { error: "Transcription failed. Check Cartesia API key and try again." },
       { status: 500 },
     );
   }

@@ -10,13 +10,9 @@ import {
 } from "../src/lib/ai/provider.ts";
 
 describe("platform AI credentials and routing", () => {
-  it("checks provider platform env credentials accurately", () => {
+  it("checks provider platform env credentials accurately and ignores OPENAI_API_KEY", () => {
     assert.equal(
       hasPlatformCredentialsForProvider("openai", { OPENAI_API_KEY: "sk-123" }),
-      true,
-    );
-    assert.equal(
-      hasPlatformCredentialsForProvider("openai", { OPENAI_API_KEY: "   " }),
       false,
     );
     assert.equal(
@@ -24,6 +20,12 @@ describe("platform AI credentials and routing", () => {
         OPENROUTER_API_KEY: "sk-or-123",
       }),
       true,
+    );
+    assert.equal(
+      hasPlatformCredentialsForProvider("openrouter", {
+        OPENROUTER_API_KEY: "   ",
+      }),
+      false,
     );
     assert.equal(
       hasPlatformCredentialsForProvider("anthropic", {
@@ -46,7 +48,7 @@ describe("platform AI credentials and routing", () => {
     );
   });
 
-  it("ignores untouched legacy auto-provisioned ai_settings rows so platform AI_PROVIDER wins", () => {
+  it("ignores legacy ai_settings rows with provider=openai so platform AI_PROVIDER wins", () => {
     const ts = new Date("2026-10-12T00:00:00.000Z");
     const legacyRow = {
       provider: "openai",
@@ -55,20 +57,18 @@ describe("platform AI credentials and routing", () => {
       draftingModel: null,
       temperature: 0.7,
       createdAt: ts,
-      updatedAt: ts,
+      updatedAt: new Date("2026-12-20T00:00:00.000Z"),
     };
 
     assert.equal(hasExplicitOrgAiRouting(legacyRow), false);
 
-    // Even when OPENAI_API_KEY is also set (e.g. for Whisper/TTS), the platform's
-    // configured AI_PROVIDER (openrouter) must be used for untouched orgs.
     const resolved = resolvePlatformAiConfig({
       orgRouting: legacyRow,
       env: {
         AI_PROVIDER: "openrouter",
         AI_MODEL: "anthropic/claude-opus-5.5",
         OPENROUTER_API_KEY: "sk-or-platform",
-        OPENAI_API_KEY: "sk-whisper-platform",
+        OPENAI_API_KEY: "sk-openai-ignored",
       },
     });
 
@@ -94,8 +94,8 @@ describe("platform AI credentials and routing", () => {
     assert.equal(hasExplicitOrgAiRouting(explicitRow), true);
 
     const env = {
-      AI_PROVIDER: "openai",
-      OPENAI_API_KEY: "sk-openai",
+      AI_PROVIDER: "openrouter",
+      OPENROUTER_API_KEY: "sk-or-platform",
       ANTHROPIC_API_KEY: "sk-anthropic",
     };
 
@@ -134,22 +134,27 @@ describe("platform AI credentials and routing", () => {
     const resolved = resolvePlatformAiConfig({
       orgRouting: explicitRow,
       env: {
-        AI_PROVIDER: "openai",
-        OPENAI_API_KEY: "sk-openai",
+        AI_PROVIDER: "openrouter",
+        OPENROUTER_API_KEY: "sk-or-platform",
       },
     });
 
     assert.deepEqual(resolved, {
-      provider: "openai",
-      model: "gpt-4o",
+      provider: "openrouter",
+      model: "anthropic/claude-opus-5.5",
       temperature: 0.4,
       usedOrgRouting: false,
     });
   });
 
-  it("returns null / false when no platform credentials are configured", () => {
+  it("returns null / false when no active platform credentials are configured (even with OPENAI_API_KEY)", () => {
     assert.equal(hasPlatformAiCredentials({}), false);
+    assert.equal(hasPlatformAiCredentials({ OPENAI_API_KEY: "sk-openai" }), false);
     assert.equal(resolvePlatformAiConfig({ env: {} }), null);
+    assert.equal(
+      resolvePlatformAiConfig({ env: { AI_PROVIDER: "openai", OPENAI_API_KEY: "sk-openai" } }),
+      null,
+    );
   });
 });
 

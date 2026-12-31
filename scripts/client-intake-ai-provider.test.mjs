@@ -66,8 +66,14 @@ describe("resolvePlatformAiConfig env provider auto-detection", () => {
     assert.equal(resolved.model, "anthropic/claude-sonnet-5.5");
   });
 
-  it("returns null when no credentials are configured", () => {
+  it("returns null when only OPENAI_API_KEY is set or no active credentials are configured", () => {
     assert.equal(resolvePlatformAiConfig({ env: { AI_PROVIDER: "openai" } }), null);
+    assert.equal(
+      resolvePlatformAiConfig({
+        env: { AI_PROVIDER: "openai", OPENAI_API_KEY: "sk-openai" },
+      }),
+      null,
+    );
     assert.equal(
       resolvePlatformAiConfig({
         env: { AI_PROVIDER: "bedrock", AWS_ACCESS_KEY_ID: "only-id" },
@@ -92,18 +98,19 @@ describe("buildOpenAIChatParams", () => {
     assert.deepEqual(params.reasoning, { effort: "low" });
   });
 
-  it("uses max_completion_tokens and omits temperature for OpenAI reasoning models", () => {
-    assert.equal(modelDisallowsCustomTemperature("o3-mini"), true);
-    assert.equal(isClaude5ThinkingModel("o3-mini"), false);
+  it("omits temperature and expands max_tokens for o3 reasoning models on OpenRouter", () => {
+    assert.equal(modelDisallowsCustomTemperature("openai/o3-mini"), true);
+    assert.equal(isClaude5ThinkingModel("openai/o3-mini"), false);
     const params = buildOpenAIChatParams(
-      "openai",
-      "o3-mini",
+      "openrouter",
+      "openai/o3-mini",
       [{ role: "user", content: "hello" }],
       { temperature: 0.2, maxTokens: 2048 },
     );
     assert.equal("temperature" in params, false);
-    assert.equal(params.max_completion_tokens, 2048);
-    assert.equal("max_tokens" in params, false);
+    assert.equal(params.max_tokens, 8192);
+    assert.equal("max_completion_tokens" in params, false);
+    assert.deepEqual(params.reasoning, { effort: "low" });
   });
 
   it("expands max_tokens and sets low reasoning effort for GLM-5 and GPT-6 on OpenRouter", () => {
@@ -127,11 +134,11 @@ describe("buildOpenAIChatParams", () => {
     assert.deepEqual(gpt6Params.reasoning, { effort: "low" });
   });
 
-  it("keeps standard temperature and max_tokens for gpt-4o", () => {
-    assert.equal(modelDisallowsCustomTemperature("gpt-4o"), false);
+  it("keeps standard temperature and max_tokens for non-reasoning OpenRouter models", () => {
+    assert.equal(modelDisallowsCustomTemperature("openai/gpt-4o"), false);
     const params = buildOpenAIChatParams(
-      "openai",
-      "gpt-4o",
+      "openrouter",
+      "openai/gpt-4o",
       [{ role: "user", content: "hello" }],
       { temperature: 0.2, maxTokens: 2048 },
     );

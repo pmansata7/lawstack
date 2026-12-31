@@ -9,7 +9,7 @@ import {
 } from "../src/lib/voice/platform-voice-config.ts";
 
 describe("platform voice provider routing", () => {
-  it("prefers Cartesia when CARTESIA_API_KEY is set", () => {
+  it("uses Cartesia when CARTESIA_API_KEY is set", () => {
     assert.equal(
       resolveIntakeTtsProvider({
         CARTESIA_API_KEY: "sk_car_test",
@@ -17,20 +17,28 @@ describe("platform voice provider routing", () => {
       }),
       "cartesia",
     );
+    assert.equal(
+      resolveIntakeSttProvider({
+        CARTESIA_API_KEY: "sk_car_test",
+        OPENAI_API_KEY: "sk-openai",
+      }),
+      "cartesia",
+    );
   });
 
-  it("falls back to OpenAI when only OPENAI_API_KEY is set", () => {
-    assert.equal(resolveIntakeTtsProvider({ OPENAI_API_KEY: "sk-openai" }), "openai");
+  it("never falls back to OpenAI when only OPENAI_API_KEY is set", () => {
+    assert.equal(resolveIntakeTtsProvider({ OPENAI_API_KEY: "sk-openai" }), null);
+    assert.equal(resolveIntakeSttProvider({ OPENAI_API_KEY: "sk-openai" }), null);
   });
 
-  it("honors INTAKE_VOICE_PROVIDER for both TTS and STT", () => {
+  it("ignores legacy openai voice provider overrides and stays on Cartesia", () => {
     assert.equal(
       resolveIntakeTtsProvider({
         INTAKE_VOICE_PROVIDER: "openai",
         CARTESIA_API_KEY: "sk_car",
         OPENAI_API_KEY: "sk-openai",
       }),
-      "openai",
+      "cartesia",
     );
     assert.equal(
       resolveIntakeSttProvider({
@@ -38,22 +46,19 @@ describe("platform voice provider routing", () => {
         CARTESIA_API_KEY: "sk_car",
         OPENAI_API_KEY: "sk-openai",
       }),
-      "openai",
+      "cartesia",
     );
-  });
-
-  it("honors INTAKE_TTS_PROVIDER=openai even when Cartesia is configured", () => {
     assert.equal(
       resolveIntakeTtsProvider({
         INTAKE_TTS_PROVIDER: "openai",
         CARTESIA_API_KEY: "sk_car",
         OPENAI_API_KEY: "sk-openai",
       }),
-      "openai",
+      "cartesia",
     );
   });
 
-  it("returns null when explicit provider lacks credentials", () => {
+  it("returns null when CARTESIA_API_KEY is missing", () => {
     assert.equal(
       resolveIntakeTtsProvider({
         INTAKE_TTS_PROVIDER: "cartesia",

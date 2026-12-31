@@ -64,7 +64,7 @@ describe("secret-crypto AES-256-GCM helpers", () => {
 describe("mergePlatformEnvWithDb + resolvePlatformAiConfig integration", () => {
   const secrets = ["test-master-secret"];
 
-  it("merges encrypted DB overrides over process.env and falls back when cleared", () => {
+  it("merges encrypted DB overrides over process.env, falls back when cleared, and strips OPENAI_API_KEY", () => {
     const merged = mergePlatformEnvWithDb(
       {
         defaultProvider: "anthropic",
@@ -87,13 +87,11 @@ describe("mergePlatformEnvWithDb + resolvePlatformAiConfig integration", () => {
 
     assert.equal(merged.env.AI_PROVIDER, "anthropic");
     assert.equal(merged.env.AI_MODEL, "claude-sonnet-4-20250514");
-    assert.equal(merged.env.OPENAI_API_KEY, "sk-db-openai");
+    assert.equal(merged.env.OPENAI_API_KEY, undefined);
     assert.equal(merged.env.OPENROUTER_API_KEY, "sk-or-env");
     assert.equal(merged.env.ANTHROPIC_API_KEY, "sk-ant-db");
 
-    assert.equal(merged.sources.openai, "database");
-    assert.equal(merged.hasDbKeys.openai, true);
-    assert.equal(merged.hasEnvKeys.openai, true);
+    assert.equal("openai" in merged.sources, false);
     assert.equal(merged.sources.openrouter, "env");
     assert.equal(merged.sources.anthropic, "database");
     assert.equal(merged.sources.bedrock, "none");
@@ -112,7 +110,6 @@ describe("mergePlatformEnvWithDb + resolvePlatformAiConfig integration", () => {
       {
         defaultProvider: "bedrock",
         defaultModel: null,
-        openaiApiKey: null,
         openrouterApiKey: null,
         cartesiaApiKey: null,
         anthropicApiKey: null,
@@ -130,7 +127,6 @@ describe("mergePlatformEnvWithDb + resolvePlatformAiConfig integration", () => {
       {
         defaultProvider: "bedrock",
         defaultModel: null,
-        openaiApiKey: null,
         openrouterApiKey: null,
         cartesiaApiKey: null,
         anthropicApiKey: null,
@@ -152,7 +148,6 @@ describe("mergePlatformEnvWithDb + resolvePlatformAiConfig integration", () => {
       {
         defaultProvider: null,
         defaultModel: null,
-        openaiApiKey: null,
         openrouterApiKey: null,
         cartesiaApiKey: encryptSecret("sk_car_db", { secrets }),
         anthropicApiKey: null,
@@ -195,7 +190,6 @@ describe("mergePlatformEnvWithDb + resolvePlatformAiConfig integration", () => {
       {
         defaultProvider: null,
         defaultModel: null,
-        openaiApiKey: null,
         openrouterApiKey: null,
         cartesiaApiKey: null,
         anthropicApiKey: null,
@@ -242,7 +236,6 @@ describe("mergePlatformEnvWithDb + resolvePlatformAiConfig integration", () => {
       {
         defaultProvider: null,
         defaultModel: null,
-        openaiApiKey: DISABLED_SECRET_SENTINEL,
         openrouterApiKey: DISABLED_SECRET_SENTINEL,
         cartesiaApiKey: DISABLED_SECRET_SENTINEL,
         anthropicApiKey: DISABLED_SECRET_SENTINEL,
@@ -270,7 +263,6 @@ describe("mergePlatformEnvWithDb + resolvePlatformAiConfig integration", () => {
     assert.equal(disabled.env.SUPABASE_AUTH_HOOK_SECRET, undefined);
 
     for (const slot of [
-      "openai",
       "openrouter",
       "cartesia",
       "anthropic",
@@ -293,12 +285,11 @@ describe("mergePlatformEnvWithDb + resolvePlatformAiConfig integration", () => {
     assert.equal(disabled.twilio.credentials.envDisabled, true);
     assert.equal(resolvePlatformAiConfig({ env: disabled.env }), null);
 
-    // Restoring to null re-enables env vars cleanly.
+    // Restoring to null re-enables active env vars cleanly (while OPENAI_API_KEY stays stripped).
     const restored = mergePlatformEnvWithDb(
       {
         defaultProvider: null,
         defaultModel: null,
-        openaiApiKey: null,
         openrouterApiKey: null,
         cartesiaApiKey: null,
         anthropicApiKey: null,
@@ -313,9 +304,10 @@ describe("mergePlatformEnvWithDb + resolvePlatformAiConfig integration", () => {
       baseEnv,
       { secrets },
     );
-    assert.equal(restored.env.OPENAI_API_KEY, "sk-env-openai");
-    assert.equal(restored.sources.openai, "env");
-    assert.equal(restored.envDisabled.openai, false);
+    assert.equal(restored.env.OPENAI_API_KEY, undefined);
+    assert.equal(restored.env.OPENROUTER_API_KEY, "sk-or-env");
+    assert.equal(restored.sources.openrouter, "env");
+    assert.equal(restored.envDisabled.openrouter, false);
     assert.equal(restored.sources.bedrock, "env");
     assert.equal(restored.sources.twilio, "env");
   });
@@ -325,8 +317,7 @@ describe("mergePlatformEnvWithDb + resolvePlatformAiConfig integration", () => {
       {
         defaultProvider: null,
         defaultModel: null,
-        openaiApiKey: DISABLED_SECRET_SENTINEL,
-        openrouterApiKey: null,
+        openrouterApiKey: DISABLED_SECRET_SENTINEL,
         cartesiaApiKey: null,
         anthropicApiKey: null,
         awsAccessKeyId: null,
@@ -337,9 +328,9 @@ describe("mergePlatformEnvWithDb + resolvePlatformAiConfig integration", () => {
       { secrets },
     );
 
-    assert.equal(merged.sources.openai, "none");
-    assert.equal(merged.hasEnvKeys.openai, false);
-    assert.equal(merged.envDisabled.openai, false);
+    assert.equal(merged.sources.openrouter, "none");
+    assert.equal(merged.hasEnvKeys.openrouter, false);
+    assert.equal(merged.envDisabled.openrouter, false);
   });
 
   it("renders Delete button for all configured keys (including Env var keys) in Super Admin panel", () => {

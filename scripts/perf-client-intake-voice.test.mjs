@@ -52,10 +52,13 @@ describe("Phase 7: Public client intake, inbox, voice TTS & Twilio perf", () => 
     assert.doesNotMatch(ensurePin, /allocateClientIntakeVoicePin/);
   });
 
-  it("openai-tts caches OpenAI client and avoids duplicate synthesis fallback", () => {
-    const src = read("src/lib/voice/openai-tts.ts");
-    assert.match(src, /getOpenAiTtsClient/);
-    assert.doesNotMatch(src, /await synthesizeSpeechMp3\(/);
+  it("intake-tts and transcribe-audio use Cartesia only with no OpenAI TTS/Whisper fallback", () => {
+    const tts = read("src/lib/voice/intake-tts.ts");
+    const stt = read("src/lib/transcripts/transcribe-audio.ts");
+    assert.match(tts, /synthesizeCartesiaSpeechMp3/);
+    assert.doesNotMatch(tts, /openai-tts|OPENAI_API_KEY/);
+    assert.match(stt, /transcribeCartesiaAudioBuffer/);
+    assert.doesNotMatch(stt, /whisper-1|OPENAI_API_KEY|from "openai"/);
   });
 
   it("service.ts eliminates findUniqueOrThrow re-read and parallelizes getPublicIntakeMeta", () => {

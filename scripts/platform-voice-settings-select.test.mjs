@@ -15,7 +15,7 @@ import {
 
 describe("Super Admin voice settings select helpers", () => {
   it("exports allowed backend, model, and preset options", () => {
-    assert.deepEqual(PLATFORM_VOICE_BACKEND_OPTIONS, ["cartesia", "openai"]);
+    assert.deepEqual(PLATFORM_VOICE_BACKEND_OPTIONS, ["cartesia"]);
     assert.ok(CARTESIA_TTS_MODEL_OPTIONS.includes("sonic-3.5"));
     assert.ok(CARTESIA_STT_MODEL_OPTIONS.includes("ink-whisper"));
     assert.ok(

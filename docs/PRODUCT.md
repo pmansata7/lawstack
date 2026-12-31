@@ -33,7 +33,7 @@ Organize case facts and evidence, run AI legal analysis against element template
 
 - Cases progress through workflow steps with complete intake
 - Drafts pass internal review and export successfully
-- AI provider routing works per org settings (OpenAI, OpenRouter, Anthropic, Bedrock)
+- AI provider routing works per org settings (OpenRouter, Anthropic, Bedrock)
 
 ## Related docs
 

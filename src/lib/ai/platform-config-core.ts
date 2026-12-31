@@ -9,7 +9,8 @@ export type CredentialSource = "database" | "env" | "none";
 export interface PlatformAiConfigRow {
   defaultProvider: string | null;
   defaultModel: string | null;
-  openaiApiKey: string | null;
+  /** @deprecated Legacy DB column — direct OpenAI key is never used. */
+  openaiApiKey?: string | null;
   openrouterApiKey: string | null;
   cartesiaApiKey: string | null;
   anthropicApiKey: string | null;
@@ -21,8 +22,10 @@ export interface PlatformAiConfigRow {
   intakeCartesiaSttModel: string | null;
   intakeCartesiaVoiceId: string | null;
   intakeCartesiaApiVersion: string | null;
-  intakeOpenAiTtsModel: string | null;
-  intakeOpenAiTtsVoice: string | null;
+  /** @deprecated Legacy DB column — OpenAI TTS is disabled. */
+  intakeOpenAiTtsModel?: string | null;
+  /** @deprecated Legacy DB column — OpenAI TTS is disabled. */
+  intakeOpenAiTtsVoice?: string | null;
   resendApiKey: string | null;
   emailFrom: string | null;
   emailReplyTo: string | null;
@@ -49,8 +52,6 @@ export interface PlatformVoiceSettingsStatus {
   cartesiaSttModel: string | null;
   cartesiaVoiceId: string | null;
   cartesiaApiVersion: string | null;
-  openAiTtsModel: string | null;
-  openAiTtsVoice: string | null;
 }
 
 export interface PlatformEmailSettingsStatus {
@@ -69,7 +70,6 @@ export interface PlatformTwilioSettingsStatus {
 export interface MergedPlatformEnvResult {
   env: NodeJS.ProcessEnv;
   sources: {
-    openai: CredentialSource;
     openrouter: CredentialSource;
     cartesia: CredentialSource;
     anthropic: CredentialSource;
@@ -79,7 +79,6 @@ export interface MergedPlatformEnvResult {
     supabaseAuthHook: CredentialSource;
   };
   hasDbKeys: {
-    openai: boolean;
     openrouter: boolean;
     cartesia: boolean;
     anthropic: boolean;
@@ -89,7 +88,6 @@ export interface MergedPlatformEnvResult {
     supabaseAuthHook: boolean;
   };
   hasEnvKeys: {
-    openai: boolean;
     openrouter: boolean;
     cartesia: boolean;
     anthropic: boolean;
@@ -99,7 +97,6 @@ export interface MergedPlatformEnvResult {
     supabaseAuthHook: boolean;
   };
   envDisabled: {
-    openai: boolean;
     openrouter: boolean;
     cartesia: boolean;
     anthropic: boolean;
@@ -176,7 +173,8 @@ function mergeSecret(
 /**
  * Merges decrypted Super Admin DB overrides onto a copy of server process.env.
  * DB values override env vars; disabled sentinels suppress env vars; null DB
- * values fall back cleanly to env vars.
+ * values fall back cleanly to env vars. Direct OpenAI credentials and overrides
+ * are always stripped so OPENAI_API_KEY is never used at runtime.
  */
 export function mergePlatformEnvWithDb(
   dbRow: PlatformAiConfigRow | null | undefined,
@@ -185,8 +183,25 @@ export function mergePlatformEnvWithDb(
 ): MergedPlatformEnvResult {
   const merged: NodeJS.ProcessEnv = { ...baseEnv };
 
+  // Never propagate direct OpenAI credentials or OpenAI-only overrides.
+  delete merged.OPENAI_API_KEY;
+  delete merged.INTAKE_TTS_MODEL;
+  delete merged.INTAKE_TTS_VOICE;
+  if (merged.AI_PROVIDER?.trim().toLowerCase() === "openai") {
+    delete merged.AI_PROVIDER;
+  }
+  if (merged.INTAKE_VOICE_PROVIDER?.trim().toLowerCase() === "openai") {
+    delete merged.INTAKE_VOICE_PROVIDER;
+  }
+  if (merged.INTAKE_TTS_PROVIDER?.trim().toLowerCase() === "openai") {
+    delete merged.INTAKE_TTS_PROVIDER;
+  }
+  if (merged.INTAKE_STT_PROVIDER?.trim().toLowerCase() === "openai") {
+    delete merged.INTAKE_STT_PROVIDER;
+  }
+
   const dbProvider = dbRow?.defaultProvider?.trim() || null;
-  if (dbProvider) {
+  if (dbProvider && dbProvider.toLowerCase() !== "openai") {
     merged.AI_PROVIDER = dbProvider;
   }
 
@@ -195,13 +210,6 @@ export function mergePlatformEnvWithDb(
     merged.AI_MODEL = dbModel;
   }
 
-  const openai = mergeSecret(
-    dbRow?.openaiApiKey,
-    baseEnv.OPENAI_API_KEY?.trim() || null,
-    "OPENAI_API_KEY",
-    merged,
-    cryptoOptions,
-  );
   const openrouter = mergeSecret(
     dbRow?.openrouterApiKey,
     baseEnv.OPENROUTER_API_KEY?.trim() || null,
@@ -256,9 +264,12 @@ export function mergePlatformEnvWithDb(
       ));
   const bedrockEnvDisabled = dbBedrockDisabled && envBedrockReady;
 
+  const dbVoiceProvider = dbRow?.intakeVoiceProvider?.trim() || null;
   mergePlainString(
-    dbRow?.intakeVoiceProvider,
-    baseEnv.INTAKE_VOICE_PROVIDER?.trim() || null,
+    dbVoiceProvider && dbVoiceProvider.toLowerCase() !== "openai"
+      ? dbVoiceProvider
+      : null,
+    merged.INTAKE_VOICE_PROVIDER?.trim() || null,
     "INTAKE_VOICE_PROVIDER",
     merged,
   );
@@ -284,18 +295,6 @@ export function mergePlatformEnvWithDb(
     dbRow?.intakeCartesiaApiVersion,
     baseEnv.INTAKE_CARTESIA_API_VERSION?.trim() || null,
     "INTAKE_CARTESIA_API_VERSION",
-    merged,
-  );
-  mergePlainString(
-    dbRow?.intakeOpenAiTtsModel,
-    baseEnv.INTAKE_TTS_MODEL?.trim() || null,
-    "INTAKE_TTS_MODEL",
-    merged,
-  );
-  mergePlainString(
-    dbRow?.intakeOpenAiTtsVoice,
-    baseEnv.INTAKE_TTS_VOICE?.trim() || null,
-    "INTAKE_TTS_VOICE",
     merged,
   );
 
@@ -392,7 +391,6 @@ export function mergePlatformEnvWithDb(
   return {
     env: merged,
     sources: {
-      openai: openai.source,
       openrouter: openrouter.source,
       cartesia: cartesia.source,
       anthropic: anthropic.source,
@@ -402,7 +400,6 @@ export function mergePlatformEnvWithDb(
       supabaseAuthHook: supabaseAuthHook.source,
     },
     hasDbKeys: {
-      openai: openai.hasDb,
       openrouter: openrouter.hasDb,
       cartesia: cartesia.hasDb,
       anthropic: anthropic.hasDb,
@@ -412,7 +409,6 @@ export function mergePlatformEnvWithDb(
       supabaseAuthHook: supabaseAuthHook.hasDb,
     },
     hasEnvKeys: {
-      openai: openai.hasEnv,
       openrouter: openrouter.hasEnv,
       cartesia: cartesia.hasEnv,
       anthropic: anthropic.hasEnv,
@@ -422,7 +418,6 @@ export function mergePlatformEnvWithDb(
       supabaseAuthHook: supabaseAuthHook.hasEnv,
     },
     envDisabled: {
-      openai: openai.envDisabled,
       openrouter: openrouter.envDisabled,
       cartesia: cartesia.envDisabled,
       anthropic: anthropic.envDisabled,
@@ -437,8 +432,6 @@ export function mergePlatformEnvWithDb(
       cartesiaSttModel: merged.INTAKE_CARTESIA_STT_MODEL?.trim() || null,
       cartesiaVoiceId: merged.INTAKE_CARTESIA_VOICE_ID?.trim() || null,
       cartesiaApiVersion: merged.INTAKE_CARTESIA_API_VERSION?.trim() || null,
-      openAiTtsModel: merged.INTAKE_TTS_MODEL?.trim() || null,
-      openAiTtsVoice: merged.INTAKE_TTS_VOICE?.trim() || null,
     },
     email: {
       from: merged.EMAIL_FROM?.trim() || null,
