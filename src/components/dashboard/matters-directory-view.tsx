@@ -19,8 +19,19 @@ let cachedMatters: {
   expiresAt: number;
 } | null = null;
 
-export function invalidateMattersDirectoryCache(): void {
+type MattersInvalidationListener = (event: { deletedCaseId?: string }) => void;
+
+const mattersInvalidationListeners = new Set<MattersInvalidationListener>();
+
+export function invalidateMattersDirectoryCache(options?: {
+  deletedCaseId?: string;
+  notify?: boolean;
+}): void {
   cachedMatters = null;
+  if (options?.notify === false) return;
+  for (const listener of mattersInvalidationListeners) {
+    listener({ deletedCaseId: options?.deletedCaseId });
+  }
 }
 
 function readCachedMatters(orgName: string): MattersDirectoryPayload | null {
@@ -36,6 +47,33 @@ export function MattersDirectoryView({ orgName }: { orgName: string }) {
   const [payload, setPayload] = useState<MattersDirectoryPayload | null>(() =>
     readCachedMatters(orgName),
   );
+  const [refreshToken, setRefreshToken] = useState(0);
+
+  useEffect(() => {
+    const listener: MattersInvalidationListener = ({ deletedCaseId }) => {
+      if (deletedCaseId) {
+        setPayload((prev) => {
+          if (!prev) return prev;
+          const nextCases = prev.cases.filter(
+            (item) => item.id !== deletedCaseId,
+          );
+          if (nextCases.length === prev.cases.length) return prev;
+          const nextTotal = Math.max(0, prev.totalCaseCount - 1);
+          return {
+            ...prev,
+            cases: nextCases,
+            totalCaseCount: nextTotal,
+            truncated: nextTotal > nextCases.length,
+          };
+        });
+      }
+      setRefreshToken((n) => n + 1);
+    };
+    mattersInvalidationListeners.add(listener);
+    return () => {
+      mattersInvalidationListeners.delete(listener);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -48,6 +86,7 @@ export function MattersDirectoryView({ orgName }: { orgName: string }) {
         const res = await fetch("/api/workspace/matters", {
           credentials: "same-origin",
           headers,
+          cache: "no-store",
         });
         const data = (await res.json().catch(() => ({}))) as {
           cases?: WorkspaceCaseSummary[];
@@ -92,7 +131,7 @@ export function MattersDirectoryView({ orgName }: { orgName: string }) {
     return () => {
       cancelled = true;
     };
-  }, [orgName]);
+  }, [orgName, refreshToken]);
 
   if (!payload) {
     return (

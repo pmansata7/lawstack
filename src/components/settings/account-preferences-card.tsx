@@ -75,9 +75,9 @@ export function AccountPreferencesCard({
   };
 
   const handleSignOut = async () => {
-    invalidateDashboardHomeCache();
-    invalidateMattersDirectoryCache();
-    invalidateWorkspaceOrgMetrics();
+    invalidateDashboardHomeCache(undefined, { notify: false });
+    invalidateMattersDirectoryCache({ notify: false });
+    invalidateWorkspaceOrgMetrics(undefined, { notify: false });
     invalidateOrgMembersCache();
     const supabase = createSupabaseBrowserClient();
     await supabase.auth.signOut();

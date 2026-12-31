@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,7 +22,7 @@ import { invalidateWorkspaceOrgMetrics } from "@/components/dashboard/use-worksp
 type DeleteCaseDialogProps = {
   caseId: string;
   caseTitle: string;
-  redirectTo?: string;
+  redirectTo?: string | null;
   trigger?: React.ReactNode;
   variant?: "icon" | "button";
 };
@@ -35,6 +35,7 @@ export function DeleteCaseDialog({
   variant = "button",
 }: DeleteCaseDialogProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [hasOpened, setHasOpened] = useState(false);
   const [confirm, setConfirm] = useState("");
@@ -62,12 +63,15 @@ export function DeleteCaseDialog({
           typeof data.error === "string" ? data.error : "Delete failed",
         );
       }
-      invalidateDashboardHomeCache();
-      invalidateMattersDirectoryCache();
+      setOpen(false);
+      setConfirm("");
+      invalidateDashboardHomeCache(undefined, { deletedCaseId: caseId });
+      invalidateMattersDirectoryCache({ deletedCaseId: caseId });
       invalidateWorkspaceOrgMetrics();
       toast.success("Case deleted");
-      setOpen(false);
-      router.push(redirectTo);
+      if (redirectTo && pathname !== redirectTo) {
+        router.push(redirectTo);
+      }
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Delete failed");

@@ -14,11 +14,29 @@ interface CachedMetricsEntry {
   expiresAt: number;
 }
 
+type MetricsInvalidationListener = (targetOrgId?: string) => void;
+
 const resolvedByOrgId = new Map<string, CachedMetricsEntry>();
 const inflightByOrgId = new Map<
   string,
   Promise<WorkspaceOrgMetricsApiResponse | null>
 >();
+const invalidationListeners = new Set<MetricsInvalidationListener>();
+let cacheGeneration = 0;
+
+function subscribeWorkspaceOrgMetricsInvalidation(
+  orgId: string,
+  onInvalidate: () => void,
+): () => void {
+  const listener: MetricsInvalidationListener = (targetOrgId) => {
+    if (targetOrgId && targetOrgId !== orgId) return;
+    onInvalidate();
+  };
+  invalidationListeners.add(listener);
+  return () => {
+    invalidationListeners.delete(listener);
+  };
+}
 
 function getFreshCachedMetrics(
   orgId: string,
@@ -32,13 +50,21 @@ function getFreshCachedMetrics(
   return entry.data;
 }
 
-export function invalidateWorkspaceOrgMetrics(orgId?: string): void {
+export function invalidateWorkspaceOrgMetrics(
+  orgId?: string,
+  options?: { notify?: boolean },
+): void {
+  cacheGeneration += 1;
   if (orgId) {
     resolvedByOrgId.delete(orgId);
     inflightByOrgId.delete(orgId);
   } else {
     resolvedByOrgId.clear();
     inflightByOrgId.clear();
+  }
+  if (options?.notify === false) return;
+  for (const listener of invalidationListeners) {
+    listener(orgId);
   }
 }
 
@@ -51,9 +77,15 @@ function fetchWorkspaceOrgMetricsApi(
   }
   let inflight = inflightByOrgId.get(orgId);
   if (!inflight) {
-    inflight = fetch("/api/workspace/org-metrics")
+    const generation = cacheGeneration;
+    const request = fetch("/api/workspace/org-metrics", {
+      cache: "no-store",
+    })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: unknown) => {
+        if (generation !== cacheGeneration) {
+          return null;
+        }
         if (isWorkspaceOrgMetricsApiResponse(data)) {
           resolvedByOrgId.set(orgId, {
             data,
@@ -65,9 +97,12 @@ function fetchWorkspaceOrgMetricsApi(
       })
       .catch(() => null)
       .finally(() => {
-        inflightByOrgId.delete(orgId);
+        if (inflightByOrgId.get(orgId) === request) {
+          inflightByOrgId.delete(orgId);
+        }
       });
-    inflightByOrgId.set(orgId, inflight);
+    inflight = request;
+    inflightByOrgId.set(orgId, request);
   }
   return inflight;
 }
@@ -79,6 +114,13 @@ export function useWorkspaceOrgMetrics(
   const [metrics, setMetrics] = useState(
     () => getFreshCachedMetrics(orgId) ?? initial,
   );
+  const [refreshToken, setRefreshToken] = useState(0);
+
+  useEffect(() => {
+    return subscribeWorkspaceOrgMetricsInvalidation(orgId, () => {
+      setRefreshToken((n) => n + 1);
+    });
+  }, [orgId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -90,7 +132,7 @@ export function useWorkspaceOrgMetrics(
     return () => {
       cancelled = true;
     };
-  }, [orgId]);
+  }, [orgId, refreshToken]);
 
   return metrics;
 }
@@ -100,6 +142,13 @@ export function useOrgMemberCount(orgId: string): number | null {
   const [count, setCount] = useState<number | null>(
     () => getFreshCachedMetrics(orgId)?.orgMemberCount ?? null,
   );
+  const [refreshToken, setRefreshToken] = useState(0);
+
+  useEffect(() => {
+    return subscribeWorkspaceOrgMetricsInvalidation(orgId, () => {
+      setRefreshToken((n) => n + 1);
+    });
+  }, [orgId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -111,7 +160,7 @@ export function useOrgMemberCount(orgId: string): number | null {
     return () => {
       cancelled = true;
     };
-  }, [orgId]);
+  }, [orgId, refreshToken]);
 
   return count;
 }
@@ -133,6 +182,14 @@ export function useWorkspaceAiSummary(
       loaded: Boolean(cached),
     };
   });
+  const [refreshToken, setRefreshToken] = useState(0);
+
+  useEffect(() => {
+    if (!enabled) return;
+    return subscribeWorkspaceOrgMetricsInvalidation(orgId, () => {
+      setRefreshToken((n) => n + 1);
+    });
+  }, [orgId, enabled]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -149,7 +206,7 @@ export function useWorkspaceAiSummary(
     return () => {
       cancelled = true;
     };
-  }, [orgId, enabled]);
+  }, [orgId, enabled, refreshToken]);
 
   return ai;
 }

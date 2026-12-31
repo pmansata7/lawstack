@@ -77,6 +77,7 @@ export function DashboardCaseCard({
             <DeleteCaseDialog
               caseId={id}
               caseTitle={title}
+              redirectTo={null}
               variant="icon"
             />
           </div>
