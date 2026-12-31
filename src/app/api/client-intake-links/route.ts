@@ -15,6 +15,7 @@ import {
 import { ensureClientIntakeVoicePin } from "@/lib/client-intake/ensure-voice-pin";
 import {
   clientIntakeInboxVoicePayload,
+  firmVisibleClientIntakeLinksWhere,
   listClientIntakeInboxLinks,
 } from "@/lib/client-intake/inbox-links";
 import {
@@ -93,6 +94,7 @@ export async function GET(req: NextRequest) {
     ...(sourceParam === "FIRM_PORTAL" || sourceParam === "LAWYER"
       ? { source: sourceParam as ClientIntakeLinkSource }
       : {}),
+    AND: [firmVisibleClientIntakeLinksWhere()],
   };
 
   const voicePayload = await clientIntakeInboxVoicePayload();

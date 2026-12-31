@@ -128,6 +128,8 @@ function makeMockIntakeLink(
     accumulatedIntake: null,
     evidenceNeeds: null,
     lastAccessedAt: null,
+    publicLinkEmailSentAt: null,
+    expiryWarningSentAt: null,
     voicePin: null,
     createdAt: now,
     updatedAt: now,

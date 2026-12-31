@@ -29,7 +29,10 @@ When the deployment has Twilio voice configured, the Organization card may show 
 
 ## How sessions work
 
-- Visiting `/start/<slug>` starts or resumes an in-progress intake for that browser (httpOnly cookie).
+- Visiting `/start/<slug>` does **not** create an intake or firm invitation on page load. Prospective clients first enter their name, email, and phone number.
+- Once contact details are submitted, Lawstack creates a private draft link valid for **30 days** (persisted in an httpOnly browser cookie) and **emails the client** their private continuation link (`/intake/<token>`).
+- Unfinished public intake drafts are **never shown** to the law firm as invitations or matters. The firm only receives the intake once the client completes and submits all details.
+- **7 days before the 30-day window expires**, a daily scheduled job (`/api/cron/public-intake-lifecycle`) emails the client letting them know their intake link and details will be deleted so they can choose to submit or ignore it. After 30 days, unfinished drafts are permanently deleted automatically.
 - After a client **completes** intake, revisiting `/start/<slug>` in the same browser reopens that **same submitted intake** for document uploads (instead of creating a second intake), with an explicit **Start a new intake** option if the client has a separate matter.
 - Attorneys can also reuse any submitted intake link for document uploads from a matter's **Facts & Evidence** page or **Workspace → Client intake → Submitted** (copying, renewing if expired, or emailing the upload link without creating a second intake).
 - Rate limits apply to creating new sessions and to public metadata endpoints.
@@ -48,11 +51,11 @@ Public client intake uses **server environment variables only** (not per-firm AP
 
 ## Lawyer inbox
 
-Open **Workspace → Client intake** (`/dashboard/intake`) to see completed submissions:
+Open **Workspace → Client intake** (`/dashboard/intake`) to manage firm invitations and completed submissions:
 
-- Completed submissions from the public firm link (badge: **Public link**)
-- Completed submissions from lawyer-created client links
-- Submission timestamps and links to the matter created or updated by intake
+- **Invitations** shows only intake links initiated by your law firm (`LAWYER` invites) — unfinished public link drafts never appear here.
+- **Submitted** shows completed submissions (both from your public firm link with badge **Public link**, and from lawyer-created client links) once all details have been submitted.
+- Submission timestamps and links to the matter created or updated by intake.
 
 Completed standalone intakes automatically create a matter and attach the intake session.
 

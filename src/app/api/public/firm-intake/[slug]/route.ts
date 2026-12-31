@@ -2,10 +2,17 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   FIRM_INTAKE_COOKIE,
   FirmIntakeRateLimitError,
+  clearFirmIntakeCookieOptions,
+  findUsableFirmIntakeTokenForOrg,
   firmIntakeCookieOptions,
   getOrganizationForPublicFirmIntake,
   resolveFirmIntakeTokenForOrg,
 } from "@/lib/client-intake/firm-intake-session";
+import {
+  CLIENT_CONTACT_REQUIRED_ERROR,
+  validateClientIntakeContact,
+} from "@/lib/client-intake/contact";
+import { sendPublicIntakeContinuationEmail } from "@/lib/client-intake/public-lifecycle-service";
 import { getClientIntakeLinkByToken } from "@/lib/client-intake/validate-link";
 import { getPublicIntakeMeta } from "@/lib/client-intake/service";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -44,7 +51,14 @@ export async function GET(
   });
 }
 
-/** Starts or resumes a browser's firm intake session and persists its httpOnly cookie. */
+/**
+ * Starts (with validated contact details) or resumes a browser's public firm intake draft
+ * and persists its httpOnly cookie.
+ *
+ * Never creates an anonymous empty draft — contact details (name, email, phone) are
+ * required so we can email the prospective client their private 30-day intake link.
+ * The law firm never sees this draft until the client finishes and submits all details.
+ */
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ slug: string }> },
@@ -59,12 +73,59 @@ export async function POST(
   const startNew = Boolean(body && typeof body === "object" && body.startNew === true);
   const existingToken = req.cookies.get(FIRM_INTAKE_COOKIE)?.value?.trim() || null;
 
-  let token: string;
+  const rawContact =
+    body && typeof body === "object" && body.contact && typeof body.contact === "object"
+      ? body.contact
+      : body && typeof body === "object" && ("name" in body || "email" in body || "phone" in body)
+        ? body
+        : null;
+
+  // If resuming an existing usable session without submitting new contact info, return it directly.
+  if (!startNew && !rawContact && existingToken) {
+    const usable = await findUsableFirmIntakeTokenForOrg(org.id, existingToken);
+    if (usable) {
+      const existingLink = await getClientIntakeLinkByToken(usable);
+      const existingMeta = existingLink ? await getPublicIntakeMeta(existingLink) : null;
+      return NextResponse.json(
+        { token: usable, ...(existingMeta ? { meta: existingMeta } : {}), emailSent: false },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    }
+  }
+
+  if (!rawContact) {
+    return NextResponse.json(
+      {
+        error: CLIENT_CONTACT_REQUIRED_ERROR,
+        code: "CONTACT_REQUIRED",
+      },
+      { status: 400 },
+    );
+  }
+
+  const validatedContact = validateClientIntakeContact({
+    name: rawContact.name ?? rawContact.clientName,
+    email: rawContact.email ?? rawContact.clientEmail,
+    phone: rawContact.phone ?? rawContact.clientPhone,
+  });
+  if (!validatedContact.ok) {
+    return NextResponse.json(
+      {
+        error: validatedContact.error,
+        fieldErrors: validatedContact.fieldErrors,
+        code: "CONTACT_REQUIRED",
+      },
+      { status: 400 },
+    );
+  }
+
+  let resolved: { token: string; created: boolean };
   try {
-    token = await resolveFirmIntakeTokenForOrg(org, {
+    resolved = await resolveFirmIntakeTokenForOrg(org, {
       clientIp: clientIp(req),
       existingToken,
       forceNew: startNew,
+      contact: validatedContact.contact,
     });
   } catch (error) {
     if (error instanceof FirmIntakeRateLimitError || (error instanceof Error && error.message === "rate_limited")) {
@@ -77,15 +138,38 @@ export async function POST(
     throw error;
   }
 
-  const link = await getClientIntakeLinkByToken(token);
+  const link = await getClientIntakeLinkByToken(resolved.token);
+  let emailSent = false;
+  if (link && resolved.created) {
+    const emailResult = await sendPublicIntakeContinuationEmail({
+      link,
+      firmName: org.name,
+      origin: req.nextUrl.origin,
+    }).catch((err) => {
+      console.warn("[public-intake] Failed to send 30-day continuation email:", err);
+      return { ok: false as const, error: "Email delivery failed" };
+    });
+    emailSent = emailResult.ok;
+  }
+
   const meta = link ? await getPublicIntakeMeta(link) : null;
 
   const response = NextResponse.json(
-    { token, ...(meta ? { meta } : {}) },
+    { token: resolved.token, ...(meta ? { meta } : {}), emailSent },
     { headers: { "Cache-Control": "no-store" } },
   );
-  if (existingToken !== token) {
-    response.cookies.set(FIRM_INTAKE_COOKIE, token, firmIntakeCookieOptions());
+  if (existingToken !== resolved.token) {
+    response.cookies.set(FIRM_INTAKE_COOKIE, resolved.token, firmIntakeCookieOptions());
   }
+  return response;
+}
+
+/** Clears the browser's public intake session cookie without creating a new draft row. */
+export async function DELETE() {
+  const response = NextResponse.json(
+    { ok: true },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+  response.cookies.set(FIRM_INTAKE_COOKIE, "", clearFirmIntakeCookieOptions());
   return response;
 }

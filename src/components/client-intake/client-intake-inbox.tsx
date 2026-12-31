@@ -9,6 +9,7 @@ import {
   isClientIntakeLinkExpired,
   isSubmittedIntakeLinkReusable,
 } from "@/lib/client-intake/dedupe-helpers";
+import { isLawFirmInvitation } from "@/lib/client-intake/public-lifecycle";
 import {
   intakeSourceLabel,
   inviteDisplayStatus,
@@ -74,7 +75,7 @@ export function ClientIntakeInbox({
     const submitted: InboxLink[] = [];
     for (const link of links) {
       if (link.status === "COMPLETED") submitted.push(link);
-      else invitations.push(link);
+      else if (isLawFirmInvitation(link)) invitations.push(link);
     }
     return { invitations, submitted };
   }, [links]);

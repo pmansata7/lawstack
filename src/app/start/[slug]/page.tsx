@@ -6,6 +6,7 @@ import {
   getOrganizationForPublicFirmIntake,
   readFirmIntakeCookieToken,
 } from "@/lib/client-intake/firm-intake-session";
+import { isPlatformClientIntakeAiConfigured } from "@/lib/client-intake/resolve-ai-provider";
 import { getClientIntakeLinkByToken } from "@/lib/client-intake/validate-link";
 import { getPublicIntakeMeta } from "@/lib/client-intake/service";
 
@@ -22,9 +23,10 @@ export default async function FirmPublicIntakePage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const [org, existingToken] = await Promise.all([
+  const [org, existingToken, intakeAvailable] = await Promise.all([
     getOrganizationForPublicFirmIntake(slug),
     readFirmIntakeCookieToken(),
+    isPlatformClientIntakeAiConfigured(),
   ]);
   if (!org) notFound();
 
@@ -42,5 +44,11 @@ export default async function FirmPublicIntakePage({
     );
   }
 
-  return <FirmIntakeSessionLoader slug={org.intakeSlug ?? slug} firmName={org.name} />;
+  return (
+    <FirmIntakeSessionLoader
+      slug={org.intakeSlug ?? slug}
+      firmName={org.name}
+      intakeAvailable={intakeAvailable}
+    />
+  );
 }

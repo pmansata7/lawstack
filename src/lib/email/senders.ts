@@ -3,11 +3,23 @@ import { sendEmailViaResend, type SendEmailResult } from "./resend";
 import {
   renderClientIntakeCompletedEmail,
   renderClientIntakeInviteEmail,
+  renderPublicIntakeExpiryWarningEmail,
+  renderPublicIntakeLinkEmail,
   renderInviteUserEmail,
   renderDraftCommentMentionEmail,
   renderTaskAssignedEmail,
   renderWelcomeEmail,
 } from "./templates";
+
+function formatEmailDate(value: Date | string): string {
+  return value instanceof Date
+    ? value.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      })
+    : value;
+}
 
 export async function sendWelcomeEmail(params: {
   to: string;
@@ -49,14 +61,9 @@ export async function sendClientIntakeInviteEmail(params: {
   purpose?: "intake" | "document_upload";
   siteUrl?: string;
 }): Promise<SendEmailResult> {
-  const formattedExpiry =
-    params.expiresAt instanceof Date
-      ? params.expiresAt.toLocaleDateString("en-US", {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-        })
-      : params.expiresAt ?? null;
+  const formattedExpiry = params.expiresAt
+    ? formatEmailDate(params.expiresAt)
+    : null;
 
   const rendered = renderClientIntakeInviteEmail({
     firmName: params.firmName,
@@ -87,6 +94,70 @@ export async function sendClientIntakeInviteEmail(params: {
             ? "client_intake_upload"
             : "client_intake_invite",
       },
+    ],
+  });
+}
+
+export async function sendPublicIntakeLinkEmail(params: {
+  to: string;
+  firmName: string;
+  intakeUrl: string;
+  clientName?: string | null;
+  expiresAt: Date | string;
+  voicePhoneNumber?: string | null;
+  voicePin?: string | null;
+  siteUrl?: string;
+}): Promise<SendEmailResult> {
+  const rendered = renderPublicIntakeLinkEmail({
+    firmName: params.firmName,
+    intakeUrl: params.intakeUrl,
+    clientName: params.clientName,
+    expiresAt: formatEmailDate(params.expiresAt),
+    voicePhoneNumber: params.voicePhoneNumber,
+    voicePin: params.voicePin,
+    recipientEmail: params.to,
+    siteUrl: params.siteUrl ?? getEmailSiteUrl(),
+  });
+
+  return sendEmailViaResend({
+    to: params.to,
+    subject: rendered.subject,
+    html: rendered.html,
+    text: rendered.text,
+    tags: [
+      { name: "category", value: "client_intake" },
+      { name: "template", value: "public_intake_link" },
+    ],
+  });
+}
+
+export async function sendPublicIntakeExpiryWarningEmail(params: {
+  to: string;
+  firmName: string;
+  intakeUrl: string;
+  clientName?: string | null;
+  expiresAt: Date | string;
+  daysRemaining: number;
+  siteUrl?: string;
+}): Promise<SendEmailResult> {
+  const rendered = renderPublicIntakeExpiryWarningEmail({
+    firmName: params.firmName,
+    intakeUrl: params.intakeUrl,
+    clientName: params.clientName,
+    deletionDate: formatEmailDate(params.expiresAt),
+    daysRemaining: params.daysRemaining,
+    recipientEmail: params.to,
+    siteUrl: params.siteUrl ?? getEmailSiteUrl(),
+  });
+
+  return sendEmailViaResend({
+    to: params.to,
+    subject: rendered.subject,
+    html: rendered.html,
+    text: rendered.text,
+    tags: [
+      { name: "category", value: "client_intake" },
+      { name: "template", value: "public_intake_expiry_warning" },
     ],
   });
 }

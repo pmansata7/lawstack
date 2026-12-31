@@ -29,6 +29,8 @@ export type EmailTemplateId =
   | "reauthentication"
   | "welcome"
   | "client_intake_invite"
+  | "public_intake_link"
+  | "public_intake_expiry_warning"
   | "client_intake_completed"
   | "task_assigned"
   | "draft_comment_mention"
@@ -118,6 +120,22 @@ export const EMAIL_TEMPLATE_CATALOG: EmailTemplateMeta[] = [
     category: "Client Intake",
     trigger: "Attorney emails intake link",
     description: "Firm-branded invite so clients can submit facts and optional phone intake.",
+  },
+  {
+    id: "public_intake_link",
+    name: "Public Intake Link (30-Day Window)",
+    category: "Client Intake",
+    trigger: "Prospective client starts public firm intake",
+    description:
+      "Emails the prospective client their private continuation link with 30 days to complete before automatic deletion.",
+  },
+  {
+    id: "public_intake_expiry_warning",
+    name: "Public Intake Deletion Warning (7 Days)",
+    category: "Client Intake",
+    trigger: "7 days before unfinished public intake is deleted",
+    description:
+      "Reminds the prospective client that their intake link and details will be deleted so they can choose to submit or ignore.",
   },
   {
     id: "client_intake_completed",
@@ -832,6 +850,196 @@ export function renderClientIntakeInviteEmail(
   };
 }
 
+// ─── 8b. Public Intake Continuation Link (30-Day Window) ────────────────
+
+export interface PublicIntakeLinkEmailParams {
+  firmName: string;
+  intakeUrl: string;
+  clientName?: string | null;
+  expiresAt: string;
+  voicePhoneNumber?: string | null;
+  voicePin?: string | null;
+  recipientEmail: string;
+  siteUrl: string;
+}
+
+export function renderPublicIntakeLinkEmail(
+  params: PublicIntakeLinkEmailParams,
+): RenderedEmail {
+  const firstName = firstNameFrom(params.clientName);
+  const subject = `Your intake link for ${params.firmName} (30 days to complete)`;
+  const previewText = `Return anytime over the next 30 days to complete and submit your intake for ${params.firmName}.`;
+
+  const detailsRows: DocketRow[] = [
+    { label: "Legal team", value: params.firmName },
+    { label: "Complete by", value: `${params.expiresAt} (30 days)` },
+    { label: "Submission status", value: "Draft — not yet sent to firm" },
+  ];
+
+  const voiceSection =
+    params.voicePhoneNumber && params.voicePin
+      ? renderOtpCodeCard(
+          params.voicePin,
+          `Prefer phone intake? Call ${params.voicePhoneNumber}`,
+          "Enter this 6-digit intake code when prompted on the call.",
+        )
+      : "";
+
+  const bodyHtml = [
+    renderParagraph(
+      `${firstName ? `Hi ${firstName}, ` : ""}here is your private intake link for ${params.firmName}. You can return to it anytime over the next 30 days to finish sharing your details at your own pace—no account or password required.`,
+    ),
+    renderDocketSummaryCard("Public Intake Link", detailsRows),
+    renderStepList([
+      {
+        title: "30 days to complete",
+        description: `Bookmark this email and resume on your phone or computer anytime before ${params.expiresAt}.`,
+      },
+      {
+        title: "Only shared once complete",
+        description: `${params.firmName} will not receive an intake until you finish answering the intake questions and submit all details.`,
+      },
+      {
+        title: "Reminder 7 days before deletion",
+        description:
+          "If you haven't finished, we will email you 7 days before expiration to let you know your intake link and details will be deleted—you can choose to submit or not.",
+      },
+    ]),
+    renderPrimaryButton("Continue your intake", params.intakeUrl, "brand"),
+    voiceSection,
+    renderCalloutBanner(
+      `If you do not complete and submit your intake by ${params.expiresAt}, your intake link and saved details will be automatically deleted. Starting an intake does not create an attorney-client relationship.`,
+      "info",
+    ),
+    renderFallbackLink(
+      params.intakeUrl,
+      "If the button doesn't open, paste your private intake link into a browser:",
+    ),
+  ].join("");
+
+  const textLines = [
+    subject,
+    "",
+    `${firstName ? `Hi ${firstName}, ` : ""}here is your private intake link for ${params.firmName}.`,
+    `You have 30 days (until ${params.expiresAt}) to complete and submit your intake.`,
+    "",
+    `Continue your intake: ${params.intakeUrl}`,
+    ...(params.voicePhoneNumber && params.voicePin
+      ? [
+          "",
+          `Prefer to call? Dial ${params.voicePhoneNumber} and enter code ${params.voicePin}.`,
+        ]
+      : []),
+    "",
+    `${params.firmName} will not receive an intake until you finish and submit all details.`,
+    `If you haven't finished, we'll email you 7 days before ${params.expiresAt} to let you know your intake link and details will be deleted—you can submit or choose not to proceed.`,
+    "",
+    `Powered by Lawstack on behalf of ${params.firmName}.`,
+  ];
+
+  return {
+    subject,
+    previewText,
+    html: renderEmailLayout({
+      previewText,
+      badge: "Public Intake",
+      kicker: "30-Day Private Link",
+      headline: "Your intake link is ready",
+      subheadline: `Complete at your own pace over the next 30 days for ${params.firmName}.`,
+      bodyHtml,
+      footerNote: `Sent because you started a public intake for ${params.firmName} via Lawstack.`,
+      recipientEmail: params.recipientEmail,
+      siteUrl: params.siteUrl,
+      partnerLabel: params.firmName,
+    }),
+    text: textLines.join("\n"),
+  };
+}
+
+// ─── 8c. Public Intake 7-Day Deletion Warning ───────────────────────────
+
+export interface PublicIntakeExpiryWarningEmailParams {
+  firmName: string;
+  intakeUrl: string;
+  clientName?: string | null;
+  deletionDate: string;
+  daysRemaining: number;
+  recipientEmail: string;
+  siteUrl: string;
+}
+
+export function renderPublicIntakeExpiryWarningEmail(
+  params: PublicIntakeExpiryWarningEmailParams,
+): RenderedEmail {
+  const firstName = firstNameFrom(params.clientName);
+  const days = Math.max(1, Math.round(params.daysRemaining));
+  const daysLabel = days === 1 ? "1 day" : `${days} days`;
+  const subject = `Reminder: Your intake link and details for ${params.firmName} will be deleted in ${daysLabel}`;
+  const previewText = `Your intake link and details will be deleted on ${params.deletionDate} unless you submit them.`;
+
+  const detailsRows: DocketRow[] = [
+    { label: "Legal team", value: params.firmName },
+    { label: "Scheduled deletion", value: `${params.deletionDate} (in ${daysLabel})` },
+    { label: "Current status", value: "Unfinished — not sent to firm" },
+  ];
+
+  const bodyHtml = [
+    renderParagraph(
+      `${firstName ? `Hi ${firstName}, ` : ""}your intake link and details for ${params.firmName} will be deleted on ${params.deletionDate} (in ${daysLabel}) if your intake is not completed and submitted.`,
+    ),
+    renderDocketSummaryCard("Scheduled Deletion Notice", detailsRows),
+    renderStepList([
+      {
+        title: "Want to submit to the firm?",
+        description: `Open your private link below to finish sharing your details before ${params.deletionDate}. ${params.firmName} only receives your intake once all details are submitted.`,
+      },
+      {
+        title: "Decided not to submit?",
+        description: `No action is needed. Your intake link and all saved details will be permanently deleted automatically on ${params.deletionDate}, and nothing will be sent to ${params.firmName}.`,
+      },
+    ]),
+    renderPrimaryButton("Complete and submit intake", params.intakeUrl, "brand"),
+    renderCalloutBanner(
+      `Notice: Your intake link and details will be deleted permanently on ${params.deletionDate} if you choose not to submit.`,
+      "security",
+    ),
+    renderFallbackLink(
+      params.intakeUrl,
+      "If the button doesn't open, paste your private intake link into a browser:",
+    ),
+  ].join("");
+
+  const textLines = [
+    subject,
+    "",
+    `${firstName ? `Hi ${firstName}, ` : ""}your intake link and details for ${params.firmName} will be deleted on ${params.deletionDate} (in ${daysLabel}) unless you complete and submit your intake.`,
+    "",
+    `Complete and submit intake: ${params.intakeUrl}`,
+    "",
+    `If you choose not to submit, no action is needed—your intake link and details will be permanently deleted automatically on ${params.deletionDate}, and ${params.firmName} will not receive your draft.`,
+    "",
+    `Powered by Lawstack on behalf of ${params.firmName}.`,
+  ];
+
+  return {
+    subject,
+    previewText,
+    html: renderEmailLayout({
+      previewText,
+      badge: "Deletion Notice",
+      kicker: "7-Day Reminder",
+      headline: "Your intake link and details will be deleted",
+      subheadline: `Complete and submit before ${params.deletionDate}, or ignore this email to let your draft be deleted.`,
+      bodyHtml,
+      footerNote: `Automated 7-day reminder for your unfinished public intake with ${params.firmName} via Lawstack.`,
+      recipientEmail: params.recipientEmail,
+      siteUrl: params.siteUrl,
+      partnerLabel: params.firmName,
+    }),
+    text: textLines.join("\n"),
+  };
+}
+
 // ─── 9. Client Intake Completed (Attorney Notification) ───────────────────
 
 export interface ClientIntakeCompletedEmailParams {
@@ -1257,6 +1465,27 @@ export function renderSampleEmail(
         expiresAt: "Jan 24, 2027",
         voicePhoneNumber: "+1 (415) 555-0192",
         voicePin: "847291",
+        recipientEmail,
+        siteUrl: base,
+      });
+    case "public_intake_link":
+      return renderPublicIntakeLinkEmail({
+        firmName: "Vance & Mercer LLP",
+        intakeUrl: `${base}/intake/sample-public-intake-token`,
+        clientName: "Elena Morales",
+        expiresAt: "Jan 30, 2027",
+        voicePhoneNumber: "+1 (415) 555-0192",
+        voicePin: "847291",
+        recipientEmail,
+        siteUrl: base,
+      });
+    case "public_intake_expiry_warning":
+      return renderPublicIntakeExpiryWarningEmail({
+        firmName: "Vance & Mercer LLP",
+        intakeUrl: `${base}/intake/sample-public-intake-token`,
+        clientName: "Elena Morales",
+        deletionDate: "Jan 30, 2027",
+        daysRemaining: 7,
         recipientEmail,
         siteUrl: base,
       });

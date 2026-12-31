@@ -71,6 +71,25 @@ function serializeInboxLink(
   };
 }
 
+/**
+ * Prisma visibility filter for law-firm-facing intake queries.
+ * - Lawyer-initiated links (`source: "LAWYER"`) are always visible (open invitations + submitted).
+ * - Public firm portal links (`source: "FIRM_PORTAL"`) remain hidden until the client actually
+ *   completes and submits all details (`status: "COMPLETED"` and `completedAt` set).
+ */
+export function firmVisibleClientIntakeLinksWhere(): Prisma.ClientIntakeLinkWhereInput {
+  return {
+    OR: [
+      { source: "LAWYER" },
+      {
+        source: "FIRM_PORTAL",
+        status: "COMPLETED",
+        completedAt: { not: null },
+      },
+    ],
+  };
+}
+
 export async function listClientIntakeInboxLinks(
   organizationId: string,
   origin: string,
@@ -79,6 +98,7 @@ export async function listClientIntakeInboxLinks(
   const where: Prisma.ClientIntakeLinkWhereInput = {
     organizationId,
     ...(options?.caseId ? { caseId: options.caseId } : {}),
+    AND: [firmVisibleClientIntakeLinksWhere()],
   };
 
   const rows = await prisma.clientIntakeLink.findMany({

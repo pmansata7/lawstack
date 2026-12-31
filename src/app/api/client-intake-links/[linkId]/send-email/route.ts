@@ -13,6 +13,7 @@ import {
   isTwilioVoiceConfigured,
 } from "@/lib/client-intake/voice-config";
 import { logAnalyticsEvent } from "@/lib/analytics/log-event";
+import { firmVisibleClientIntakeLinksWhere } from "@/lib/client-intake/inbox-links";
 import { sendClientIntakeInviteEmail } from "@/lib/email/senders";
 
 const sendInviteSchema = z.object({
@@ -41,7 +42,11 @@ export async function POST(
   }
 
   const link = await prisma.clientIntakeLink.findFirst({
-    where: { id: linkId, organizationId: session.orgId },
+    where: {
+      id: linkId,
+      organizationId: session.orgId,
+      AND: [firmVisibleClientIntakeLinksWhere()],
+    },
     select: {
       id: true,
       token: true,
