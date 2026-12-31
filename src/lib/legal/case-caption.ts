@@ -90,3 +90,14 @@ export function formatCaseCaptionTitle(
     opposingParty: caseRow.opposingParty,
   }).title;
 }
+
+export function matchesCaseDeleteConfirmation(
+  confirmTitle: string,
+  caseRow: Pick<CaseCaptionInput, "title" | "plaintiff" | "defendant" | "opposingParty">,
+): boolean {
+  const normalizedConfirm = confirmTitle.trim();
+  if (!normalizedConfirm) return false;
+  const rawTitle = caseRow.title?.trim() ?? "";
+  const formattedTitle = formatCaseCaptionTitle(caseRow).trim();
+  return normalizedConfirm === formattedTitle || normalizedConfirm === rawTitle;
+}
