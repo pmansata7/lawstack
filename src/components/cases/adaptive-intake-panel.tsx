@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { getAuthFetchHeaders } from "@/lib/auth/auth-fetch-headers";
 import type { IntakeTranscriptEntry } from "@/lib/client-intake/transcript";
 import { consumeIntakeSseStream } from "@/lib/client-intake/intake-sse";
+import { stickThreadScrollToBottom } from "@/lib/client-intake/stick-thread-scroll";
 
 type IntakeQuestion = {
   id: string;
@@ -29,7 +30,7 @@ export function AdaptiveIntakePanel({ caseId }: { caseId: string }) {
   const [loading, setLoading] = useState(false);
   const [complete, setComplete] = useState(false);
 
-  const threadEndRef = useRef<HTMLDivElement>(null);
+  const threadScrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     void (async () => {
@@ -50,8 +51,13 @@ export function AdaptiveIntakePanel({ caseId }: { caseId: string }) {
   }, [caseId]);
 
   useEffect(() => {
-    threadEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [transcript.length, optimisticUserText, streamingAssistant, loading]);
+    const frame = requestAnimationFrame(() => {
+      stickThreadScrollToBottom(threadScrollRef.current, {
+        streaming: loading && streamingAssistant.length > 0,
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [transcript, optimisticUserText, streamingAssistant, loading]);
 
   const activeQuestion = questions[0] ?? null;
   const hasUserTurns =
@@ -147,6 +153,7 @@ export function AdaptiveIntakePanel({ caseId }: { caseId: string }) {
 
       {showTranscript && (
         <div
+          ref={threadScrollRef}
           className="mt-4 max-h-80 space-y-3 overflow-y-auto rounded-xl border border-navy-950/10 bg-paper/70 p-3.5"
           aria-live="polite"
         >
@@ -202,7 +209,6 @@ export function AdaptiveIntakePanel({ caseId }: { caseId: string }) {
               </div>
             </div>
           )}
-          <div ref={threadEndRef} aria-hidden />
         </div>
       )}
 
