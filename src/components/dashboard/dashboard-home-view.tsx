@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getAuthFetchHeaders } from "@/lib/auth/auth-fetch-headers";
+import { fetchWorkspaceAuthenticated } from "@/lib/workspace/workspace-authenticated-fetch";
 import { SignedInLandingLazy } from "@/components/dashboard/signed-in-landing-lazy";
 import { rollupMetricsFromDashboardCases } from "@/lib/workspace/rollup-case-metrics";
 import type { WorkspaceCaseSummary } from "@/lib/workspace/product-guide";
@@ -85,12 +85,7 @@ export function DashboardHomeView({
           }
         }
 
-        const headers = await getAuthFetchHeaders();
-        const res = await fetch("/api/workspace/home", {
-          credentials: "same-origin",
-          headers,
-          cache: "no-store",
-        });
+        const res = await fetchWorkspaceAuthenticated("/api/workspace/home");
         const data = (await res.json().catch(() => ({}))) as {
           cases?: WorkspaceCaseSummary[];
           totalCaseCount?: number;

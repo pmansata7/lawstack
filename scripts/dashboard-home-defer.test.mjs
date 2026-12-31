@@ -32,7 +32,7 @@ describe("dashboard home SSR defer", () => {
 
   it("client view loads home payload from workspace API", () => {
     assert.match(view, /\/api\/workspace\/home/);
-    assert.match(view, /getAuthFetchHeaders/);
+    assert.match(view, /fetchWorkspaceAuthenticated/);
     assert.match(view, /SignedInLandingLazy/);
   });
 

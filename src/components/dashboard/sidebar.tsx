@@ -32,6 +32,7 @@ import {
   getCaseResumeHref,
 } from "@/lib/workspace/product-guide";
 import { useWorkspaceAiSummary } from "@/components/dashboard/use-workspace-org-metrics";
+import { useWorkspaceSidebarClientHints } from "@/components/dashboard/use-workspace-sidebar-client-hints";
 
 export interface DashboardSidebarProps {
   orgId: string;
@@ -49,6 +50,8 @@ export interface DashboardSidebarProps {
   inDrawer?: boolean;
   onNavigate?: () => void;
   className?: string;
+  /** When true, matter count / resume come from client list caches (home / matters APIs). */
+  deferCaseSummary?: boolean;
 }
 
 const PRIMARY_NAV = [
@@ -106,9 +109,21 @@ export function DashboardSidebar({
   inDrawer = false,
   onNavigate,
   className,
+  deferCaseSummary = false,
 }: DashboardSidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const clientCaseHints = useWorkspaceSidebarClientHints(
+    orgId,
+    orgName,
+    deferCaseSummary,
+  );
+  const resolvedCaseCount = deferCaseSummary
+    ? (clientCaseHints?.caseCount ?? caseCount)
+    : caseCount;
+  const resolvedLatestCase = deferCaseSummary
+    ? (clientCaseHints?.latestCase ?? latestCase)
+    : latestCase;
   const { aiReady, loaded: aiLoaded } = useWorkspaceAiSummary(
     orgId,
     isSuperAdmin,
@@ -127,9 +142,9 @@ export function DashboardSidebar({
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
-  const isLatestCaseActive = latestCase
-    ? pathname === `/cases/${latestCase.id}` ||
-      pathname.startsWith(`/cases/${latestCase.id}/`)
+  const isLatestCaseActive = resolvedLatestCase
+    ? pathname === `/cases/${resolvedLatestCase.id}` ||
+      pathname.startsWith(`/cases/${resolvedLatestCase.id}/`)
     : false;
 
   return (
@@ -203,7 +218,7 @@ export function DashboardSidebar({
                         : "bg-white/10 text-white/80",
                     )}
                   >
-                    {caseCount}
+                    {resolvedCaseCount}
                   </span>
                 )}
               </Link>
@@ -212,15 +227,18 @@ export function DashboardSidebar({
         </nav>
 
         {/* Active / recent matter shortcut */}
-        {latestCase && (
+        {resolvedLatestCase && (
           <nav aria-label="Continue matter" className="space-y-0.5">
             <p className="px-3 pb-1 text-[11px] font-semibold text-white/45">
               Continue
             </p>
             <Link
-              href={getCaseResumeHref(latestCase.id, latestCase.status)}
+              href={getCaseResumeHref(
+                resolvedLatestCase.id,
+                resolvedLatestCase.status,
+              )}
               onClick={onNavigate}
-              title={latestCase.title}
+              title={resolvedLatestCase.title}
               aria-current={isLatestCaseActive ? "page" : undefined}
               className={cn(
                 "group flex items-start gap-2.5 rounded-lg px-3 py-2 text-left transition-colors duration-150",
@@ -247,7 +265,7 @@ export function DashboardSidebar({
                     isLatestCaseActive ? "text-navy-950" : "text-white",
                   )}
                 >
-                  {latestCase.title}
+                  {resolvedLatestCase.title}
                 </span>
                 <span
                   className={cn(
@@ -255,7 +273,7 @@ export function DashboardSidebar({
                     isLatestCaseActive ? "text-navy-950/70" : "text-white/55",
                   )}
                 >
-                  {formatCaseStatusLabel(latestCase.status)}
+                  {formatCaseStatusLabel(resolvedLatestCase.status)}
                 </span>
               </span>
             </Link>

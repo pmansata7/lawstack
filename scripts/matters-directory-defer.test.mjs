@@ -32,7 +32,7 @@ describe("matters directory SSR defer", () => {
 
   it("client view loads directory from workspace matters API", () => {
     assert.match(view, /\/api\/workspace\/matters/);
-    assert.match(view, /getAuthFetchHeaders/);
+    assert.match(view, /fetchWorkspaceAuthenticated/);
     assert.match(view, /CasesDirectoryLazy/);
   });
 

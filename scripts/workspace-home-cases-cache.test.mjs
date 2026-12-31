@@ -23,6 +23,10 @@ const middleware = readFileSync(
   new URL("../src/lib/supabase/middleware.ts", import.meta.url),
   "utf8",
 );
+const workspaceLayout = readFileSync(
+  new URL("../src/app/(workspace)/layout.tsx", import.meta.url),
+  "utf8",
+);
 
 describe("workspace home cases cache", () => {
   it("exports React cache-backed getWorkspaceHomeCaseRows", () => {
@@ -34,6 +38,13 @@ describe("workspace home cases cache", () => {
   it("middleware forwards x-pathname on the request for RSC headers()", () => {
     assert.match(middleware, /requestHeaders\.set\("x-pathname", pathname\)/);
     assert.match(middleware, /response\.headers\.set\("x-pathname", pathname\)/);
+  });
+
+  it("workspace layout defers sidebar Prisma on dashboard home and matters list", () => {
+    assert.match(workspaceLayout, /isWorkspaceDashboardHomePath/);
+    assert.match(workspaceLayout, /isWorkspaceMattersDirectoryPath/);
+    assert.match(workspaceLayout, /deferSidebarCaseSummary/);
+    assert.match(workspaceLayout, /deferCaseSummary=\{deferSidebarCaseSummary\}/);
   });
 
   it("exports slim sidebar loader and dashboard-home path gate", () => {

@@ -9,6 +9,18 @@ import {
 
 const CACHE_TTL_MS = 60_000;
 
+function scheduleDeferredWorkspaceMetricsFetch(run: () => void): () => void {
+  if (typeof window === "undefined") {
+    return () => {};
+  }
+  if ("requestIdleCallback" in window) {
+    const id = window.requestIdleCallback(run, { timeout: 2_500 });
+    return () => window.cancelIdleCallback(id);
+  }
+  const id = globalThis.setTimeout(run, 200);
+  return () => globalThis.clearTimeout(id);
+}
+
 interface CachedMetricsEntry {
   data: WorkspaceOrgMetricsApiResponse;
   expiresAt: number;
@@ -124,13 +136,16 @@ export function useWorkspaceOrgMetrics(
 
   useEffect(() => {
     let cancelled = false;
-    void fetchWorkspaceOrgMetricsApi(orgId).then((data) => {
-      if (!cancelled && data) {
-        setMetrics(data);
-      }
+    const cancelSchedule = scheduleDeferredWorkspaceMetricsFetch(() => {
+      void fetchWorkspaceOrgMetricsApi(orgId).then((data) => {
+        if (!cancelled && data) {
+          setMetrics(data);
+        }
+      });
     });
     return () => {
       cancelled = true;
+      cancelSchedule();
     };
   }, [orgId, refreshToken]);
 
@@ -152,13 +167,16 @@ export function useOrgMemberCount(orgId: string): number | null {
 
   useEffect(() => {
     let cancelled = false;
-    void fetchWorkspaceOrgMetricsApi(orgId).then((data) => {
-      if (!cancelled && data) {
-        setCount(data.orgMemberCount);
-      }
+    const cancelSchedule = scheduleDeferredWorkspaceMetricsFetch(() => {
+      void fetchWorkspaceOrgMetricsApi(orgId).then((data) => {
+        if (!cancelled && data) {
+          setCount(data.orgMemberCount);
+        }
+      });
     });
     return () => {
       cancelled = true;
+      cancelSchedule();
     };
   }, [orgId, refreshToken]);
 
@@ -194,17 +212,20 @@ export function useWorkspaceAiSummary(
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
-    void fetchWorkspaceOrgMetricsApi(orgId).then((data) => {
-      if (!cancelled && data) {
-        setAi({
-          aiReady: data.aiReady,
-          aiProviderLabel: data.aiProviderLabel,
-          loaded: true,
-        });
-      }
+    const cancelSchedule = scheduleDeferredWorkspaceMetricsFetch(() => {
+      void fetchWorkspaceOrgMetricsApi(orgId).then((data) => {
+        if (!cancelled && data) {
+          setAi({
+            aiReady: data.aiReady,
+            aiProviderLabel: data.aiProviderLabel,
+            loaded: true,
+          });
+        }
+      });
     });
     return () => {
       cancelled = true;
+      cancelSchedule();
     };
   }, [orgId, enabled, refreshToken]);
 
