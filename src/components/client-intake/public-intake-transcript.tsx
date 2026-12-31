@@ -31,6 +31,7 @@ export function PublicIntakeTranscript({
   activeQuestion = null,
   complete = false,
   className = "",
+  manageScroll = true,
 }: {
   entries: IntakeTranscriptEntry[];
   firmName: string;
@@ -41,6 +42,8 @@ export function PublicIntakeTranscript({
   activeQuestion?: IntakeQuestion | null;
   complete?: boolean;
   className?: string;
+  /** When false, the parent scroll container sticks to the bottom (main Type/Talk sheet). */
+  manageScroll?: boolean;
 }) {
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -70,8 +73,20 @@ export function PublicIntakeTranscript({
     );
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [displayEntries.length, optimisticUserMessage, streamingAssistantMessage, submitting, complete]);
+    if (!manageScroll) return;
+    bottomRef.current?.scrollIntoView({
+      behavior:
+        submitting && streamingAssistantMessage.length > 0 ? "auto" : "smooth",
+      block: "end",
+    });
+  }, [
+    manageScroll,
+    displayEntries.length,
+    optimisticUserMessage,
+    streamingAssistantMessage,
+    submitting,
+    complete,
+  ]);
 
   return (
     <section

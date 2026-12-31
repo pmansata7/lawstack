@@ -35,6 +35,7 @@ import {
   markIntakeTalkFromUserGesture,
   startIntakeListenIfGestured,
 } from "@/lib/client-intake/intake-talk-gesture";
+import { stickThreadScrollToBottom } from "@/lib/client-intake/stick-thread-scroll";
 
 type IntakeMode = "type" | "talk";
 
@@ -88,6 +89,7 @@ export function PublicIntakeFlow({
   const [startingNew, setStartingNew] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const threadScrollRef = useRef<HTMLDivElement>(null);
 
   const adjustTextareaHeight = useCallback(() => {
     const el = textareaRef.current;
@@ -101,7 +103,34 @@ export function PublicIntakeFlow({
   }, [draft, adjustTextareaHeight]);
 
   const contactComplete = Boolean(meta?.contactComplete);
-  const showContactStep = !complete && (!contactComplete || editingContact);
+  const showContactStep =
+    Boolean(meta) && !complete && (!contactComplete || editingContact);
+  const hasUserTurns =
+    transcript.some((entry) => entry.role === "user") ||
+    Boolean(optimisticUserMessage);
+  const activeQuestion = questions[0] ?? null;
+  const isFirstTurn = !hasUserTurns && questions.length === 0;
+
+  useEffect(() => {
+    if (!meta || loading || showContactStep || complete) return;
+    const frame = requestAnimationFrame(() => {
+      stickThreadScrollToBottom(threadScrollRef.current, {
+        streaming: submitting && streamingAssistantMessage.length > 0,
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [
+    meta,
+    loading,
+    showContactStep,
+    complete,
+    transcript,
+    optimisticUserMessage,
+    streamingAssistantMessage,
+    submitting,
+    activeQuestion?.id,
+    isFirstTurn,
+  ]);
 
   // Refocus the composer cleanly after each assistant turn finishes in Type mode.
   useEffect(() => {
@@ -175,10 +204,6 @@ export function PublicIntakeFlow({
     );
   }
 
-  const hasUserTurns =
-    transcript.some((entry) => entry.role === "user") || Boolean(optimisticUserMessage);
-  const activeQuestion = questions[0] ?? null;
-  const isFirstTurn = !hasUserTurns && questions.length === 0;
   const displayProgress = complete ? 100 : progress;
   const showIntro = !complete;
   const contactDisplayName = meta.clientName?.trim() || meta.label?.trim() || null;
@@ -297,7 +322,10 @@ export function PublicIntakeFlow({
         </div>
 
         {/* Scrollable body: required contact step first, then conversation thread */}
-        <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-7">
+        <div
+          ref={threadScrollRef}
+          className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-7"
+        >
           {showContactStep ? (
             <PublicIntakeContactForm
               firmName={meta.firmName}
@@ -379,6 +407,7 @@ export function PublicIntakeFlow({
                 submitting={submitting}
                 activeQuestion={activeQuestion}
                 complete={complete}
+                manageScroll={false}
               />
 
               {isFirstTurn && !submitting && !complete && (
@@ -402,7 +431,7 @@ export function PublicIntakeFlow({
 
         {/* Pinned conversational composer */}
         {!complete && !showContactStep && (
-          <div className="border-t border-navy-950/10 bg-paper/70 px-4 py-3.5 sm:px-6 sm:py-4">
+          <div className="shrink-0 border-t border-navy-950/10 bg-paper/70 px-4 py-3.5 sm:px-6 sm:py-4">
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
               <div
                 className="inline-flex rounded-full border border-navy-950/12 bg-white p-0.5"
