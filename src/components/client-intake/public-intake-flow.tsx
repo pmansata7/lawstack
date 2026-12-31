@@ -4,16 +4,23 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
   ArrowUp,
+  Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Copy,
   Loader2,
   Lock,
   Mic,
   Paperclip,
   PenLine,
+  PlusCircle,
 } from "lucide-react";
+import { toast } from "sonner";
 import {
   usePublicIntake,
   type IntakeMeta,
+  type IntakeUploadedDocument,
 } from "@/components/client-intake/use-public-intake";
 import { PublicIntakeVoicePanel } from "@/components/client-intake/public-intake-voice-panel";
 import { PublicIntakeEvidenceUpload } from "@/components/client-intake/public-intake-evidence-upload";
@@ -21,6 +28,7 @@ import { PublicIntakeTranscript } from "@/components/client-intake/public-intake
 import { PublicIntakeIntroPanel } from "@/components/client-intake/public-intake-intro-panel";
 import { PublicIntakeChrome } from "@/components/client-intake/public-intake-chrome";
 import { PublicIntakeContactForm } from "@/components/client-intake/public-intake-contact-form";
+import { Button } from "@/components/ui/button";
 import { unlockIntakeAudioFromGesture } from "@/lib/client-intake/intake-audio-unlock";
 import {
   markIntakeTalkFromUserGesture,
@@ -33,6 +41,9 @@ export type PublicIntakeFlowProps = {
   token: string;
   initialMeta?: IntakeMeta | null;
   initialUnavailable?: boolean;
+  /** Set when opened from a firm's `/start/[slug]` link so returning clients can opt into a separate matter. */
+  firmSlug?: string | null;
+  onStartNewIntake?: () => Promise<void> | void;
 };
 
 const STARTER_TOPICS = [
@@ -45,6 +56,8 @@ export function PublicIntakeFlow({
   token,
   initialMeta,
   initialUnavailable = false,
+  firmSlug = null,
+  onStartNewIntake,
 }: PublicIntakeFlowProps) {
   const {
     meta,
@@ -69,6 +82,8 @@ export function PublicIntakeFlow({
   const [localHint, setLocalHint] = useState<string | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [editingContact, setEditingContact] = useState(false);
+  const [showSubmittedTranscript, setShowSubmittedTranscript] = useState(false);
+  const [startingNew, setStartingNew] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -92,6 +107,40 @@ export function PublicIntakeFlow({
       textareaRef.current?.focus();
     }
   }, [submitting, complete, showContactStep, mode]);
+
+  const handleStartNewIntake = useCallback(async () => {
+    if (!firmSlug || startingNew) return;
+    setStartingNew(true);
+    try {
+      if (onStartNewIntake) {
+        await onStartNewIntake();
+        return;
+      }
+      const res = await fetch(
+        `/api/public/firm-intake/${encodeURIComponent(firmSlug)}`,
+        {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ startNew: true }),
+          cache: "no-store",
+        },
+      );
+      if (res.status === 429) {
+        toast.error("Too many new intake sessions were started recently. Please wait and try again.");
+        return;
+      }
+      if (!res.ok) {
+        toast.error("Could not start a new intake right now. Try again in a moment.");
+        return;
+      }
+      window.location.reload();
+    } catch {
+      toast.error("Could not start a new intake right now. Try again in a moment.");
+    } finally {
+      setStartingNew(false);
+    }
+  }, [firmSlug, onStartNewIntake, startingNew]);
 
   if (loading) {
     return (
@@ -258,6 +307,57 @@ export function PublicIntakeFlow({
               }}
               onCancel={editingContact ? () => setEditingContact(false) : undefined}
             />
+          ) : complete ? (
+            <div className="space-y-5">
+              <CompleteCard
+                evidenceNeeds={evidenceNeeds}
+                documentUploadEnabled={Boolean(meta.documentUploadEnabled)}
+                uploadedDocuments={meta.uploadedDocuments ?? []}
+                token={token}
+                clientEmail={meta.clientEmail}
+                clientPhone={meta.clientPhone}
+                completedAt={meta.completedAt ?? null}
+                firmSlug={firmSlug}
+                startingNew={startingNew}
+                onStartNewIntake={firmSlug ? handleStartNewIntake : undefined}
+              />
+
+              {transcript.length > 0 && (
+                <div className="rounded-2xl border border-navy-950/10 bg-paper/60">
+                  <button
+                    type="button"
+                    onClick={() => setShowSubmittedTranscript((prev) => !prev)}
+                    aria-expanded={showSubmittedTranscript}
+                    className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-xs font-medium text-ink-700 transition-colors hover:text-navy-950"
+                  >
+                    <span>
+                      {showSubmittedTranscript
+                        ? "Hide submitted intake conversation"
+                        : "View submitted intake conversation"}
+                    </span>
+                    {showSubmittedTranscript ? (
+                      <ChevronUp className="h-4 w-4 shrink-0 text-ink-500" aria-hidden />
+                    ) : (
+                      <ChevronDown className="h-4 w-4 shrink-0 text-ink-500" aria-hidden />
+                    )}
+                  </button>
+                  {showSubmittedTranscript && (
+                    <div className="border-t border-navy-950/8 px-4 py-4">
+                      <PublicIntakeTranscript
+                        entries={transcript}
+                        firmName={meta.firmName}
+                        caseTitle={meta.caseTitle}
+                        optimisticUserMessage={null}
+                        streamingAssistantMessage=""
+                        submitting={false}
+                        activeQuestion={null}
+                        complete={complete}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           ) : (
             <>
               <PublicIntakeTranscript
@@ -285,16 +385,6 @@ export function PublicIntakeFlow({
                     ))}
                   </div>
                 </div>
-              )}
-
-              {complete && (
-                <CompleteCard
-                  evidenceNeeds={evidenceNeeds}
-                  documentUploadEnabled={Boolean(meta.documentUploadEnabled)}
-                  token={token}
-                  clientEmail={meta.clientEmail}
-                  clientPhone={meta.clientPhone}
-                />
               )}
             </>
           )}
@@ -370,7 +460,10 @@ export function PublicIntakeFlow({
 
             {meta.documentUploadEnabled && uploadOpen && (
               <div className="mb-3 rounded-2xl border border-navy-950/12 bg-white p-4">
-                <PublicIntakeEvidenceUpload token={token} />
+                <PublicIntakeEvidenceUpload
+                  token={token}
+                  initialUploadedDocuments={meta.uploadedDocuments}
+                />
               </div>
             )}
 
@@ -467,32 +560,77 @@ export function PublicIntakeFlow({
 function CompleteCard({
   evidenceNeeds,
   documentUploadEnabled,
+  uploadedDocuments,
   token,
   clientEmail,
   clientPhone,
+  completedAt,
+  firmSlug,
+  startingNew,
+  onStartNewIntake,
 }: {
   evidenceNeeds: Array<{ title: string; reason: string }>;
   documentUploadEnabled: boolean;
+  uploadedDocuments: IntakeUploadedDocument[];
   token: string;
   clientEmail?: string | null;
   clientPhone?: string | null;
+  completedAt?: string | null;
+  firmSlug?: string | null;
+  startingNew?: boolean;
+  onStartNewIntake?: () => void;
 }) {
+  const [copiedLink, setCopiedLink] = useState(false);
+
   const reachTarget = [clientEmail?.trim(), clientPhone?.trim()]
     .filter(Boolean)
     .join(" or ");
 
+  const submittedLabel = completedAt
+    ? new Date(completedAt).toLocaleString(undefined, {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      })
+    : null;
+
+  const copyUploadLink = async () => {
+    const url =
+      typeof window !== "undefined"
+        ? `${window.location.origin}/intake/${token}`
+        : `/intake/${token}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedLink(true);
+      toast.success("Upload link copied — use it anytime to add more documents");
+      setTimeout(() => setCopiedLink(false), 2500);
+    } catch {
+      toast.error("Could not copy link");
+    }
+  };
+
   return (
-    <div className="mt-6 rounded-2xl border border-emerald-900/15 bg-emerald-50/80 p-5 sm:p-6">
+    <div className="rounded-2xl border border-emerald-900/15 bg-emerald-50/80 p-5 sm:p-6">
       <div className="flex items-start gap-3">
         <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-800" />
         <div className="min-w-0 flex-1">
           <h2 className="font-heading text-base font-semibold text-emerald-950 sm:text-lg">
-            Thank you — we have what we need for now
+            {documentUploadEnabled
+              ? "Intake submitted — upload documents anytime"
+              : "Thank you — we have what we need for now"}
           </h2>
           <p className="mt-1.5 text-sm leading-relaxed text-emerald-900/90">
-            Your legal team will review your conversation and reach out
+            Your legal team will review your intake and reach out
             {reachTarget ? ` at ${reachTarget}` : ""} if anything else is needed.
+            {documentUploadEnabled
+              ? " You can return to this same link anytime to upload documents—no need to start a second intake."
+              : ""}
           </p>
+          {submittedLabel && (
+            <p className="mt-1 text-xs text-emerald-900/75">Submitted {submittedLabel}</p>
+          )}
           {evidenceNeeds.length > 0 && (
             <div className="mt-5">
               <p className="text-sm font-semibold text-emerald-950">
@@ -514,11 +652,58 @@ function CompleteCard({
             </div>
           )}
           {documentUploadEnabled && (
-            <PublicIntakeEvidenceUpload
-              token={token}
-              variant="complete"
-              className="mt-5"
-            />
+            <>
+              <PublicIntakeEvidenceUpload
+                token={token}
+                variant="complete"
+                initialUploadedDocuments={uploadedDocuments}
+                className="mt-5"
+              />
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-900/12 bg-white/75 px-3.5 py-2.5">
+                <p className="text-xs text-ink-600">
+                  Save this private link to upload more files later from any device.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void copyUploadLink()}
+                  className="shrink-0 bg-white"
+                >
+                  {copiedLink ? (
+                    <>
+                      <Check className="mr-1.5 h-3.5 w-3.5 text-emerald-700" aria-hidden />
+                      Link copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                      Copy upload link
+                    </>
+                  )}
+                </Button>
+              </div>
+            </>
+          )}
+          {firmSlug && onStartNewIntake && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-emerald-900/10 pt-3.5 text-xs text-emerald-950/80">
+              <span>Have a separate legal matter to submit?</span>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={startingNew}
+                onClick={onStartNewIntake}
+                className="h-8 px-2.5 text-xs font-medium text-emerald-950 hover:bg-emerald-900/10"
+              >
+                {startingNew ? (
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden />
+                ) : (
+                  <PlusCircle className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                )}
+                Start a new intake
+              </Button>
+            </div>
           )}
         </div>
       </div>

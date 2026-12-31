@@ -55,6 +55,8 @@ export async function POST(
     return NextResponse.json({ error: "Intake is not available." }, { status: 404 });
   }
 
+  const body = await req.json().catch(() => ({}));
+  const startNew = Boolean(body && typeof body === "object" && body.startNew === true);
   const existingToken = req.cookies.get(FIRM_INTAKE_COOKIE)?.value?.trim() || null;
 
   let token: string;
@@ -62,6 +64,7 @@ export async function POST(
     token = await resolveFirmIntakeTokenForOrg(org, {
       clientIp: clientIp(req),
       existingToken,
+      forceNew: startNew,
     });
   } catch (error) {
     if (error instanceof FirmIntakeRateLimitError || (error instanceof Error && error.message === "rate_limited")) {

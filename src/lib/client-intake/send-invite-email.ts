@@ -16,8 +16,10 @@ export async function sendLawyerClientIntakeInviteEmail(params: {
   toEmail: string;
   origin: string;
   firmName?: string | null;
+  purpose?: "intake" | "document_upload";
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   const { session, link, toEmail, origin } = params;
+  const purpose = params.purpose ?? (link.status === "COMPLETED" ? "document_upload" : "intake");
   const url = clientIntakeAbsoluteUrl(link.token, origin);
 
   const [org, matter] = await Promise.all([
@@ -35,27 +37,34 @@ export async function sendLawyerClientIntakeInviteEmail(params: {
       : Promise.resolve(null),
   ]);
 
+  const includeVoice = purpose === "intake" && (await isTwilioVoiceConfigured());
   const sendResult = await sendClientIntakeInviteEmail({
     to: toEmail,
     firmName: org?.name ?? "Your law firm",
     intakeUrl: url,
-    clientName: link.label,
+    clientName: link.clientName ?? link.label,
     caseTitle: matter?.title ?? null,
     attorneyEmail: session.email,
     expiresAt: link.expiresAt,
-    voicePhoneNumber: (await isTwilioVoiceConfigured())
-      ? await getTwilioPhoneNumber()
-      : null,
-    voicePin: (await isTwilioVoiceConfigured()) ? link.voicePin : null,
+    voicePhoneNumber: includeVoice ? await getTwilioPhoneNumber() : null,
+    voicePin: includeVoice ? link.voicePin : null,
+    purpose,
     siteUrl: origin,
   });
 
   if (sendResult.ok) {
     const logEmailed = () =>
-      logAnalyticsEvent(session.orgId, session.id, "intake.client_link_emailed", {
-        caseId: link.caseId,
-        linkId: link.id,
-      });
+      logAnalyticsEvent(
+        session.orgId,
+        session.id,
+        purpose === "document_upload"
+          ? "intake.client_upload_link_emailed"
+          : "intake.client_link_emailed",
+        {
+          caseId: link.caseId,
+          linkId: link.id,
+        },
+      );
     try {
       after(logEmailed);
     } catch {

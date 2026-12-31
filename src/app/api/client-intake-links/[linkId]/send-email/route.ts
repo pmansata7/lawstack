@@ -5,6 +5,10 @@ import { prisma } from "@/lib/prisma";
 import { clientIntakeAbsoluteUrl } from "@/lib/client-intake/create-link";
 import { ensureClientIntakeVoicePin } from "@/lib/client-intake/ensure-voice-pin";
 import {
+  computeRenewedIntakeExpiry,
+  normalizeClientIntakeEmail,
+} from "@/lib/client-intake/dedupe-helpers";
+import {
   getTwilioPhoneNumber,
   isTwilioVoiceConfigured,
 } from "@/lib/client-intake/voice-config";
@@ -14,6 +18,7 @@ import { sendClientIntakeInviteEmail } from "@/lib/email/senders";
 const sendInviteSchema = z.object({
   email: z.string().trim().email("Enter a valid client email address."),
   clientName: z.string().trim().max(120).optional().nullable(),
+  expiresInDays: z.union([z.number().int().positive(), z.null()]).optional(),
 });
 
 export async function POST(
@@ -42,6 +47,8 @@ export async function POST(
       token: true,
       voicePin: true,
       label: true,
+      clientName: true,
+      clientEmail: true,
       caseId: true,
       status: true,
       revokedAt: true,
@@ -60,29 +67,51 @@ export async function POST(
       { status: 400 },
     );
   }
-  if (link.status === "COMPLETED") {
+
+  const isDocumentUpload = link.status === "COMPLETED";
+  if (isDocumentUpload && !link.caseId) {
     return NextResponse.json(
-      { error: "This intake link has already been submitted." },
+      { error: "This intake link is not linked to a matter for document uploads." },
       { status: 400 },
     );
   }
 
-  const linkWithPin = await ensureClientIntakeVoicePin(link);
+  const normalizedEmail = normalizeClientIntakeEmail(parsed.data.email);
+  const nextExpiresAt = computeRenewedIntakeExpiry(
+    link.expiresAt,
+    parsed.data.expiresInDays,
+  );
+  const expiryChanged =
+    (nextExpiresAt?.getTime() ?? null) !== (link.expiresAt?.getTime() ?? null);
+  const shouldBackfillEmail = !link.clientEmail?.trim();
+
+  if (expiryChanged || shouldBackfillEmail) {
+    await prisma.clientIntakeLink.update({
+      where: { id: link.id },
+      data: {
+        ...(expiryChanged ? { expiresAt: nextExpiresAt } : {}),
+        ...(shouldBackfillEmail ? { clientEmail: normalizedEmail } : {}),
+      },
+      select: { id: true },
+    });
+  }
+
+  const linkWithPin = isDocumentUpload ? link : await ensureClientIntakeVoicePin(link);
   const origin = req.nextUrl.origin;
   const intakeUrl = clientIntakeAbsoluteUrl(linkWithPin.token, origin);
+  const includeVoice = !isDocumentUpload && (await isTwilioVoiceConfigured());
 
   const result = await sendClientIntakeInviteEmail({
-    to: parsed.data.email,
+    to: normalizedEmail,
     firmName: link.organization.name,
     intakeUrl,
-    clientName: parsed.data.clientName ?? link.label,
+    clientName: parsed.data.clientName ?? link.clientName ?? link.label,
     caseTitle: link.case?.title ?? null,
     attorneyEmail: session.email,
-    expiresAt: link.expiresAt,
-    voicePhoneNumber: (await isTwilioVoiceConfigured())
-      ? await getTwilioPhoneNumber()
-      : null,
-    voicePin: (await isTwilioVoiceConfigured()) ? linkWithPin.voicePin : null,
+    expiresAt: nextExpiresAt,
+    voicePhoneNumber: includeVoice ? await getTwilioPhoneNumber() : null,
+    voicePin: includeVoice ? linkWithPin.voicePin : null,
+    purpose: isDocumentUpload ? "document_upload" : "intake",
     siteUrl: origin,
   });
 
@@ -94,15 +123,27 @@ export async function POST(
   }
 
   const logEmailed = () =>
-    logAnalyticsEvent(session.orgId, session.id, "intake.client_link_emailed", {
-      linkId: link.id,
-      caseId: link.caseId,
-    });
+    logAnalyticsEvent(
+      session.orgId,
+      session.id,
+      isDocumentUpload
+        ? "intake.client_upload_link_emailed"
+        : "intake.client_link_emailed",
+      {
+        linkId: link.id,
+        caseId: link.caseId,
+      },
+    );
   try {
     after(logEmailed);
   } catch {
     void logEmailed();
   }
 
-  return NextResponse.json({ ok: true, id: result.id });
+  return NextResponse.json({
+    ok: true,
+    id: result.id,
+    purpose: isDocumentUpload ? "document_upload" : "intake",
+    expiresAt: nextExpiresAt?.toISOString() ?? null,
+  });
 }

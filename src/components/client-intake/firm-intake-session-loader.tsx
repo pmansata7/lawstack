@@ -14,8 +14,12 @@ type SessionResult =
 
 const inflightBySlug = new Map<string, Promise<SessionResult>>();
 
-function startOrResumeFirmSession(slug: string): Promise<SessionResult> {
-  const key = slug.trim().toLowerCase();
+function startOrResumeFirmSession(
+  slug: string,
+  options?: { startNew?: boolean },
+): Promise<SessionResult> {
+  const startNew = Boolean(options?.startNew);
+  const key = `${slug.trim().toLowerCase()}:${startNew ? "new" : "resume"}`;
   const existing = inflightBySlug.get(key);
   if (existing) return existing;
 
@@ -24,6 +28,8 @@ function startOrResumeFirmSession(slug: string): Promise<SessionResult> {
       const res = await fetch(`/api/public/firm-intake/${encodeURIComponent(slug)}`, {
         method: "POST",
         credentials: "same-origin",
+        headers: startNew ? { "Content-Type": "application/json" } : undefined,
+        body: startNew ? JSON.stringify({ startNew: true }) : undefined,
         cache: "no-store",
       });
       if (res.status === 429) {
@@ -62,11 +68,14 @@ export function FirmIntakeSessionLoader({
     status: "loading",
   });
 
-  const loadSession = useCallback(async () => {
-    setState({ status: "loading" });
-    const result = await startOrResumeFirmSession(slug);
-    setState(result);
-  }, [slug]);
+  const loadSession = useCallback(
+    async (options?: { startNew?: boolean }) => {
+      setState({ status: "loading" });
+      const result = await startOrResumeFirmSession(slug, options);
+      setState(result);
+    },
+    [slug],
+  );
 
   useEffect(() => {
     let active = true;
@@ -131,5 +140,13 @@ export function FirmIntakeSessionLoader({
     );
   }
 
-  return <PublicIntakeFlow token={state.token} initialMeta={state.meta} />;
+  return (
+    <PublicIntakeFlow
+      key={state.token}
+      token={state.token}
+      initialMeta={state.meta}
+      firmSlug={slug}
+      onStartNewIntake={() => loadSession({ startNew: true })}
+    />
+  );
 }
