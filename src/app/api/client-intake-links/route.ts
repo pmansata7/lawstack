@@ -1,5 +1,6 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth/session-from-request";
+import { caseByIdWhere } from "@/lib/cases/case-access";
 import { prisma } from "@/lib/prisma";
 import {
   clientIntakeAbsoluteUrl,
@@ -17,7 +18,9 @@ import {
   listClientIntakeInboxLinks,
 } from "@/lib/client-intake/inbox-links";
 import {
+  computeRenewedIntakeExpiry,
   findActiveLawyerIntakeInvite,
+  findReusableSubmittedIntakeForCase,
   normalizeClientIntakeEmail,
 } from "@/lib/client-intake/dedupe";
 import { sendLawyerClientIntakeInviteEmail } from "@/lib/client-intake/send-invite-email";
@@ -29,6 +32,7 @@ const createInviteSchema = z.object({
   caseId: z.union([z.string().trim().min(1), z.null()]).optional(),
   partyRole: z.enum(["PLAINTIFF", "DEFENDANT"]).optional(),
   expiresInDays: z.union([z.number().int().positive(), z.null()]).optional(),
+  forceNew: z.boolean().optional(),
 });
 
 const shareLinkSelect = {
@@ -143,6 +147,7 @@ export async function POST(req: NextRequest) {
         : typeof body.expiresInDays === "number"
           ? body.expiresInDays
           : undefined,
+    forceNew: body.forceNew === true ? true : undefined,
   });
 
   if (!parsed.success) {
@@ -150,7 +155,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: message }, { status: 400 });
   }
 
-  const { label, clientEmail, partyRole } = parsed.data;
+  const { label, clientEmail, partyRole, forceNew } = parsed.data;
   const caseId = caseIdRaw;
 
   let expiresAt: Date | null = null;
@@ -166,16 +171,37 @@ export async function POST(req: NextRequest) {
   const origin = req.nextUrl.origin;
 
   try {
-    const existing = await findActiveLawyerIntakeInvite({
+    if (caseId) {
+      const matter = await prisma.case.findFirst({
+        where: caseByIdWhere(session, caseId),
+        select: { id: true },
+      });
+      if (!matter) {
+        return NextResponse.json({ error: "Not found" }, { status: 404 });
+      }
+    }
+
+    const existingActive = await findActiveLawyerIntakeInvite({
       organizationId: session.orgId,
       clientEmail: normalizedEmail,
       caseId,
     });
 
-    let link = existing;
-    let deduplicated = false;
+    const existingSubmitted =
+      !existingActive && caseId && !forceNew
+        ? await findReusableSubmittedIntakeForCase({
+            organizationId: session.orgId,
+            caseId,
+            clientEmail: normalizedEmail,
+          })
+        : null;
 
-    if (link) {
+    let link: Awaited<ReturnType<typeof createClientIntakeLink>>;
+    let deduplicated = false;
+    let reusedSubmitted = false;
+
+    if (existingActive) {
+      link = existingActive;
       deduplicated = true;
       const trimmedLabel = label.trim();
       const patch: { label?: string; expiresAt?: Date | null } = {};
@@ -188,6 +214,34 @@ export async function POST(req: NextRequest) {
       if (Object.keys(patch).length > 0) {
         link = await prisma.clientIntakeLink.update({
           where: { id: link.id },
+          data: patch,
+        });
+      }
+    } else if (existingSubmitted) {
+      link = existingSubmitted;
+      deduplicated = true;
+      reusedSubmitted = true;
+      const nextExpiresAt = computeRenewedIntakeExpiry(
+        existingSubmitted.expiresAt,
+        body.expiresInDays !== undefined ? (expiresInDays ?? null) : undefined,
+      );
+      const patch: {
+        expiresAt?: Date | null;
+        clientEmail?: string;
+        label?: string;
+      } = {};
+      if ((nextExpiresAt?.getTime() ?? null) !== (existingSubmitted.expiresAt?.getTime() ?? null)) {
+        patch.expiresAt = nextExpiresAt;
+      }
+      if (!existingSubmitted.clientEmail?.trim()) {
+        patch.clientEmail = normalizedEmail;
+      }
+      if (!existingSubmitted.label?.trim() && label.trim()) {
+        patch.label = label.trim();
+      }
+      if (Object.keys(patch).length > 0) {
+        link = await prisma.clientIntakeLink.update({
+          where: { id: existingSubmitted.id },
           data: patch,
         });
       }
@@ -217,7 +271,9 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    link = await ensureClientIntakeVoicePin(link);
+    if (!reusedSubmitted) {
+      link = await ensureClientIntakeVoicePin(link);
+    }
     const url = clientIntakeAbsoluteUrl(link.token, origin);
 
     const sendResult = await sendLawyerClientIntakeInviteEmail({
@@ -226,6 +282,7 @@ export async function POST(req: NextRequest) {
       toEmail: normalizedEmail,
       origin,
       firmName: session.orgName,
+      purpose: reusedSubmitted ? "document_upload" : "intake",
     });
 
     const emailSent = sendResult.ok;
@@ -239,6 +296,7 @@ export async function POST(req: NextRequest) {
       emailSent,
       emailError,
       deduplicated,
+      reusedSubmitted,
     });
   } catch (error) {
     if (error instanceof Error && error.message === "Case not found") {

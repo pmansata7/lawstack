@@ -12,6 +12,7 @@ export type AnalyticsEventName =
   | "intake.session_completed"
   | "intake.client_link_created"
   | "intake.client_link_emailed"
+  | "intake.client_upload_link_emailed"
   | "intake.client_submission_started"
   | "intake.client_submission_completed"
   | "intake.turn_latency_ms"

@@ -569,7 +569,7 @@ export async function savePublicIntakeContact(
 }
 
 export async function getPublicIntakeMeta(link: ClientIntakeLink) {
-  const [withPin, voice, intakeAvailable, org, matter, intakeSession] =
+  const [withPin, voice, intakeAvailable, org, matter, intakeSession, uploadedRows] =
     await Promise.all([
       ensureClientIntakeVoicePin(link),
       getPublicVoiceIntakeConfig(),
@@ -590,6 +590,20 @@ export async function getPublicIntakeMeta(link: ClientIntakeLink) {
             select: { messages: true },
           })
         : Promise.resolve(null),
+      link.caseId
+        ? prisma.evidence.findMany({
+            where: {
+              caseId: link.caseId,
+              metadata: {
+                path: ["clientIntakeLinkId"],
+                equals: link.id,
+              },
+            },
+            orderBy: { createdAt: "desc" },
+            take: 50,
+            select: { id: true, title: true, createdAt: true },
+          })
+        : Promise.resolve([]),
     ]);
 
   const caseTitle = matter?.title ?? null;
@@ -615,6 +629,12 @@ export async function getPublicIntakeMeta(link: ClientIntakeLink) {
     phase: withPin.intakePhase,
     partyRole: withPin.partyRole,
     complete: withPin.status === "COMPLETED" || withPin.intakePhase === "complete",
+    completedAt: withPin.completedAt?.toISOString() ?? null,
+    uploadedDocuments: uploadedRows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      createdAt: row.createdAt.toISOString(),
+    })),
     pendingQuestions:
       (withPin.intakePendingQuestions as ClientIntakeQuestion[]) ?? [],
     evidenceNeeds: (withPin.evidenceNeeds as EvidenceNeed[]) ?? [],

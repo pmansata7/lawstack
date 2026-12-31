@@ -1,24 +1,46 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { collectFilesFromDataTransfer } from "@/lib/evidence/collect-drop-files";
 import { uploadPublicIntakeEvidence } from "@/lib/evidence/upload-public-intake-evidence";
 import { formatEvidenceUploadLimit } from "@/lib/evidence/evidence-upload-limits";
-import { Loader2, Upload } from "lucide-react";
+import { CheckCircle2, Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
+
+export type UploadedIntakeDocumentItem = {
+  id: string;
+  title: string;
+  createdAt?: string;
+};
 
 type PublicIntakeEvidenceUploadProps = {
   token: string;
   className?: string;
   variant?: "default" | "complete";
+  initialUploadedDocuments?: UploadedIntakeDocumentItem[];
 };
+
+function mergeUploadedDocuments(
+  incoming: UploadedIntakeDocumentItem[],
+  existing: UploadedIntakeDocumentItem[],
+): UploadedIntakeDocumentItem[] {
+  const seen = new Set<string>();
+  const merged: UploadedIntakeDocumentItem[] = [];
+  for (const item of [...incoming, ...existing]) {
+    if (!item.id || seen.has(item.id)) continue;
+    seen.add(item.id);
+    merged.push(item);
+  }
+  return merged;
+}
 
 export function PublicIntakeEvidenceUpload({
   token,
   className,
   variant = "default",
+  initialUploadedDocuments,
 }: PublicIntakeEvidenceUploadProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [dragActive, setDragActive] = useState(false);
@@ -26,7 +48,14 @@ export function PublicIntakeEvidenceUpload({
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(
     null,
   );
-  const [uploadedTitles, setUploadedTitles] = useState<string[]>([]);
+  const [sessionUploadedDocs, setSessionUploadedDocs] = useState<
+    UploadedIntakeDocumentItem[]
+  >([]);
+
+  const uploadedDocs = useMemo(
+    () => mergeUploadedDocuments(sessionUploadedDocs, initialUploadedDocuments ?? []),
+    [sessionUploadedDocs, initialUploadedDocuments],
+  );
 
   const uploadFiles = useCallback(
     async (files: File[]) => {
@@ -42,7 +71,7 @@ export function PublicIntakeEvidenceUpload({
       let succeeded = 0;
       let completed = 0;
       const failures: string[] = [];
-      const newTitles: string[] = [];
+      const newDocs: UploadedIntakeDocumentItem[] = [];
 
       const UPLOAD_CONCURRENCY = 3;
       let cursor = 0;
@@ -55,7 +84,7 @@ export function PublicIntakeEvidenceUpload({
             try {
               const evidence = await uploadPublicIntakeEvidence(token, file);
               succeeded++;
-              newTitles.push(evidence.title);
+              newDocs.push({ id: evidence.id, title: evidence.title });
             } catch (err) {
               const label =
                 ("webkitRelativePath" in file &&
@@ -75,8 +104,8 @@ export function PublicIntakeEvidenceUpload({
       setUploading(false);
       setProgress(null);
 
-      if (newTitles.length > 0) {
-        setUploadedTitles((prev) => [...newTitles, ...prev].slice(0, 8));
+      if (newDocs.length > 0) {
+        setSessionUploadedDocs((prev) => mergeUploadedDocuments(newDocs, prev));
       }
 
       if (succeeded > 0) {
@@ -108,7 +137,7 @@ export function PublicIntakeEvidenceUpload({
 
   const borderClass =
     variant === "complete"
-      ? "border-emerald-900/20 bg-white/70"
+      ? "border-emerald-900/20 bg-white/80"
       : "border-navy-950/15 bg-white";
 
   return (
@@ -185,14 +214,25 @@ export function PublicIntakeEvidenceUpload({
         </div>
       </div>
 
-      {uploadedTitles.length > 0 && (
-        <ul className="space-y-1 text-xs text-ink-600">
-          {uploadedTitles.map((title) => (
-            <li key={title} className="truncate">
-              Sent: <span className="font-medium text-ink-800">{title}</span>
-            </li>
-          ))}
-        </ul>
+      {uploadedDocs.length > 0 && (
+        <div className="rounded-xl border border-emerald-900/12 bg-white/75 px-3.5 py-2.5">
+          <p className="text-xs font-semibold text-emerald-950">
+            Uploaded to this matter ({uploadedDocs.length})
+          </p>
+          <ul className="mt-1.5 space-y-1 text-xs text-ink-700">
+            {uploadedDocs.slice(0, 12).map((doc) => (
+              <li key={doc.id} className="flex items-center gap-1.5 truncate">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden />
+                <span className="truncate font-medium text-ink-800">{doc.title}</span>
+              </li>
+            ))}
+            {uploadedDocs.length > 12 && (
+              <li className="text-[11px] text-ink-500">
+                + {uploadedDocs.length - 12} more uploaded
+              </li>
+            )}
+          </ul>
+        </div>
       )}
     </div>
   );
