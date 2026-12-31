@@ -140,7 +140,10 @@ describe("Sign-in flow end-to-end performance & security", () => {
   });
 
   it("/login renders statically, sanitizes redirect, guards !data.session, lazy-loads Supabase, drops /api/auth/signup, and prefetches dashboard home", () => {
-    const login = read("src/app/login/page.tsx");
+    const login = [
+      read("src/app/login/page.tsx"),
+      read("src/app/login/login-page-client.tsx"),
+    ].join("\n");
     assert.doesNotMatch(login, /<Suspense\s+fallback=\{null\}>/);
     assert.doesNotMatch(login, /useSearchParams/);
     assert.doesNotMatch(login, /\/api\/auth\/signup/);
@@ -148,7 +151,12 @@ describe("Sign-in flow end-to-end performance & security", () => {
       login,
       /^import\s+.*createSupabaseBrowserClient.*from\s+"@\/lib\/supabase\/client"/m,
     );
+    assert.doesNotMatch(
+      login,
+      /^import\s+.*prefetchDashboardHome.*from\s+"@\/lib\/workspace\/dashboard-home-cache"/m,
+    );
     assert.match(login, /import\("@\/lib\/supabase\/client"\)/);
+    assert.match(login, /import\("@\/lib\/workspace\/dashboard-home-cache"\)/);
     assert.match(login, /sanitizeLoginRedirect/);
     assert.match(login, /if \(!data\.session\)/);
     assert.match(login, /prefetchDashboardHome/);
