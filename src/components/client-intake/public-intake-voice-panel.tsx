@@ -16,13 +16,14 @@ import {
   formatQuestionForSpeech,
   intakeCompleteSpeech,
   intakeOpeningSpeech,
-  intakeSpeechIncludesQuestion,
+  intakeSpeechCoversQuestion,
   resolveIntakeTurnSpeechForWeb,
   splitTextForSpeech,
 } from "@/lib/client-intake/voice-speech";
 import {
   playIntakeTts,
   prefetchIntakeTtsPlayback,
+  stopIntakeAudioPlayback,
   type IntakeTtsPrefetch,
 } from "@/lib/client-intake/intake-tts-playback";
 import { unlockIntakeAudioFromGesture } from "@/lib/client-intake/intake-audio-unlock";
@@ -176,6 +177,13 @@ export function PublicIntakeVoicePanel({
   } | null>(null);
   const browserUtterancesRef = useRef<SpeechSynthesisUtterance[]>([]);
   const voiceTurnInFlightRef = useRef(false);
+  const listeningRef = useRef(false);
+  const listenStartRef = useRef(0);
+
+  const updateListening = useCallback((value: boolean) => {
+    listeningRef.current = value;
+    setListening(value);
+  }, []);
 
   const clearVadTimer = useCallback(() => {
     if (vadTimerRef.current !== null) {
@@ -278,6 +286,7 @@ export function PublicIntakeVoicePanel({
     ttsPrefetchRef.current?.prefetch.abort();
     ttsPrefetchRef.current = null;
     browserUtterancesRef.current = [];
+    stopIntakeAudioPlayback();
     if (typeof window !== "undefined") {
       window.speechSynthesis?.cancel();
     }
@@ -484,21 +493,45 @@ export function PublicIntakeVoicePanel({
 
   const stopListening = useCallback(
     (options?: { discard?: boolean }) => {
+      listenStartRef.current += 1;
       clearVadTimer();
       if (options?.discard) {
         discardRecordingRef.current = true;
-        recognitionRef.current?.abort?.();
+        const recognition = recognitionRef.current;
+        recognitionRef.current = null;
+        try {
+          recognition?.abort?.();
+        } catch {
+          // Recognition may already be stopped.
+        }
+        const recorder = recorderRef.current;
+        recorderRef.current = null;
+        if (recorder && recorder.state !== "inactive") {
+          try {
+            recorder.stop();
+          } catch {
+            // Recorder may already be stopping.
+          }
+        }
       } else {
-        recognitionRef.current?.stop();
+        try {
+          recognitionRef.current?.stop();
+        } catch {
+          // Recognition may not be running.
+        }
+        const recorder = recorderRef.current;
+        if (recorder && recorder.state !== "inactive") {
+          try {
+            recorder.stop();
+          } catch {
+            // Recorder may already be stopping.
+          }
+        }
       }
-      const recorder = recorderRef.current;
-      if (recorder && recorder.state !== "inactive") {
-        recorder.stop();
-      }
-      setListening(false);
+      updateListening(false);
       setInterimHeard("");
     },
-    [clearVadTimer],
+    [clearVadTimer, updateListening],
   );
 
   // Clean up mic, audio, and in-flight requests when leaving Voice mode or unmounting.
@@ -554,9 +587,12 @@ export function PublicIntakeVoicePanel({
   );
 
   const runServerSttListen = useCallback(async () => {
-    if (listening || complete) return;
+    if (listeningRef.current || complete) return;
+    const startId = listenStartRef.current + 1;
+    listenStartRef.current = startId;
     try {
       const { stream, analyser } = await ensureEchoCancelledMic();
+      if (startId !== listenStartRef.current) return;
       const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
         ? "audio/webm;codecs=opus"
         : MediaRecorder.isTypeSupported("audio/mp4")
@@ -573,8 +609,10 @@ export function PublicIntakeVoicePanel({
         if (e.data.size > 0) chunks.push(e.data);
       };
       recorder.onstop = () => {
+        if (recorderRef.current !== recorder) return;
+        recorderRef.current = null;
         clearVadTimer();
-        setListening(false);
+        updateListening(false);
         setListenMode(null);
         if (discardRecordingRef.current) {
           discardRecordingRef.current = false;
@@ -601,7 +639,7 @@ export function PublicIntakeVoicePanel({
       setHeard("");
       setInterimHeard("");
       setListenMode("whisper");
-      setListening(true);
+      updateListening(true);
       recorder.start(250);
 
       // Automatic silence-based end-of-speech detection so server STT feels natural & hands-free.
@@ -610,7 +648,7 @@ export function PublicIntakeVoicePanel({
         let vadState = createListeningVadState(Date.now());
         clearVadTimer();
         vadTimerRef.current = setInterval(() => {
-          if (recorder.state !== "recording") {
+          if (recorderRef.current !== recorder || recorder.state !== "recording") {
             clearVadTimer();
             return;
           }
@@ -628,9 +666,11 @@ export function PublicIntakeVoicePanel({
         }, 60);
       }
     } catch {
+      if (startId !== listenStartRef.current) return;
+      updateListening(false);
       toast.error("Microphone access is blocked. Allow the mic in your browser, or type your reply.");
     }
-  }, [clearVadTimer, complete, ensureEchoCancelledMic, listening, transcribeBlob]);
+  }, [clearVadTimer, complete, ensureEchoCancelledMic, transcribeBlob, updateListening]);
 
   const runBrowserSpeechListen = useCallback(() => {
     if (!Recognition) {
@@ -641,8 +681,9 @@ export function PublicIntakeVoicePanel({
       toast.error("Voice input is not supported in this browser. Type your reply instead.");
       return;
     }
-    if (listening || complete) return;
+    if (listeningRef.current || complete) return;
 
+    listenStartRef.current += 1;
     const recognition = new Recognition();
     recognition.lang = "en-US";
     recognition.interimResults = true;
@@ -650,11 +691,13 @@ export function PublicIntakeVoicePanel({
     recognition.continuous = false;
     recognitionRef.current = recognition;
     discardRecordingRef.current = false;
+    const isCurrent = () => recognitionRef.current === recognition;
 
     let finalTranscript = "";
     let latestInterim = "";
 
     recognition.onresult = (event: BrowserSpeechRecognitionResult) => {
+      if (!isCurrent()) return;
       let finals = "";
       let interim = "";
       for (let i = 0; i < event.results.length; i += 1) {
@@ -673,9 +716,15 @@ export function PublicIntakeVoicePanel({
     };
 
     recognition.onerror = (event) => {
-      setListening(false);
+      if (!isCurrent()) return;
+      recognitionRef.current = null;
+      updateListening(false);
       setListenMode(null);
       setInterimHeard("");
+      if (discardRecordingRef.current) {
+        discardRecordingRef.current = false;
+        return;
+      }
       const code = event.error ?? "";
       if (code === "no-speech" || code === "aborted") {
         return;
@@ -694,7 +743,9 @@ export function PublicIntakeVoicePanel({
     };
 
     recognition.onend = () => {
-      setListening(false);
+      if (!isCurrent()) return;
+      recognitionRef.current = null;
+      updateListening(false);
       setListenMode(null);
       setInterimHeard("");
       if (discardRecordingRef.current) {
@@ -712,20 +763,22 @@ export function PublicIntakeVoicePanel({
     setInterimHeard("");
     pendingVoiceSttPathRef.current = "browser";
     setListenMode("browser");
-    setListening(true);
+    updateListening(true);
     try {
       recognition.start();
     } catch {
-      setListening(false);
+      if (!isCurrent()) return;
+      recognitionRef.current = null;
+      updateListening(false);
       setListenMode(null);
       if (canServerStt) {
         void runServerSttListen();
       }
     }
-  }, [Recognition, canServerStt, complete, listening, runServerSttListen]);
+  }, [Recognition, canServerStt, complete, runServerSttListen, updateListening]);
 
   const runListen = useCallback(() => {
-    if (listening || complete) return;
+    if (listeningRef.current || complete) return;
     stopPlayback();
     if (preferServerStt) {
       void runServerSttListen();
@@ -734,7 +787,6 @@ export function PublicIntakeVoicePanel({
     }
   }, [
     complete,
-    listening,
     preferServerStt,
     runBrowserSpeechListen,
     runServerSttListen,
@@ -754,20 +806,20 @@ export function PublicIntakeVoicePanel({
     transcribeAbortRef.current?.abort();
     setTranscribing(false);
     onCancelTurn?.();
-    if (!listening) {
-      if (preferServerStt) {
-        void runServerSttListen();
-      } else {
-        runBrowserSpeechListen();
-      }
+    // Discard any capture already in progress, then open a fresh listener.
+    stopListening({ discard: true });
+    if (preferServerStt) {
+      void runServerSttListen();
+    } else {
+      runBrowserSpeechListen();
     }
   }, [
     complete,
-    listening,
     onCancelTurn,
     preferServerStt,
     runBrowserSpeechListen,
     runServerSttListen,
+    stopListening,
     stopPlayback,
   ]);
 
@@ -824,18 +876,24 @@ export function PublicIntakeVoicePanel({
     }
   }, [complete, voiceInputAvailable]);
 
-  // Hands-free voice barge-in: while the assistant is speaking (or thinking) and we already
-  // have the echo-cancelled mic analyser open, start listening the instant the client speaks.
+  // Hands-free voice barge-in: while the assistant is speaking (or thinking), start
+  // listening the instant the client speaks. Waits for the analyser if the mic is still
+  // warming up so interrupt also works while the opening question is being read.
   useEffect(() => {
     clearBargeInTimer();
     if ((!speaking && !submitting) || listening || complete) return;
-    const analyser = analyserRef.current;
-    if (!analyser) return;
 
-    const samples = new Uint8Array(analyser.fftSize);
+    const samples = new Uint8Array(1024);
     let state = createBargeInState(Date.now());
+    let armedAnalyser: AnalyserNode | null = null;
 
     bargeInTimerRef.current = setInterval(() => {
+      const analyser = analyserRef.current;
+      if (!analyser) return;
+      if (analyser !== armedAnalyser) {
+        armedAnalyser = analyser;
+        state = createBargeInState(Date.now());
+      }
       analyser.getByteTimeDomainData(samples);
       const rms = computeRmsEnergy(samples);
       const next = stepBargeInDetector(
@@ -984,7 +1042,7 @@ export function PublicIntakeVoicePanel({
         const nextQuestion = result.nextQuestions[0];
         if (
           nextQuestion &&
-          !intakeSpeechIncludesQuestion(early.text, nextQuestion.prompt)
+          !intakeSpeechCoversQuestion(early.text, nextQuestion.prompt)
         ) {
           // The streamed acknowledgement did not include the follow-up question.
           await speak(formatQuestionForSpeech(nextQuestion));

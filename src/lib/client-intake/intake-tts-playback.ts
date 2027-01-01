@@ -40,6 +40,21 @@ function clearAudioSource(audio: HTMLAudioElement, expectedUrl: string): void {
   }
 }
 
+/** Immediately stops any audio currently playing through the shared intake element. */
+export function stopIntakeAudioPlayback(): void {
+  const audio = getIntakeAudioElement();
+  if (!audio) return;
+  audio.onended = null;
+  audio.onerror = null;
+  audio.pause();
+  audio.removeAttribute("src");
+  try {
+    audio.load();
+  } catch {
+    // Ignore load errors on a cleared element.
+  }
+}
+
 export function prefetchIntakeTts(token: string, text: string): IntakeTtsPrefetch {
   const controller = new AbortController();
   const response = intakeAccessFetch(token, `/api/public/intake/${token}/voice/tts/stream`, {

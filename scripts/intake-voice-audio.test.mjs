@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 import {
+  intakeSpeechCoversQuestion,
   intakeSpeechIncludesQuestion,
   resolveIntakeTurnSpeechForWeb,
   splitTextForSpeech,
@@ -19,7 +20,25 @@ const read = (rel) => readFileSync(path.join(root, rel), "utf8");
 describe("web voice speech resolution", () => {
   it("reads the follow-up question even when spokenMessage is only an acknowledgement", () => {
     const speech = resolveIntakeTurnSpeechForWeb({
-      assistantMessage: "Thanks — I have the date noted. Who else was there?",
+      assistantMessage: "Thanks — I have that noted.",
+      spokenMessage: "Thanks — noted.",
+      nextQuestion: {
+        id: "witnesses",
+        prompt: "Who else saw what happened?",
+        whyItMatters: "Witnesses help confirm the timeline.",
+      },
+    });
+    assert.ok(speech?.includes("Thanks — noted."));
+    assert.ok(
+      speech?.includes("Who else saw what happened? Witnesses help confirm the timeline."),
+    );
+  });
+
+  it("does not repeat a paraphrased follow-up question that was already asked", () => {
+    const assistant =
+      "Thanks — I have the date noted. Who else was there when it happened?";
+    const speech = resolveIntakeTurnSpeechForWeb({
+      assistantMessage: assistant,
       spokenMessage: "Thanks — I have the date noted.",
       nextQuestion: {
         id: "witnesses",
@@ -27,9 +46,14 @@ describe("web voice speech resolution", () => {
         whyItMatters: "Witnesses help confirm the timeline.",
       },
     });
-    assert.ok(speech?.includes("Thanks — I have the date noted."));
-    assert.ok(
-      speech?.includes("Who else saw what happened? Witnesses help confirm the timeline."),
+    assert.equal(speech, assistant);
+    assert.equal(
+      intakeSpeechCoversQuestion(assistant, "Who else saw what happened?"),
+      true,
+    );
+    assert.equal(
+      intakeSpeechCoversQuestion("Thanks — I have that noted.", "Who else saw what happened?"),
+      false,
     );
   });
 
@@ -77,23 +101,29 @@ describe("browser speech chunking", () => {
 });
 
 describe("voice response timing and playback wiring", () => {
-  it("stops listening promptly after the client finishes speaking", () => {
+  it("stops listening promptly and keeps hands-free barge-in responsive", () => {
     assert.ok(DEFAULT_LISTENING_VAD_CONFIG.silenceDurationMs <= 1000);
-    assert.ok(VOICE_PANEL_BARGE_IN_CONFIG.graceMs > DEFAULT_BARGE_IN_CONFIG.graceMs);
-    assert.ok(VOICE_PANEL_BARGE_IN_CONFIG.threshold > DEFAULT_BARGE_IN_CONFIG.threshold);
+    assert.ok(VOICE_PANEL_BARGE_IN_CONFIG.graceMs <= 600);
+    assert.ok(VOICE_PANEL_BARGE_IN_CONFIG.threshold <= 0.08);
+    assert.ok(VOICE_PANEL_BARGE_IN_CONFIG.holdMs <= 300);
+    assert.ok(VOICE_PANEL_BARGE_IN_CONFIG.threshold <= DEFAULT_BARGE_IN_CONFIG.threshold);
   });
 
   it("reads the current question on Talk entry and starts speaking as soon as the reply streams", () => {
     const panel = read("src/components/client-intake/public-intake-voice-panel.tsx");
     assert.match(panel, /VOICE_PANEL_BARGE_IN_CONFIG/);
     assert.match(panel, /resolveIntakeTurnSpeechForWeb/);
-    assert.match(panel, /intakeSpeechIncludesQuestion/);
+    assert.match(panel, /intakeSpeechCoversQuestion/);
     assert.match(panel, /startTalkFromGesture/);
     assert.match(panel, /promptSpeechText/);
     assert.match(panel, /earlySpeechRef/);
     assert.match(panel, /splitTextForSpeech/);
     assert.match(panel, /unlockIntakeAudioFromGesture/);
+    assert.match(panel, /stopIntakeAudioPlayback/);
+    assert.match(panel, /listeningRef/);
+    assert.match(panel, /stopListening\(\{ discard: true \}\)/);
     assert.match(panel, /Read the reply aloud the moment it finishes streaming/);
+    assert.match(panel, /armedAnalyser/);
 
     const flow = read("src/components/client-intake/public-intake-flow.tsx");
     assert.match(flow, /unlockIntakeAudioFromGesture\(\)/);
@@ -109,6 +139,7 @@ describe("voice response timing and playback wiring", () => {
     const playback = read("src/lib/client-intake/intake-tts-playback.ts");
     assert.match(playback, /getIntakeAudioElement/);
     assert.match(playback, /markIntakeAudioUnlocked/);
+    assert.match(playback, /stopIntakeAudioPlayback/);
     assert.match(playback, /"retry_buffered"/);
     assert.match(playback, /audio\.src = objectUrl/);
   });

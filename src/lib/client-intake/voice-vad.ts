@@ -111,14 +111,14 @@ export const DEFAULT_BARGE_IN_CONFIG: BargeInConfig = {
 };
 
 /**
- * Stricter barge-in settings for the live Talk panel. A longer grace window and
- * higher sustained-energy threshold keep the agent's own TTS audio (and room
- * noise) from falsely interrupting playback and cutting the agent off.
+ * Barge-in settings for the live Talk panel: quick to respond when the client
+ * starts talking over the agent, while the grace window avoids the first frame
+ * of TTS playback self-triggering.
  */
 export const VOICE_PANEL_BARGE_IN_CONFIG: BargeInConfig = {
-  graceMs: 1500,
-  threshold: 0.14,
-  holdMs: 350,
+  graceMs: 400,
+  threshold: 0.05,
+  holdMs: 220,
 };
 
 export type BargeInState = {

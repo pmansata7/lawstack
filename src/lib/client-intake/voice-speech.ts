@@ -58,10 +58,26 @@ export function intakeSpeechIncludesQuestion(text: string, prompt: string): bool
   return assistantMessageIncludesQuestion(text, prompt);
 }
 
+function textContainsQuestion(text: string): boolean {
+  return /\?/.test(text);
+}
+
+/**
+ * True when the speech already asks the follow-up. Models are prompted to
+ * paraphrase the catalog question naturally in assistantMessage, so an exact
+ * substring check misses it — any question mark means a question was asked and
+ * reading the catalog prompt again would talk over/duplicate it.
+ */
+export function intakeSpeechCoversQuestion(text: string, prompt: string): boolean {
+  if (!prompt.trim()) return true;
+  return assistantMessageIncludesQuestion(text, prompt) || textContainsQuestion(text);
+}
+
 /**
  * Text the browser Talk panel should read aloud after a turn. Guarantees the
  * next question is spoken even when the model's shorter spokenMessage only
- * contains an acknowledgement.
+ * contains an acknowledgement, without repeating a question already asked in
+ * the written assistantMessage.
  */
 export function resolveIntakeTurnSpeechForWeb(input: {
   assistantMessage?: string | null;
@@ -70,12 +86,22 @@ export function resolveIntakeTurnSpeechForWeb(input: {
 }): string | null {
   const assistant = input.assistantMessage?.trim() ?? "";
   const spoken = input.spokenMessage?.trim() ?? "";
-  const base = spoken || assistant;
+  let base = spoken || assistant;
+  // Prefer the written reply when the spoken variant is just an acknowledgement
+  // and the written reply already asks the follow-up question naturally.
+  if (
+    spoken &&
+    assistant &&
+    !textContainsQuestion(spoken) &&
+    textContainsQuestion(assistant)
+  ) {
+    base = assistant;
+  }
   const next = input.nextQuestion ?? null;
   const questionSpeech = next ? formatQuestionForSpeech(next) : null;
 
   if (!base) return questionSpeech ?? null;
-  if (next && questionSpeech && !assistantMessageIncludesQuestion(base, next.prompt)) {
+  if (next && questionSpeech && !intakeSpeechCoversQuestion(base, next.prompt)) {
     return `${base} ${questionSpeech}`;
   }
   return base;
