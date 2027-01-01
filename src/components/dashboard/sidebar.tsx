@@ -147,6 +147,8 @@ export function DashboardSidebar({
       pathname.startsWith(`/cases/${resolvedLatestCase.id}/`)
     : false;
 
+  const isDashboardHome = pathname === "/dashboard" || pathname === "/dashboard/";
+
   return (
     <aside
       aria-label="Workspace navigation"
@@ -226,8 +228,8 @@ export function DashboardSidebar({
           })}
         </nav>
 
-        {/* Active / recent matter shortcut */}
-        {resolvedLatestCase && (
+        {/* Active / recent matter shortcut — hidden on the dashboard home */}
+        {resolvedLatestCase && !isDashboardHome && (
           <nav aria-label="Continue matter" className="space-y-0.5">
             <p className="px-3 pb-1 text-[11px] font-semibold text-white/45">
               Continue
