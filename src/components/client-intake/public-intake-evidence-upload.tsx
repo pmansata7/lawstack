@@ -20,6 +20,7 @@ type PublicIntakeEvidenceUploadProps = {
   className?: string;
   variant?: "default" | "complete";
   initialUploadedDocuments?: UploadedIntakeDocumentItem[];
+  onUploaded?: () => void;
 };
 
 function mergeUploadedDocuments(
@@ -41,6 +42,7 @@ export function PublicIntakeEvidenceUpload({
   className,
   variant = "default",
   initialUploadedDocuments,
+  onUploaded,
 }: PublicIntakeEvidenceUploadProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [dragActive, setDragActive] = useState(false);
@@ -109,6 +111,7 @@ export function PublicIntakeEvidenceUpload({
       }
 
       if (succeeded > 0) {
+        onUploaded?.();
         toast.success(
           succeeded === 1
             ? "Document sent to your legal team"
@@ -123,7 +126,7 @@ export function PublicIntakeEvidenceUpload({
         );
       }
     },
-    [token],
+    [token, onUploaded],
   );
 
   const onDrop = async (e: React.DragEvent) => {

@@ -234,4 +234,20 @@ describe("submitted intake reuse end-to-end wiring", () => {
     assert.match(inbox, /Email upload link/);
     assert.match(inbox, /Copy upload link/);
   });
+
+  it("auto-opens the upload panel when documents are requested and refreshes meta after upload", () => {
+    const flow = read("src/components/client-intake/public-intake-flow.tsx");
+    assert.match(flow, /assistantSuggestsUpload/);
+    assert.match(flow, /evidenceNeeds\.length > 0 \|\| assistantSuggestsUpload/);
+    assert.match(flow, /onUploaded=\{refreshMetaAfterUpload\}/);
+    assert.match(flow, /onUploaded=\{onUploadRefresh\}/);
+    assert.match(flow, /className=\{\s*uploadOpen\s*\?\s*"mb-3/);
+
+    const uploader = read(
+      "src/components/client-intake/public-intake-evidence-upload.tsx",
+    );
+    assert.match(uploader, /onUploaded\?: \(\) => void/);
+    assert.match(uploader, /onUploaded\?\.\(\)/);
+    assert.match(uploader, /\[token, onUploaded\]/);
+  });
 });

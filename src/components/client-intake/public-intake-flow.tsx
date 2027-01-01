@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
   ArrowUp,
@@ -76,6 +76,7 @@ export function PublicIntakeFlow({
     transcript,
     optimisticUserMessage,
     streamingAssistantMessage,
+    loadMeta,
     saveContact,
     submitTurn,
     cancelTurn,
@@ -84,7 +85,7 @@ export function PublicIntakeFlow({
   const [mode, setMode] = useState<IntakeMode>("type");
   const [draft, setDraft] = useState("");
   const [localHint, setLocalHint] = useState<string | null>(null);
-  const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploadOverride, setUploadOverride] = useState<boolean | null>(null);
   const [editingContact, setEditingContact] = useState(false);
   const [showSubmittedTranscript, setShowSubmittedTranscript] = useState(false);
   const [startingNew, setStartingNew] = useState(false);
@@ -102,6 +103,30 @@ export function PublicIntakeFlow({
   useEffect(() => {
     adjustTextareaHeight();
   }, [draft, adjustTextareaHeight]);
+
+  const assistantSuggestsUpload = useMemo(() => {
+    if (complete || submitting) return false;
+    const assistantText =
+      streamingAssistantMessage.trim() ||
+      [...transcript].reverse().find((entry) => entry.role === "assistant")?.text?.trim() ||
+      "";
+    if (!assistantText) return false;
+    return /\b(upload|attach|document|documents|file|files|photo|photos|pdf)\b/i.test(
+      assistantText,
+    );
+  }, [complete, submitting, streamingAssistantMessage, transcript]);
+
+  const uploadOpen =
+    uploadOverride ??
+    Boolean(
+      meta?.documentUploadEnabled &&
+        !complete &&
+        (evidenceNeeds.length > 0 || assistantSuggestsUpload),
+    );
+
+  const refreshMetaAfterUpload = useCallback(() => {
+    void loadMeta();
+  }, [loadMeta]);
 
   useEffect(() => {
     const unlock = () => unlockIntakeAudioFromGesture();
@@ -376,6 +401,7 @@ export function PublicIntakeFlow({
                 firmSlug={firmSlug}
                 startingNew={startingNew}
                 onStartNewIntake={firmSlug ? handleStartNewIntake : undefined}
+                onUploadRefresh={refreshMetaAfterUpload}
               />
 
               {transcript.length > 0 && (
@@ -500,7 +526,7 @@ export function PublicIntakeFlow({
                 {meta.documentUploadEnabled && (
                   <button
                     type="button"
-                    onClick={() => setUploadOpen((prev) => !prev)}
+                    onClick={() => setUploadOverride((prev) => !(prev ?? uploadOpen))}
                     className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                       uploadOpen
                         ? "border-navy-950 bg-navy-950 text-white"
@@ -515,11 +541,18 @@ export function PublicIntakeFlow({
               </div>
             </div>
 
-            {meta.documentUploadEnabled && uploadOpen && (
-              <div className="mb-3 rounded-2xl border border-navy-950/12 bg-white p-4">
+            {meta.documentUploadEnabled && (
+              <div
+                className={
+                  uploadOpen
+                    ? "mb-3 rounded-2xl border border-navy-950/12 bg-white p-4"
+                    : "hidden"
+                }
+              >
                 <PublicIntakeEvidenceUpload
                   token={token}
                   initialUploadedDocuments={meta.uploadedDocuments}
+                  onUploaded={refreshMetaAfterUpload}
                 />
               </div>
             )}
@@ -634,6 +667,7 @@ function CompleteCard({
   firmSlug,
   startingNew,
   onStartNewIntake,
+  onUploadRefresh,
 }: {
   evidenceNeeds: Array<{ title: string; reason: string }>;
   documentUploadEnabled: boolean;
@@ -645,6 +679,7 @@ function CompleteCard({
   firmSlug?: string | null;
   startingNew?: boolean;
   onStartNewIntake?: () => void;
+  onUploadRefresh?: () => void;
 }) {
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -724,6 +759,7 @@ function CompleteCard({
                 variant="complete"
                 initialUploadedDocuments={uploadedDocuments}
                 className="mt-5"
+                onUploaded={onUploadRefresh}
               />
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-900/12 bg-white/75 px-3.5 py-2.5">
                 <p className="text-xs text-ink-600">
