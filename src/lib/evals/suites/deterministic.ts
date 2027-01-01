@@ -362,6 +362,66 @@ export const DETERMINISTIC_EVAL_SUITES: EvalSuiteDefinition[] = [
         },
       },
       {
+        id: "case-intake-caption-defendant-party",
+        name: "Client intake caption fills missing plaintiff from opposing party for defendants",
+        description:
+          "When the client is the defendant and the caption only names them, normalizeCaseIntake puts the opposing party on the plaintiff side and builds the full caption.",
+        tags: ["intake", "caption"],
+        async execute() {
+          const normalized = normalizeCaseIntake(
+            {
+              title: "v. Jamie Rivera",
+              courtType: "STATE",
+              jurisdiction: "unspecified",
+              plaintiff: "",
+              defendant: "",
+              opposingParty: "Samsung Electronics",
+              claimTypes: [],
+            },
+            { clientName: "Jamie Rivera", partyRole: "DEFENDANT" },
+          );
+
+          const assertions: EvalAssertion[] = [
+            makeAssertion(
+              "Full caption title",
+              normalized.title === "Samsung Electronics v. Jamie Rivera",
+              {
+                expected: "Samsung Electronics v. Jamie Rivera",
+                actual: normalized.title,
+              },
+            ),
+            makeAssertion(
+              "Opposing party fills plaintiff",
+              normalized.plaintiff === "Samsung Electronics" &&
+                normalized.defendant === "Jamie Rivera",
+              {
+                expected: "Samsung Electronics / Jamie Rivera",
+                actual: `${normalized.plaintiff} / ${normalized.defendant}`,
+              },
+            ),
+            makeAssertion(
+              "Opposing party stays on the plaintiff side",
+              normalized.opposingParty === "Samsung Electronics",
+              {
+                expected: "Samsung Electronics",
+                actual: normalized.opposingParty,
+              },
+            ),
+          ];
+
+          return {
+            assertions,
+            input: {
+              title: "v. Jamie Rivera",
+              opposingParty: "Samsung Electronics",
+              clientName: "Jamie Rivera",
+              partyRole: "DEFENDANT",
+            },
+            output: { normalized },
+          };
+        },
+      },
+      {
         id: "facts-intake-sanitization",
         name: "Facts, timeline, witness & damages sanitization",
         description:
@@ -722,7 +782,8 @@ export const DETERMINISTIC_EVAL_SUITES: EvalSuiteDefinition[] = [
             ),
             makeAssertion(
               "Defendant intake covers service, admissions/denials, affirmative defenses & counterclaims",
-              defendantQs.some((q) => q.id === "complaint_served") &&
+              defendantQs.some((q) => q.id === "opposing_identity") &&
+                defendantQs.some((q) => q.id === "complaint_served") &&
                 defendantQs.some((q) => q.id === "admissions_denials") &&
                 defendantQs.some((q) => q.id === "affirmative_defenses") &&
                 defendantQs.some((q) => q.id === "counterclaims"),

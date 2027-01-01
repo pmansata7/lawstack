@@ -98,6 +98,12 @@ export function getIntakeQuestionsForClaims(claimTypes: string[]): IntakeQuestio
 export function getDefendantIntakeQuestions(): IntakeQuestion[] {
   return [
     {
+      id: "opposing_identity",
+      prompt:
+        "Who is the plaintiff or opposing party that sued you (legal name), and what is their role?",
+      category: "parties",
+    },
+    {
       id: "complaint_served",
       prompt: "When were you served with the complaint and in which court?",
       category: "procedure",

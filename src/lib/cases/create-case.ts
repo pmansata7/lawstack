@@ -47,10 +47,14 @@ export async function createCaseWithClaims(
     opposingParty: input.opposingParty,
     partyRole: input.partyRole,
   });
+  const resolvedOpposingParty =
+    input.partyRole === "DEFENDANT"
+      ? caption.plaintiff || input.opposingParty
+      : caption.defendant || input.opposingParty;
   const plaintiff = emptyToNull(caption.plaintiff || input.plaintiff);
   const defendant = emptyToNull(caption.defendant || input.defendant);
   const opposingParty = emptyToNull(
-    caption.opposingParty || input.opposingParty || caption.defendant,
+    resolvedOpposingParty || caption.opposingParty,
   );
 
   return prisma.case.create({

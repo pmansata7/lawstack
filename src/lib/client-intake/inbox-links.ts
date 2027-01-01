@@ -12,6 +12,7 @@ import {
   getTwilioPhoneNumber,
   isTwilioVoiceConfigured,
 } from "@/lib/client-intake/voice-config";
+import { formatCaseCaptionTitle } from "@/lib/legal/case-caption";
 
 export type SerializedInboxLink = {
   id: string;
@@ -48,7 +49,12 @@ type InboxLinkRow = {
   createdAt: Date;
   updatedAt: Date;
   caseId: string | null;
-  case: { title: string } | null;
+  case: {
+    title: string;
+    plaintiff: string | null;
+    defendant: string | null;
+    opposingParty: string | null;
+  } | null;
 };
 
 function serializeInboxLink(
@@ -71,7 +77,7 @@ function serializeInboxLink(
     createdAt: link.createdAt.toISOString(),
     updatedAt: link.updatedAt.toISOString(),
     caseId: link.caseId,
-    caseTitle: link.case?.title ?? null,
+    caseTitle: link.case ? formatCaseCaptionTitle(link.case) : null,
   };
 }
 
@@ -128,7 +134,14 @@ export async function listClientIntakeInboxLinks(
       createdAt: true,
       updatedAt: true,
       caseId: true,
-      case: { select: { title: true } },
+      case: {
+        select: {
+          title: true,
+          plaintiff: true,
+          defendant: true,
+          opposingParty: true,
+        },
+      },
     },
   });
 

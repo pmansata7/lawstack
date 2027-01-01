@@ -52,9 +52,14 @@ import {
   type ClientIntakeContact,
 } from "@/lib/client-intake/contact";
 import {
+  isClientPartyIntakeKind,
   usesStandaloneConversation,
   type ClientIntakeKindValue,
 } from "@/lib/client-intake/intake-kind";
+import {
+  formatCaseCaptionTitle,
+  resolveCaseIntakeCaption,
+} from "@/lib/legal/case-caption";
 
 function mergeAccumulated(
   base: AccumulatedClientIntake,
@@ -101,6 +106,99 @@ function parsePrefillFromCaseContent(
     jurisdiction: suggestion.jurisdiction || "unspecified",
     partyRole,
   };
+}
+
+function toResolvedPrefill(
+  prefill: ClientIntakePrefill,
+  caption: ReturnType<typeof resolveCaseIntakeCaption>,
+  partyRole: ClientIntakeLink["partyRole"],
+): ClientIntakePrefill {
+  return {
+    ...prefill,
+    title: caption.title,
+    plaintiff: caption.plaintiff,
+    defendant: caption.defendant,
+    opposingParty: caption.opposingParty || prefill.opposingParty,
+    partyRole,
+  };
+}
+
+/**
+ * The first-turn case prefill only sees the opening narrative. If the opposing
+ * party's name arrives in a later follow-up answer, the stored caption stays
+ * one-sided. When intake completes with a missing party, re-extract the case
+ * metadata from the full conversation so the matter gets a complete caption.
+ */
+async function ensureCompletePrefillCaption(params: {
+  provider: IAiProvider;
+  prefill: ClientIntakePrefill;
+  clientName?: string | null;
+  partyRole: ClientIntakeLink["partyRole"];
+  messages: ClientIntakeSessionMessage[];
+  facts: Array<{ statement: string }>;
+}): Promise<ClientIntakePrefill> {
+  const { provider, prefill, clientName, partyRole, messages, facts } = params;
+  const current = resolveCaseIntakeCaption({
+    title: prefill.title,
+    plaintiff: prefill.plaintiff,
+    defendant: prefill.defendant,
+    opposingParty: prefill.opposingParty,
+    clientName,
+    partyRole,
+  });
+
+  if (current.plaintiff && current.defendant) {
+    return toResolvedPrefill(prefill, current, partyRole);
+  }
+
+  const conversation = [
+    ...messages
+      .filter((message) => message.role === "user")
+      .map((message) => message.content.trim())
+      .filter(Boolean),
+    ...facts.map((fact) => fact.statement.trim()).filter(Boolean),
+  ].join("\n\n");
+  if (!conversation) {
+    return toResolvedPrefill(prefill, current, partyRole);
+  }
+
+  try {
+    const response = await provider.generateCompletion(
+      [
+        { role: "system", content: buildCaseIntakeSystemPrompt() },
+        {
+          role: "user",
+          content: buildCaseIntakeUserPrompt(conversation, {
+            clientName: clientName ?? null,
+            partyRole,
+          }),
+        },
+      ],
+      { temperature: 0.2, maxTokens: 1024 },
+    );
+    const extracted = normalizeCaseIntake(
+      parseCompletionJson<unknown>(response.content),
+      { clientName, partyRole },
+    );
+    const merged = resolveCaseIntakeCaption({
+      title:
+        extracted.title && extracted.title !== "New client intake"
+          ? extracted.title
+          : current.title,
+      plaintiff: current.plaintiff || extracted.plaintiff,
+      defendant: current.defendant || extracted.defendant,
+      opposingParty:
+        current.opposingParty || extracted.opposingParty || prefill.opposingParty,
+      clientName,
+      partyRole,
+    });
+    return toResolvedPrefill(prefill, merged, partyRole);
+  } catch (error) {
+    console.warn("Client intake caption refresh failed; keeping existing prefill", {
+      message: error instanceof Error ? error.message : String(error),
+    });
+    return toResolvedPrefill(prefill, current, partyRole);
+  }
 }
 
 async function shouldUseCaseLinkedIntakeSession(link: ClientIntakeLink): Promise<boolean> {
@@ -549,6 +647,17 @@ async function runStandaloneClientIntakeTurn(
     pendingCasePrefill = null;
   }
 
+  if (complete && isClientPartyIntakeKind(link.kind)) {
+    prefill = await ensureCompletePrefillCaption({
+      provider,
+      prefill,
+      clientName: link.clientName,
+      partyRole: prefill.partyRole ?? link.partyRole,
+      messages,
+      facts: accumulated.facts,
+    });
+  }
+
   messages.push({ role: "assistant", content: assistantMessage });
 
   // Keep standalone intakes in IN_PROGRESS until finalizeClientIntakeLink creates
@@ -662,7 +771,12 @@ export async function getPublicIntakeMeta(link: ClientIntakeLink) {
       effectiveLink.caseId
         ? prisma.case.findUnique({
             where: { id: effectiveLink.caseId },
-            select: { title: true },
+            select: {
+              title: true,
+              plaintiff: true,
+              defendant: true,
+              opposingParty: true,
+            },
           })
         : Promise.resolve(null),
       effectiveLink.caseId
@@ -694,7 +808,11 @@ export async function getPublicIntakeMeta(link: ClientIntakeLink) {
 
   const isProvisionalUploadMatter =
     Boolean(withPin.uploadMatterProvisionedAt) && withPin.status !== "COMPLETED";
-  const caseTitle = isProvisionalUploadMatter ? null : (matter?.title ?? null);
+  const caseTitle = isProvisionalUploadMatter
+    ? null
+    : matter
+      ? formatCaseCaptionTitle(matter)
+      : null;
 
   const documentUploadEnabled =
     isSupabaseAdminConfigured() && clientIntakeLinkCanOfferDocumentUpload(withPin);

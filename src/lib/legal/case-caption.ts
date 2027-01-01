@@ -6,6 +6,14 @@ const FULL_CAPTION_RE = new RegExp(`^(.+?)\\s+${VERSUS_SEGMENT}\\s+(.+)$`, "i");
 const DEFENDANT_ONLY_CAPTION_RE = new RegExp(`^\\s*${VERSUS_SEGMENT}\\s+(.+)$`, "i");
 const PLAINTIFF_ONLY_CAPTION_RE = new RegExp(`^(.+?)\\s+${VERSUS_SEGMENT}\\s*$`, "i");
 const SPLIT_CAPTION_RE = new RegExp(`^(.+?)\\s+${VERSUS_SEGMENT}\\s*(.*)$`, "i");
+const PLACEHOLDER_TITLE_RE =
+  /^(?:new client intake|new matter|untitled.*|.+\s[—-]\sclient intake)$/i;
+
+function samePartyName(a: string, b: string): boolean {
+  const left = a.trim().toLowerCase();
+  const right = b.trim().toLowerCase();
+  return Boolean(left) && left === right;
+}
 
 export type CaseCaptionInput = {
   title?: string | null;
@@ -25,11 +33,10 @@ export function resolveCaseIntakeCaption(input: CaseCaptionInput): {
   let plaintiff = input.plaintiff?.trim() ?? "";
   let defendant = input.defendant?.trim() ?? "";
   const opposingPartyInput = input.opposingParty?.trim() ?? "";
-  if (!defendant && opposingPartyInput) {
-    defendant = opposingPartyInput;
-  }
-
+  const clientName = input.clientName?.trim() ?? "";
+  const partyRole = input.partyRole ?? null;
   const title = input.title?.trim() ?? "";
+
   if (title) {
     const fullMatch = title.match(FULL_CAPTION_RE);
     if (fullMatch) {
@@ -53,23 +60,59 @@ export function resolveCaseIntakeCaption(input: CaseCaptionInput): {
     }
   }
 
-  const clientName = input.clientName?.trim() ?? "";
-  if (!plaintiff && input.partyRole === "PLAINTIFF" && clientName) {
-    plaintiff = clientName;
-  }
-  if (!defendant && input.partyRole === "DEFENDANT" && clientName) {
-    defendant = clientName;
+  // The intake contact is always the client's party. Make sure they land on the
+  // side matching their party role, even if the caption put their name on the wrong
+  // side or omitted them entirely.
+  if (clientName) {
+    if (partyRole === "DEFENDANT") {
+      if (!defendant && plaintiff && samePartyName(plaintiff, clientName)) {
+        defendant = plaintiff;
+        plaintiff = "";
+      }
+      if (!defendant) defendant = clientName;
+    } else if (partyRole === "PLAINTIFF") {
+      if (!plaintiff && defendant && samePartyName(defendant, clientName)) {
+        plaintiff = defendant;
+        defendant = "";
+      }
+      if (!plaintiff) plaintiff = clientName;
+    }
   }
 
-  const opposingParty = defendant || opposingPartyInput;
+  // `opposingParty` is the party on the other side of the client: the defendant
+  // for plaintiff intakes, and the plaintiff for defendant intakes.
+  if (partyRole === "DEFENDANT") {
+    if (
+      !plaintiff &&
+      opposingPartyInput &&
+      !samePartyName(opposingPartyInput, defendant) &&
+      !samePartyName(opposingPartyInput, clientName)
+    ) {
+      plaintiff = opposingPartyInput;
+    }
+  } else if (
+    !defendant &&
+    opposingPartyInput &&
+    !samePartyName(opposingPartyInput, plaintiff) &&
+    !samePartyName(opposingPartyInput, clientName)
+  ) {
+    defendant = opposingPartyInput;
+  }
+
+  const opposingParty =
+    partyRole === "DEFENDANT"
+      ? plaintiff || opposingPartyInput
+      : defendant || opposingPartyInput;
 
   let resolvedTitle = title;
-  if (plaintiff && defendant) {
+  if (plaintiff && defendant && !samePartyName(plaintiff, defendant)) {
     resolvedTitle = `${plaintiff} v. ${defendant}`;
   } else if (plaintiff && PLAINTIFF_ONLY_CAPTION_RE.test(title)) {
     resolvedTitle = plaintiff;
   } else if (defendant && DEFENDANT_ONLY_CAPTION_RE.test(title)) {
     resolvedTitle = defendant;
+  } else if (PLACEHOLDER_TITLE_RE.test(title) && (plaintiff || defendant)) {
+    resolvedTitle = plaintiff || defendant;
   }
 
   return {

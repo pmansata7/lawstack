@@ -36,7 +36,7 @@ Rules:
 - claimTypes MUST use only claim type codes from the provided list. Pick all that reasonably apply (1–4 typical).
 - Do not invent parties or amounts not implied by the narrative; use empty strings when unknown.
 - title must name BOTH parties in caption form (e.g. Smith v. Acme Corp.). Never output a title that starts with "v." only or ends with a dangling "v." without the opposing party.
-- When the client party is identified below, use their name as plaintiff (when plaintiff) or defendant (when defendant) in title and party fields.
+- When the client party is identified below, use their name as plaintiff (when plaintiff) or defendant (when defendant) in title and party fields. The opposing party is the party on the other side of the client (the defendant for a plaintiff client; the plaintiff for a defendant client) — find their legal name in the narrative and include them on the opposite side of the caption.
 - Respond ONLY with valid JSON matching the schema. No markdown.`;
 }
 
@@ -75,7 +75,7 @@ Respond with this JSON:
   "caseNumber": "optional",
   "plaintiff": "",
   "defendant": "",
-  "opposingParty": "often same as defendant",
+  "opposingParty": "the party on the other side of the client (the defendant when the client is plaintiff; the plaintiff when the client is defendant)",
   "claimTypes": ["claim_type_code"],
   "notes": "one sentence on assumptions or gaps"
 }`;

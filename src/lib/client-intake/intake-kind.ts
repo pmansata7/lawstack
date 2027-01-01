@@ -45,6 +45,11 @@ export function isWitnessIntakeKind(kind: ClientIntakeKindValue): boolean {
   return kind === "WITNESS" || kind === "EXPERT";
 }
 
+/** Whether an intake kind describes the client's own party (primary or co-client). */
+export function isClientPartyIntakeKind(kind: ClientIntakeKindValue): boolean {
+  return kind === "CLIENT" || kind === "CO_CLIENT";
+}
+
 /**
  * Non-client intake kinds run their own per-link conversation so multiple people
  * can complete intake for the same matter without sharing one conversation thread.
