@@ -5,8 +5,9 @@ export async function middleware(request: import("next/server").NextRequest) {
 }
 
 /** Paths that refresh Supabase cookies and enforce login redirects. `/` is matched
- *  only so Supabase `/?code=` callbacks forward to /auth/callback; updateSession
- *  skips getUser() on plain marketing visits. Public intake and /api/* are omitted. */
+ *  so Supabase `/?code=` callbacks forward to /auth/callback and signed-in users
+ *  visiting `/` are redirected to `/dashboard`; updateSession skips getUser() on
+ *  anonymous visits. Public intake and /api/* are omitted. */
 export const config = {
   matcher: [
     "/",

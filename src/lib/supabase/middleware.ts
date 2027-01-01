@@ -49,16 +49,20 @@ export async function updateSession(request: NextRequest) {
   }
 
   const pathname = request.nextUrl.pathname;
-  /** Public marketing home and auth callback route handler — skip middleware getUser(). */
-  if (pathname === "/" || pathname === "/auth/callback") {
+  /** Auth callback route handler — skip middleware getUser(). */
+  if (pathname === "/auth/callback") {
     return NextResponse.next({ request });
   }
 
-  /** Anonymous visits to /login or /forgot-password without Supabase cookies cannot redirect. */
-  if (
-    authPaths.includes(pathname) &&
-    !request.cookies.getAll().some((c) => c.name.startsWith("sb-"))
-  ) {
+  const hasSupabaseCookie = request.cookies
+    .getAll()
+    .some((c) => c.name.startsWith("sb-"));
+
+  /**
+   * Anonymous visits to the marketing home, /login or /forgot-password without
+   * Supabase cookies cannot redirect — skip getUser().
+   */
+  if ((pathname === "/" || authPaths.includes(pathname)) && !hasSupabaseCookie) {
     return NextResponse.next({ request });
   }
 
@@ -130,7 +134,7 @@ export async function updateSession(request: NextRequest) {
       return NextResponse.redirect(url);
     }
 
-    if (user && authPaths.includes(pathname)) {
+    if (user && (pathname === "/" || authPaths.includes(pathname))) {
       const url = request.nextUrl.clone();
       url.pathname = "/dashboard";
       return NextResponse.redirect(url);
