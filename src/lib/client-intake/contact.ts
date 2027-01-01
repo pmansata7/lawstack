@@ -2,6 +2,10 @@
  * Pure client contact validation, normalization, and formatting helpers for public intake.
  * Safe to import in both client components and server routes (zero DB/SDK dependencies).
  */
+import {
+  intakeKindContactLabel,
+  type ClientIntakeKindValue,
+} from "./intake-kind.ts";
 
 export type ClientIntakeContact = {
   name: string;
@@ -114,6 +118,17 @@ export function formatClientContactFact(contact: {
   clientEmail?: string | null;
   clientPhone?: string | null;
 }): string | null {
+  return formatIntakeContactFact(contact, "CLIENT");
+}
+
+export function formatIntakeContactFact(
+  contact: {
+    clientName?: string | null;
+    clientEmail?: string | null;
+    clientPhone?: string | null;
+  },
+  kind: ClientIntakeKindValue = "CLIENT",
+): string | null {
   const parts = [
     contact.clientName?.trim() ? `Name: ${contact.clientName.trim()}` : null,
     contact.clientEmail?.trim() ? `Email: ${contact.clientEmail.trim()}` : null,
@@ -121,5 +136,5 @@ export function formatClientContactFact(contact: {
   ].filter((part): part is string => Boolean(part));
 
   if (parts.length === 0) return null;
-  return `Client contact details — ${parts.join(" · ")}`;
+  return `${intakeKindContactLabel[kind] ?? intakeKindContactLabel.CLIENT} — ${parts.join(" · ")}`;
 }

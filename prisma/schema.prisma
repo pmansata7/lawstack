@@ -459,11 +459,21 @@ enum ClientIntakeLinkSource {
   FIRM_PORTAL
 }
 
+enum ClientIntakeKind {
+  CLIENT
+  CO_CLIENT
+  WITNESS
+  OPPOSING_PARTY
+  EXPERT
+  OTHER
+}
+
 model ClientIntakeLink {
   id                     String                   @id @default(cuid())
   organizationId         String                   @map("organization_id")
   caseId                 String?                  @map("case_id")
   token                  String                   @unique
+  kind                   ClientIntakeKind          @default(CLIENT)
   label                  String?
   clientName             String?                  @map("client_name")
   clientEmail            String?                  @map("client_email")

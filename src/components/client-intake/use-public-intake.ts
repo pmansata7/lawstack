@@ -37,6 +37,7 @@ export type IntakeUploadedDocument = {
 export type IntakeMeta = {
   firmName: string;
   caseTitle: string | null;
+  intakeKind?: "CLIENT" | "CO_CLIENT" | "WITNESS" | "OPPOSING_PARTY" | "EXPERT" | "OTHER";
   source?: "LAWYER" | "FIRM_PORTAL";
   expiresAt?: string | null;
   documentUploadEnabled?: boolean;

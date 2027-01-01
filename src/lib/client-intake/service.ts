@@ -51,6 +51,10 @@ import {
   hasRequiredClientContact,
   type ClientIntakeContact,
 } from "@/lib/client-intake/contact";
+import {
+  usesStandaloneConversation,
+  type ClientIntakeKindValue,
+} from "@/lib/client-intake/intake-kind";
 
 function mergeAccumulated(
   base: AccumulatedClientIntake,
@@ -107,10 +111,11 @@ export async function runClientIntakeTurn(
     schedulePostTask?: (task: () => Promise<void> | void) => void;
   },
 ) {
-  if (link.caseId) {
+  if (link.caseId && !usesStandaloneConversation(link.kind)) {
     const result = await runAdaptiveIntakeTurn(link.caseId, link.organizationId, input, {
       getProvider: () => resolvePlatformClientIntakeProvider(),
       streamCallbacks: options?.streamCallbacks,
+      intakeKind: link.kind,
     });
     const evidenceNeeds = (result.evidenceRequests ?? []) as EvidenceNeed[];
     if (result.complete) {
@@ -186,6 +191,7 @@ async function runFirstTurnAdaptiveAndCasePrefill(
   answeredIds: string[],
   clientName?: string | null,
   streamCallbacks?: AdaptiveStreamCallbacks,
+  intakeKind: ClientIntakeKindValue = "CLIENT",
 ): Promise<{
   adaptiveContent: string;
   adaptiveMessages: ChatMessage[];
@@ -212,7 +218,7 @@ async function runFirstTurnAdaptiveAndCasePrefill(
   const adaptiveMessages: ChatMessage[] = [
     {
       role: "system" as const,
-      content: buildAdaptiveIntakeSystemPrompt(partyRole),
+      content: buildAdaptiveIntakeSystemPrompt(partyRole, intakeKind),
     },
     {
       role: "user" as const,
@@ -349,6 +355,7 @@ async function runStandaloneClientIntakeTurn(
       answeredIds,
       link.clientName,
       options?.streamCallbacks,
+      link.kind,
     );
     intakeTiming.parallelFirstTurn = firstTurn.parallelFirstTurn;
     intakeTiming.casePrefillMs = firstTurn.casePrefillMs;
@@ -434,7 +441,10 @@ async function runStandaloneClientIntakeTurn(
     const adaptiveMessages: ChatMessage[] = [
       {
         role: "system",
-        content: buildAdaptiveIntakeSystemPrompt(prefill.partyRole ?? link.partyRole),
+        content: buildAdaptiveIntakeSystemPrompt(
+          prefill.partyRole ?? link.partyRole,
+          link.kind,
+        ),
       },
       {
         role: "user",
@@ -659,6 +669,7 @@ export async function getPublicIntakeMeta(link: ClientIntakeLink) {
   return {
     firmName: org?.name ?? "Your law firm",
     caseTitle,
+    intakeKind: withPin.kind,
     source: withPin.source,
     expiresAt: withPin.expiresAt?.toISOString() ?? null,
     documentUploadEnabled,

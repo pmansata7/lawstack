@@ -7,7 +7,13 @@ import {
   createClientIntakeLink,
 } from "@/lib/client-intake/create-link";
 import { logAnalyticsEvent } from "@/lib/analytics/log-event";
-import type { ClientIntakeLinkSource, PartyRole, Prisma } from "@prisma/client";
+import type {
+  ClientIntakeKind,
+  ClientIntakeLinkSource,
+  PartyRole,
+  Prisma,
+} from "@prisma/client";
+import { CLIENT_INTAKE_KINDS, isClientIntakeKind } from "@/lib/client-intake/intake-kind";
 import {
   isTwilioVoiceConfigured,
   twilioIntakeWebhookUrl,
@@ -31,6 +37,7 @@ const createInviteSchema = z.object({
   label: z.string().trim().min(1, "Enter the client's name."),
   clientEmail: z.string().trim().email("Enter a valid client email address."),
   caseId: z.union([z.string().trim().min(1), z.null()]).optional(),
+  kind: z.enum(CLIENT_INTAKE_KINDS).optional(),
   partyRole: z.enum(["PLAINTIFF", "DEFENDANT"]).optional(),
   expiresInDays: z.union([z.number().int().positive(), z.null()]).optional(),
   forceNew: z.boolean().optional(),
@@ -41,6 +48,7 @@ const shareLinkSelect = {
   organizationId: true,
   caseId: true,
   token: true,
+  kind: true,
   voicePin: true,
   label: true,
   clientName: true,
@@ -142,6 +150,7 @@ export async function POST(req: NextRequest) {
     label: typeof body.label === "string" ? body.label : "",
     clientEmail: typeof body.clientEmail === "string" ? body.clientEmail : "",
     caseId: caseIdRaw,
+    kind: isClientIntakeKind(body.kind) ? body.kind : undefined,
     partyRole: body.partyRole === "DEFENDANT" ? "DEFENDANT" : "PLAINTIFF",
     expiresInDays:
       body.expiresInDays === null
@@ -158,6 +167,7 @@ export async function POST(req: NextRequest) {
   }
 
   const { label, clientEmail, partyRole, forceNew } = parsed.data;
+  const kind: ClientIntakeKind = parsed.data.kind ?? "CLIENT";
   const caseId = caseIdRaw;
 
   let expiresAt: Date | null = null;
@@ -187,6 +197,7 @@ export async function POST(req: NextRequest) {
       organizationId: session.orgId,
       clientEmail: normalizedEmail,
       caseId,
+      kind,
     });
 
     const existingSubmitted =
@@ -195,6 +206,7 @@ export async function POST(req: NextRequest) {
             organizationId: session.orgId,
             caseId,
             clientEmail: normalizedEmail,
+            kind,
           })
         : null;
 
@@ -254,6 +266,7 @@ export async function POST(req: NextRequest) {
         createdByEmail: session.email,
         access: session,
         caseId,
+        kind,
         label,
         clientEmail: normalizedEmail,
         partyRole: partyRole as PartyRole,

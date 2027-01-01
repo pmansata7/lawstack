@@ -57,7 +57,7 @@ export default async function FactsPage({
         jurisdiction={caseData.jurisdiction}
         guided={caseData.guidedSmallClaims}
       />
-      <ClientIntakeSharePanelLazy caseId={id} />
+      <ClientIntakeSharePanelLazy caseId={id} caseTitle={caseData.title} />
       <AdaptiveIntakePanelLazy caseId={id} />
       <div className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="min-w-0 lg:col-span-2">

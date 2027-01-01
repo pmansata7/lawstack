@@ -108,6 +108,7 @@ function makeMockIntakeLink(
     organizationId: "eval_org_1",
     caseId: null,
     token: "eval_token_123",
+    kind: "CLIENT",
     label: "Eval link",
     clientName: null,
     clientEmail: null,

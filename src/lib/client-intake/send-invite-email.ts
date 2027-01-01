@@ -9,6 +9,7 @@ import {
   isTwilioVoiceConfigured,
 } from "@/lib/client-intake/voice-config";
 import { sendClientIntakeInviteEmail } from "@/lib/email/senders";
+import { intakeKindLabel } from "@/lib/client-intake/intake-kind";
 
 export async function sendLawyerClientIntakeInviteEmail(params: {
   session: CaseAccessSession;
@@ -44,6 +45,7 @@ export async function sendLawyerClientIntakeInviteEmail(params: {
     intakeUrl: url,
     clientName: link.clientName ?? link.label,
     caseTitle: matter?.title ?? null,
+    intakeKindLabel: link.kind !== "CLIENT" ? intakeKindLabel[link.kind] : null,
     attorneyEmail: session.email,
     expiresAt: link.expiresAt,
     voicePhoneNumber: includeVoice ? await getTwilioPhoneNumber() : null,

@@ -1,4 +1,4 @@
-import type { ClientIntakeLink } from "@prisma/client";
+import type { ClientIntakeKind, ClientIntakeLink } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
   isClientIntakeInviteActive,
@@ -19,6 +19,7 @@ export async function findActiveLawyerIntakeInvite(params: {
   organizationId: string;
   clientEmail: string;
   caseId: string | null;
+  kind?: ClientIntakeKind;
 }): Promise<ClientIntakeLink | null> {
   const email = normalizeClientIntakeEmail(params.clientEmail);
   if (!email) return null;
@@ -30,6 +31,7 @@ export async function findActiveLawyerIntakeInvite(params: {
       source: "LAWYER",
       clientEmail: email,
       caseId: params.caseId,
+      kind: params.kind ?? "CLIENT",
       revokedAt: null,
       status: { not: "COMPLETED" },
       OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
@@ -49,11 +51,13 @@ export async function findReusableSubmittedIntakeForCase(params: {
   organizationId: string;
   caseId: string;
   clientEmail?: string | null;
+  kind?: ClientIntakeKind;
 }): Promise<ClientIntakeLink | null> {
   const submitted = await prisma.clientIntakeLink.findMany({
     where: {
       organizationId: params.organizationId,
       caseId: params.caseId,
+      kind: params.kind ?? "CLIENT",
       status: "COMPLETED",
       revokedAt: null,
     },

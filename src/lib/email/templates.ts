@@ -698,6 +698,8 @@ export interface ClientIntakeInviteEmailParams {
   intakeUrl: string;
   clientName?: string | null;
   caseTitle?: string | null;
+  /** e.g. "Witness" — shown in the email when the intake is not for the client. */
+  intakeKindLabel?: string | null;
   attorneyEmail?: string | null;
   expiresAt?: string | null;
   voicePhoneNumber?: string | null;
@@ -726,6 +728,9 @@ export function renderClientIntakeInviteEmail(
   ];
   if (params.caseTitle?.trim()) {
     detailsRows.push({ label: "Matter", value: params.caseTitle.trim() });
+  }
+  if (params.intakeKindLabel?.trim()) {
+    detailsRows.push({ label: "Intake for", value: params.intakeKindLabel.trim() });
   }
   if (params.attorneyEmail?.trim()) {
     detailsRows.push({ label: "Contact", value: params.attorneyEmail.trim() });
@@ -824,6 +829,9 @@ export function renderClientIntakeInviteEmail(
         "",
         `${firstName ? `Hi ${firstName}, ` : ""}${params.firmName} invited you to share the facts of your matter through a secure intake link (no login required).`,
         ...(params.caseTitle?.trim() ? ["", `Matter: ${params.caseTitle.trim()}`] : []),
+        ...(params.intakeKindLabel?.trim()
+          ? [`Intake for: ${params.intakeKindLabel.trim()}`]
+          : []),
         ...(params.expiresAt?.trim() ? [`Link expires: ${params.expiresAt.trim()}`] : []),
         "",
         `Begin intake: ${params.intakeUrl}`,

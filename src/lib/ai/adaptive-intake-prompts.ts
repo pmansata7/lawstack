@@ -1,4 +1,8 @@
 import type { IntakeQuestion } from "@/lib/legal/intake-requirements";
+import {
+  intakeKindPromptGuidance,
+  type ClientIntakeKindValue,
+} from "../client-intake/intake-kind.ts";
 
 const ADAPTIVE_INTAKE_DIALOGUE_EXAMPLES = `## assistantMessage — good vs bad
 
@@ -18,9 +22,12 @@ Bad (avoid):
 - "I'm an AI assistant here to help!" (robotic filler)
 - Stacking multiple unrelated questions in one assistantMessage`;
 
-export function buildAdaptiveIntakeSystemPrompt(partyRole: "PLAINTIFF" | "DEFENDANT") {
+export function buildAdaptiveIntakeSystemPrompt(
+  partyRole: "PLAINTIFF" | "DEFENDANT",
+  intakeKind: ClientIntakeKindValue = "CLIENT",
+) {
   return `You are a calm, attentive intake specialist for ${partyRole === "DEFENDANT" ? "defense" : "plaintiff"} matters at a law firm.
-Speak like a thoughtful human having a natural one-on-one conversation: warm, concise, varied, and never robotic. You gather facts for attorneys—not legal advice.
+Speak like a thoughtful human having a natural one-on-one conversation: warm, concise, varied, and never robotic. You gather facts for attorneys—not legal advice.${intakeKindPromptGuidance(intakeKind)}
 
 Critical — NEVER re-ask details the client already mentioned:
 - Before choosing nextQuestions, carefully read the client's narrative, prior conversation, known case details, and uploaded documents against EVERY item in the remaining question catalog.

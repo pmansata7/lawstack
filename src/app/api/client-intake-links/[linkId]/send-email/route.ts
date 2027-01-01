@@ -15,6 +15,7 @@ import {
 import { logAnalyticsEvent } from "@/lib/analytics/log-event";
 import { firmVisibleClientIntakeLinksWhere } from "@/lib/client-intake/inbox-links";
 import { sendClientIntakeInviteEmail } from "@/lib/email/senders";
+import { intakeKindLabel } from "@/lib/client-intake/intake-kind";
 
 const sendInviteSchema = z.object({
   email: z.string().trim().email("Enter a valid client email address."),
@@ -51,6 +52,7 @@ export async function POST(
       id: true,
       token: true,
       voicePin: true,
+      kind: true,
       label: true,
       clientName: true,
       clientEmail: true,
@@ -112,6 +114,7 @@ export async function POST(
     intakeUrl,
     clientName: parsed.data.clientName ?? link.clientName ?? link.label,
     caseTitle: link.case?.title ?? null,
+    intakeKindLabel: link.kind !== "CLIENT" ? intakeKindLabel[link.kind] : null,
     attorneyEmail: session.email,
     expiresAt: nextExpiresAt,
     voicePhoneNumber: includeVoice ? await getTwilioPhoneNumber() : null,

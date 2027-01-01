@@ -1,4 +1,5 @@
 import type {
+  ClientIntakeKind,
   ClientIntakeLinkSource,
   ClientIntakeLinkStatus,
   Prisma,
@@ -15,6 +16,7 @@ import {
 export type SerializedInboxLink = {
   id: string;
   url: string;
+  kind: ClientIntakeKind;
   label: string | null;
   clientName: string | null;
   clientEmail: string | null;
@@ -33,6 +35,7 @@ export type SerializedInboxLink = {
 type InboxLinkRow = {
   id: string;
   token: string;
+  kind: ClientIntakeKind;
   label: string | null;
   clientName: string | null;
   clientEmail: string | null;
@@ -55,6 +58,7 @@ function serializeInboxLink(
   return {
     id: link.id,
     url: clientIntakeAbsoluteUrl(link.token, origin),
+    kind: link.kind,
     label: link.label,
     clientName: link.clientName,
     clientEmail: link.clientEmail,
@@ -111,6 +115,7 @@ export async function listClientIntakeInboxLinks(
     select: {
       id: true,
       token: true,
+      kind: true,
       label: true,
       clientName: true,
       clientEmail: true,

@@ -16,6 +16,7 @@ import {
   inviteStatusLabel,
 } from "@/lib/client-intake/inbox-labels";
 import type { SerializedInboxLink } from "@/lib/client-intake/inbox-links";
+import { intakeKindLabel } from "@/lib/client-intake/intake-kind";
 import { getAuthFetchHeaders } from "@/lib/auth/auth-fetch-headers";
 import { useFirmIntakePublicUrl } from "@/components/client-intake/use-firm-intake-public-url";
 import { Ban, Copy, Loader2, Mail, RefreshCw, Send, Trash2 } from "lucide-react";
@@ -280,6 +281,9 @@ export function ClientIntakeInbox({
                       </Badge>
                       <Badge variant="outline" className="text-xs font-normal">
                         {intakeSourceLabel[link.source]}
+                      </Badge>
+                      <Badge variant="outline" className="text-xs font-normal">
+                        {intakeKindLabel[link.kind]}
                       </Badge>
                       {uploadExpired && (
                         <Badge

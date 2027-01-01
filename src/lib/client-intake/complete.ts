@@ -13,7 +13,11 @@ import {
 } from "@/lib/client-intake/types";
 import type { PartyRole } from "@prisma/client";
 import { sendClientIntakeCompletedEmail } from "@/lib/email/senders";
-import { formatClientContactFact } from "@/lib/client-intake/contact";
+import { formatIntakeContactFact } from "@/lib/client-intake/contact";
+import {
+  intakeKindLabel,
+  isWitnessIntakeKind,
+} from "@/lib/client-intake/intake-kind";
 import { resolveCaseIntakeCaption } from "@/lib/legal/case-caption";
 
 function asPrefill(raw: unknown): ClientIntakePrefill | null {
@@ -173,7 +177,7 @@ export async function finalizeClientIntakeLink(
 ): Promise<{ caseId: string }> {
   const now = new Date();
   const accumulated = asAccumulated(link.accumulatedIntake);
-  const contactFact = formatClientContactFact(link);
+  const contactFact = formatIntakeContactFact(link, link.kind);
 
   if (link.caseId && link.uploadMatterProvisionedAt) {
     const prefill = asPrefill(link.prefill);
@@ -329,10 +333,47 @@ export async function finalizeClientIntakeLink(
           caseId: link.caseId,
           statement: contactFact,
           category: "BACKGROUND",
-          source: "Client intake contact form",
+          source:
+            link.kind === "CLIENT"
+              ? "Client intake contact form"
+              : `${intakeKindLabel[link.kind]} intake contact form`,
         },
         select: { id: true },
       });
+    }
+
+    // Non-client intakes (witnesses, opposing parties, etc.) run their own per-link
+    // conversation and attach what they share to this same matter on submission.
+    const hasAccumulated =
+      accumulated.facts.length > 0 ||
+      accumulated.timeline.length > 0 ||
+      accumulated.witnesses.length > 0 ||
+      accumulated.damages.length > 0;
+    if (hasAccumulated) {
+      await applyFactsIntakeSuggestion(link.caseId, toFactsSuggestion(accumulated));
+    }
+
+    if (isWitnessIntakeKind(link.kind)) {
+      const witnessName = link.clientName?.trim() || link.label?.trim();
+      if (witnessName) {
+        const existingWitness = await prisma.witness.findFirst({
+          where: { caseId: link.caseId, name: witnessName },
+          select: { id: true },
+        });
+        if (!existingWitness) {
+          await prisma.witness.create({
+            data: {
+              caseId: link.caseId,
+              name: witnessName,
+              contact:
+                [link.clientEmail?.trim(), link.clientPhone?.trim()]
+                  .filter(Boolean)
+                  .join(" · ") || null,
+            },
+            select: { id: true },
+          });
+        }
+      }
     }
 
     scheduleAttorneyIntakeCompleted({

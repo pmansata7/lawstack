@@ -18,6 +18,7 @@ import {
 } from "@/lib/adaptive-intake/stream-adaptive-completion";
 import { resolveAdaptiveTurnState } from "@/lib/adaptive-intake/resolve-turn-state";
 import { buildIntakeTranscript } from "@/lib/client-intake/transcript";
+import type { ClientIntakeKindValue } from "@/lib/client-intake/intake-kind";
 
 type SessionMessage = { role: "user" | "assistant" | "system"; content: string };
 
@@ -36,6 +37,7 @@ export async function runAdaptiveIntakeTurn(
   options?: {
     getProvider?: (organizationId: string) => Promise<IAiProvider>;
     streamCallbacks?: AdaptiveStreamCallbacks;
+    intakeKind?: ClientIntakeKindValue;
   },
 ) {
   const [caseData, session, provider] = await Promise.all([
@@ -120,7 +122,10 @@ export async function runAdaptiveIntakeTurn(
   const promptMessages: ChatMessage[] = [
     {
       role: "system",
-      content: buildAdaptiveIntakeSystemPrompt(caseData.partyRole),
+      content: buildAdaptiveIntakeSystemPrompt(
+        caseData.partyRole,
+        options?.intakeKind ?? "CLIENT",
+      ),
     },
     {
       role: "user",

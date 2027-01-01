@@ -55,6 +55,7 @@ export async function sendClientIntakeInviteEmail(params: {
   intakeUrl: string;
   clientName?: string | null;
   caseTitle?: string | null;
+  intakeKindLabel?: string | null;
   attorneyEmail?: string | null;
   expiresAt?: Date | string | null;
   voicePhoneNumber?: string | null;
@@ -71,6 +72,7 @@ export async function sendClientIntakeInviteEmail(params: {
     intakeUrl: params.intakeUrl,
     clientName: params.clientName,
     caseTitle: params.caseTitle,
+    intakeKindLabel: params.intakeKindLabel,
     attorneyEmail: params.attorneyEmail,
     expiresAt: formattedExpiry,
     voicePhoneNumber: params.voicePhoneNumber,

@@ -33,17 +33,25 @@ import {
 } from "@/lib/client-intake/dedupe-helpers";
 import { intakeSourceLabel } from "@/lib/client-intake/inbox-labels";
 import type { SerializedInboxLink } from "@/lib/client-intake/inbox-links";
+import {
+  CLIENT_INTAKE_KINDS,
+  intakeKindLabel,
+  type ClientIntakeKindValue,
+} from "@/lib/client-intake/intake-kind";
 
 export function ClientIntakeSharePanel({
   caseId,
+  caseTitle,
   variant = "card",
 }: {
   caseId?: string;
+  caseTitle?: string | null;
   variant?: "card" | "inline";
 }) {
   const [creating, setCreating] = useState(false);
   const [label, setLabel] = useState("");
   const [clientEmail, setClientEmail] = useState("");
+  const [kind, setKind] = useState<ClientIntakeKindValue>("CLIENT");
   const [expiresInDays, setExpiresInDays] = useState<string>("30");
 
   const [matterLinks, setMatterLinks] = useState<SerializedInboxLink[]>([]);
@@ -227,6 +235,7 @@ export function ClientIntakeSharePanel({
         headers,
         body: JSON.stringify({
           caseId: caseId ?? null,
+          kind,
           label: trimmedName,
           clientEmail: trimmedEmail,
           expiresInDays: expiresInDays === "none" ? null : Number(expiresInDays),
@@ -260,6 +269,7 @@ export function ClientIntakeSharePanel({
 
       setLabel("");
       setClientEmail("");
+      setKind("CLIENT");
       if (data.link?.url) {
         await navigator.clipboard.writeText(data.link.url);
         toast.message(
@@ -285,24 +295,62 @@ export function ClientIntakeSharePanel({
 
   const renderNewInviteForm = (forceNew: boolean) => (
     <>
-      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      {caseId && (
+        <p className="mt-3 text-xs text-ink-600">
+          This intake is linked to{" "}
+          <span className="font-medium text-navy-950">
+            {caseTitle?.trim() || "the same matter"}
+          </span>
+          . You can send separate links to multiple people on the same matter — each
+          person&apos;s responses are added to this case.
+        </p>
+      )}
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="min-w-0 space-y-1.5">
-          <Label htmlFor="client-intake-label">Client name *</Label>
+          <Label>Intake kind</Label>
+          <Select
+            value={kind}
+            onValueChange={(v) =>
+              setKind(
+                v && (CLIENT_INTAKE_KINDS as readonly string[]).includes(v)
+                  ? (v as ClientIntakeKindValue)
+                  : "CLIENT",
+              )
+            }
+          >
+            <SelectTrigger className="w-full" aria-label="Intake kind">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {CLIENT_INTAKE_KINDS.map((option) => (
+                <SelectItem key={option} value={option}>
+                  {intakeKindLabel[option]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="min-w-0 space-y-1.5">
+          <Label htmlFor="client-intake-label">
+            {kind === "CLIENT" ? "Client name *" : "Full name *"}
+          </Label>
           <Input
             id="client-intake-label"
             required
-            placeholder="e.g. Jane Smith"
+            placeholder={kind === "CLIENT" ? "e.g. Jane Smith" : "e.g. Alex Johnson"}
             value={label}
             onChange={(e) => setLabel(e.target.value)}
           />
         </div>
         <div className="min-w-0 space-y-1.5">
-          <Label htmlFor="client-intake-email">Client email *</Label>
+          <Label htmlFor="client-intake-email">
+            {kind === "CLIENT" ? "Client email *" : "Email *"}
+          </Label>
           <Input
             id="client-intake-email"
             type="email"
             required
-            placeholder="client@example.com"
+            placeholder={kind === "CLIENT" ? "client@example.com" : "person@example.com"}
             value={clientEmail}
             onChange={(e) => setClientEmail(e.target.value)}
           />
@@ -337,7 +385,11 @@ export function ClientIntakeSharePanel({
         ) : (
           <Send className="mr-2 h-4 w-4" />
         )}
-        {forceNew ? "Send separate intake invite" : "Send intake invite"}
+        {forceNew
+          ? "Send separate intake invite"
+          : kind === "CLIENT"
+            ? "Send intake invite"
+            : `Send ${intakeKindLabel[kind].toLowerCase()} intake invite`}
       </Button>
     </>
   );
@@ -387,6 +439,7 @@ export function ClientIntakeSharePanel({
                 onClick={() => setSelectedSubmittedId(item.id)}
               >
                 {displayName(item)}
+                {item.kind !== "CLIENT" ? ` · ${intakeKindLabel[item.kind]}` : ""}
               </Button>
             ))}
           </div>
@@ -401,6 +454,9 @@ export function ClientIntakeSharePanel({
                 </span>
                 <Badge variant="outline" className="text-xs font-normal">
                   {intakeSourceLabel[activeSubmitted.source]}
+                </Badge>
+                <Badge variant="outline" className="text-xs font-normal">
+                  {intakeKindLabel[activeSubmitted.kind]}
                 </Badge>
               </div>
               <p className="break-words text-xs text-ink-600">
@@ -536,7 +592,7 @@ export function ClientIntakeSharePanel({
           </h2>
           <p className="text-sm text-ink-600">
             {caseId
-              ? "Email a secure intake invite for this matter. The client does not need a Lawstack login."
+              ? "Email a secure intake invite linked to this matter. Choose the intake kind to send links to the client, witnesses, or anyone else on the case — no Lawstack login needed."
               : "Email an intake invite. When the client submits, Lawstack creates a new matter automatically."}
           </p>
           <Link

@@ -1,4 +1,9 @@
-import { Prisma, type ClientIntakeLinkSource, type PartyRole } from "@prisma/client";
+import {
+  Prisma,
+  type ClientIntakeKind,
+  type ClientIntakeLinkSource,
+  type PartyRole,
+} from "@prisma/client";
 import { caseByIdWhere, type CaseAccessSession } from "@/lib/cases/case-access";
 import { prisma } from "@/lib/prisma";
 import { generateClientIntakeToken } from "@/lib/client-intake/token";
@@ -11,6 +16,7 @@ export type CreateClientIntakeLinkInput = {
   /** Required when caseId is set so matter ACLs are enforced. */
   access?: CaseAccessSession;
   caseId?: string | null;
+  kind?: ClientIntakeKind;
   label?: string | null;
   clientName?: string | null;
   clientEmail?: string | null;
@@ -36,6 +42,7 @@ export async function createClientIntakeLink(input: CreateClientIntakeLinkInput)
   const baseData = {
     organizationId: input.organizationId,
     caseId: input.caseId ?? null,
+    kind: input.kind ?? "CLIENT",
     token,
     label: input.label?.trim() || input.clientName?.trim() || null,
     clientName: input.clientName?.trim() || null,

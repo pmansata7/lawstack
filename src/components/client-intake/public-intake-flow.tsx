@@ -31,6 +31,7 @@ import { PublicIntakeChrome } from "@/components/client-intake/public-intake-chr
 import { PublicIntakeContactForm } from "@/components/client-intake/public-intake-contact-form";
 import { Button } from "@/components/ui/button";
 import { unlockIntakeAudioFromGesture } from "@/lib/client-intake/intake-audio-unlock";
+import { intakeKindLabel } from "@/lib/client-intake/intake-kind";
 import {
   markIntakeTalkFromUserGesture,
   startIntakeListenIfGestured,
@@ -267,6 +268,11 @@ export function PublicIntakeFlow({
               <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ink-500">
                 {contactDisplayName && (
                   <span className="font-medium text-ink-700">For {contactDisplayName}</span>
+                )}
+                {meta.intakeKind && meta.intakeKind !== "CLIENT" && (
+                  <span className="font-medium text-ink-700">
+                    {intakeKindLabel[meta.intakeKind]} intake
+                  </span>
                 )}
                 <span className="inline-flex items-center gap-1">
                   <Lock className="h-3 w-3" aria-hidden />
