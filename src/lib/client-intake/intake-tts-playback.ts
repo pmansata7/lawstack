@@ -1,6 +1,10 @@
 "use client";
 
 import { intakeAccessFetch } from "@/lib/client-intake/intake-access-client";
+import {
+  getIntakeAudioElement,
+  markIntakeAudioUnlocked,
+} from "@/lib/client-intake/intake-audio-unlock";
 
 export type IntakeTtsPrefetch = {
   response: Promise<Response>;
@@ -11,6 +15,30 @@ export type PlayIntakeTtsOptions = {
   prefetched?: IntakeTtsPrefetch | null;
   signal?: AbortSignal;
 };
+
+function getPlaybackAudio(): HTMLAudioElement {
+  return getIntakeAudioElement() ?? new Audio();
+}
+
+function resetAudioElement(audio: HTMLAudioElement): void {
+  audio.pause();
+  audio.muted = false;
+  audio.volume = 1;
+}
+
+function clearAudioSource(audio: HTMLAudioElement, expectedUrl: string): void {
+  audio.onended = null;
+  audio.onerror = null;
+  if (audio.src === expectedUrl) {
+    audio.pause();
+    audio.removeAttribute("src");
+    try {
+      audio.load();
+    } catch {
+      // Ignore load errors on a cleared element.
+    }
+  }
+}
 
 export function prefetchIntakeTts(token: string, text: string): IntakeTtsPrefetch {
   const controller = new AbortController();
@@ -102,22 +130,37 @@ async function playIntakeTtsStream(
   }
 
   if (signal?.aborted) return "played";
-  if (!res.ok || !res.body) return "retry_buffered";
+  if (!res.ok || !res.body) {
+    // TTS is not configured or access is gone: both endpoints will fail, so skip
+    // the extra buffered request and let the caller fall back to speech synthesis.
+    if (res.status === 503 || res.status === 401 || res.status === 403) return "failed";
+    return "retry_buffered";
+  }
 
   try {
     if (typeof MediaSource !== "undefined" && MediaSource.isTypeSupported("audio/mpeg")) {
-      await playMpegWithMediaSource(res.body, signal);
-      return "played";
+      try {
+        await playMpegWithMediaSource(res.body, signal);
+        return "played";
+      } catch {
+        if (signal?.aborted) return "played";
+        return "retry_buffered";
+      }
     }
 
     const blob = await res.blob();
     if (signal?.aborted) return "played";
-    if (blob.size === 0) return "failed";
-    await playAudioBlob(blob, signal);
-    return "played";
+    if (blob.size === 0) return "retry_buffered";
+    try {
+      await playAudioBlob(blob, signal);
+      return "played";
+    } catch {
+      if (signal?.aborted) return "played";
+      return "retry_buffered";
+    }
   } catch {
     if (signal?.aborted) return "played";
-    return "failed";
+    return "retry_buffered";
   }
 }
 
@@ -136,43 +179,56 @@ async function playIntakeTtsBuffered(
   if (!res.ok) return false;
   const blob = await res.blob();
   if (signal?.aborted) return true;
+  if (blob.size === 0) return false;
   await playAudioBlob(blob, signal);
   return true;
 }
 
 function playAudioBlob(blob: Blob, signal?: AbortSignal): Promise<void> {
   const url = URL.createObjectURL(blob);
-  const audio = new Audio(url);
+  const audio = getPlaybackAudio();
 
   return new Promise((resolve, reject) => {
+    let settled = false;
+
     const cleanup = () => {
       signal?.removeEventListener("abort", onAbort);
+      clearAudioSource(audio, url);
       URL.revokeObjectURL(url);
     };
-    const onAbort = () => {
-      audio.pause();
-      audio.src = "";
+    const finish = () => {
+      if (settled) return;
+      settled = true;
       cleanup();
       resolve();
     };
+    const fail = (err: unknown) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(err instanceof Error ? err : new Error("playback failed"));
+    };
+    const onAbort = () => finish();
+
     if (signal?.aborted) {
-      onAbort();
+      finish();
       return;
     }
     signal?.addEventListener("abort", onAbort, { once: true });
 
-    audio.onended = () => {
-      cleanup();
-      resolve();
-    };
-    audio.onerror = () => {
-      cleanup();
-      reject(new Error("playback failed"));
-    };
-    void audio.play().catch((err) => {
-      cleanup();
-      reject(err);
-    });
+    audio.onended = () => finish();
+    audio.onerror = () => fail(new Error("playback failed"));
+    resetAudioElement(audio);
+    audio.src = url;
+
+    const playPromise = audio.play();
+    if (playPromise) {
+      void playPromise
+        .then(() => markIntakeAudioUnlocked())
+        .catch((err) => fail(err));
+    } else {
+      markIntakeAudioUnlocked();
+    }
   });
 }
 
@@ -186,43 +242,62 @@ async function playMpegWithMediaSource(
 ): Promise<void> {
   const mediaSource = new MediaSource();
   const objectUrl = URL.createObjectURL(mediaSource);
-  const audio = new Audio(objectUrl);
+  const audio = getPlaybackAudio();
 
-  let settled = false;
+  let cleanedUp = false;
   let playPromise: Promise<void> | null = null;
+  let abortListener: (() => void) | null = null;
+
+  const cleanup = () => {
+    if (cleanedUp) return;
+    cleanedUp = true;
+    if (abortListener) signal?.removeEventListener("abort", abortListener);
+    abortListener = null;
+    if (mediaSource.readyState === "open") {
+      try {
+        mediaSource.endOfStream();
+      } catch {
+        // SourceBuffer may still be updating; the element is being torn down anyway.
+      }
+    }
+    clearAudioSource(audio, objectUrl);
+    URL.revokeObjectURL(objectUrl);
+  };
 
   const playbackDone = new Promise<void>((resolve, reject) => {
-    const onAbort = () => {
-      if (settled) return;
-      settled = true;
-      audio.pause();
-      audio.src = "";
-      resolve();
-    };
+    const onAbort = () => resolve();
+    abortListener = onAbort;
     if (signal?.aborted) {
-      onAbort();
+      resolve();
       return;
     }
     signal?.addEventListener("abort", onAbort, { once: true });
 
     audio.onended = () => {
-      if (settled) return;
-      settled = true;
       signal?.removeEventListener("abort", onAbort);
+      abortListener = null;
       resolve();
     };
     audio.onerror = () => {
-      if (settled) return;
-      settled = true;
       signal?.removeEventListener("abort", onAbort);
+      abortListener = null;
       reject(new Error("playback failed"));
     };
   });
+  // Prevent unhandled rejections when playPromise rejects before playbackDone is awaited.
+  void playbackDone.catch(() => {});
 
   const sourceOpen = new Promise<SourceBuffer>((resolve, reject) => {
+    const onAbort = () => reject(new Error("Playback interrupted"));
+    if (signal?.aborted) {
+      reject(new Error("Playback interrupted"));
+      return;
+    }
+    signal?.addEventListener("abort", onAbort, { once: true });
     mediaSource.addEventListener(
       "sourceopen",
       () => {
+        signal?.removeEventListener("abort", onAbort);
         try {
           resolve(mediaSource.addSourceBuffer("audio/mpeg"));
         } catch (e) {
@@ -231,19 +306,30 @@ async function playMpegWithMediaSource(
       },
       { once: true },
     );
-    mediaSource.addEventListener("error", () => reject(new Error("MediaSource failed")), {
-      once: true,
-    });
+    mediaSource.addEventListener(
+      "error",
+      () => {
+        signal?.removeEventListener("abort", onAbort);
+        reject(new Error("MediaSource failed"));
+      },
+      { once: true },
+    );
   });
 
   const startPlaybackOnce = () => {
     if (playPromise || signal?.aborted) return;
     playPromise = audio.play();
-    // Avoid unhandled rejection if play() rejects while appending; awaited below.
-    playPromise.catch(() => {});
+    if (playPromise) {
+      void playPromise.then(() => markIntakeAudioUnlocked()).catch(() => {});
+    } else {
+      markIntakeAudioUnlocked();
+    }
   };
 
   try {
+    resetAudioElement(audio);
+    audio.src = objectUrl;
+
     const sourceBuffer = await sourceOpen;
     if (signal?.aborted) return;
 
@@ -251,7 +337,11 @@ async function playMpegWithMediaSource(
     if (signal?.aborted) return;
 
     if (mediaSource.readyState === "open") {
-      mediaSource.endOfStream();
+      try {
+        mediaSource.endOfStream();
+      } catch {
+        // Ignore — playback can still complete with buffered data.
+      }
     }
 
     startPlaybackOnce();
@@ -260,9 +350,7 @@ async function playMpegWithMediaSource(
     }
     await playbackDone;
   } finally {
-    audio.pause();
-    audio.src = "";
-    URL.revokeObjectURL(objectUrl);
+    cleanup();
   }
 }
 
@@ -276,6 +364,7 @@ async function appendStreamToSourceBuffer(
   const queue: Uint8Array[] = [];
   let pumping = false;
   let notifiedFirstChunk = false;
+  let appendError: Error | null = null;
 
   const onAbort = () => {
     void reader.cancel().catch(() => {});
@@ -290,7 +379,13 @@ async function appendStreamToSourceBuffer(
       pumping = false;
       return;
     }
-    sourceBuffer.appendBuffer(new Uint8Array(chunk));
+    try {
+      sourceBuffer.appendBuffer(new Uint8Array(chunk));
+    } catch (error) {
+      pumping = false;
+      appendError = error instanceof Error ? error : new Error("Could not buffer audio");
+      void reader.cancel().catch(() => {});
+    }
   };
 
   const onUpdateEnd = () => {
@@ -306,15 +401,16 @@ async function appendStreamToSourceBuffer(
 
   try {
     for (;;) {
-      if (signal?.aborted) break;
+      if (signal?.aborted || appendError) break;
       const { done, value } = await reader.read();
-      if (done || signal?.aborted) break;
+      if (done || signal?.aborted || appendError) break;
       if (value?.byteLength) {
         queue.push(value);
         pump();
       }
     }
 
+    if (appendError) throw appendError;
     if (!signal?.aborted) {
       await waitForSourceBufferIdle(sourceBuffer, queue, signal);
     }

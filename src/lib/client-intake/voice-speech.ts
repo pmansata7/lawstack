@@ -53,6 +53,78 @@ function assistantMessageIncludesQuestion(assistant: string, prompt: string): bo
   );
 }
 
+/** True when the text about to be read aloud already asks this question. */
+export function intakeSpeechIncludesQuestion(text: string, prompt: string): boolean {
+  return assistantMessageIncludesQuestion(text, prompt);
+}
+
+/**
+ * Text the browser Talk panel should read aloud after a turn. Guarantees the
+ * next question is spoken even when the model's shorter spokenMessage only
+ * contains an acknowledgement.
+ */
+export function resolveIntakeTurnSpeechForWeb(input: {
+  assistantMessage?: string | null;
+  spokenMessage?: string | null;
+  nextQuestion?: ClientIntakeQuestion | null;
+}): string | null {
+  const assistant = input.assistantMessage?.trim() ?? "";
+  const spoken = input.spokenMessage?.trim() ?? "";
+  const base = spoken || assistant;
+  const next = input.nextQuestion ?? null;
+  const questionSpeech = next ? formatQuestionForSpeech(next) : null;
+
+  if (!base) return questionSpeech ?? null;
+  if (next && questionSpeech && !assistantMessageIncludesQuestion(base, next.prompt)) {
+    return `${base} ${questionSpeech}`;
+  }
+  return base;
+}
+
+/**
+ * Splits long text into sentence-sized chunks for speech synthesis. Chrome's
+ * speechSynthesis cuts off utterances around 15 seconds, so speaking short
+ * chunks sequentially keeps long replies from being truncated.
+ */
+export function splitTextForSpeech(text: string, maxChars = 180): string[] {
+  const normalized = text.replace(/\s+/g, " ").trim();
+  if (!normalized) return [];
+  if (normalized.length <= maxChars) return [normalized];
+
+  const sentences = normalized.split(/(?<=[.!?])\s+/).filter(Boolean);
+  const pieces: string[] = [];
+  for (const sentence of sentences) {
+    if (sentence.length <= maxChars) {
+      pieces.push(sentence);
+      continue;
+    }
+    let rest = sentence;
+    while (rest.length > maxChars) {
+      let cut = rest.lastIndexOf(" ", maxChars);
+      if (cut < Math.floor(maxChars * 0.4)) cut = maxChars;
+      pieces.push(rest.slice(0, cut).trim());
+      rest = rest.slice(cut).trim();
+    }
+    if (rest) pieces.push(rest);
+  }
+
+  const chunks: string[] = [];
+  let current = "";
+  for (const piece of pieces) {
+    if (!piece) continue;
+    if (!current) {
+      current = piece;
+    } else if (`${current} ${piece}`.length <= maxChars) {
+      current = `${current} ${piece}`;
+    } else {
+      chunks.push(current);
+      current = piece;
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks.length > 0 ? chunks : [normalized];
+}
+
 /** Text for Twilio `<Say>` after a non-complete public intake turn. */
 export function resolveIntakeTurnSpeechForTwilio(input: {
   assistantMessage?: string | null;

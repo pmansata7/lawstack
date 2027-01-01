@@ -20,8 +20,9 @@ export type ListeningVadConfig = {
 export const DEFAULT_LISTENING_VAD_CONFIG: ListeningVadConfig = {
   speechThreshold: 0.024,
   silenceThreshold: 0.015,
-  minSpeechMs: 220,
-  silenceDurationMs: 1250,
+  minSpeechMs: 200,
+  // Stop shortly after the speaker finishes so the reply is processed immediately.
+  silenceDurationMs: 800,
   maxDurationMs: 90_000,
 };
 
@@ -107,6 +108,17 @@ export const DEFAULT_BARGE_IN_CONFIG: BargeInConfig = {
   graceMs: 400,
   threshold: 0.055,
   holdMs: 220,
+};
+
+/**
+ * Stricter barge-in settings for the live Talk panel. A longer grace window and
+ * higher sustained-energy threshold keep the agent's own TTS audio (and room
+ * noise) from falsely interrupting playback and cutting the agent off.
+ */
+export const VOICE_PANEL_BARGE_IN_CONFIG: BargeInConfig = {
+  graceMs: 1500,
+  threshold: 0.14,
+  holdMs: 350,
 };
 
 export type BargeInState = {

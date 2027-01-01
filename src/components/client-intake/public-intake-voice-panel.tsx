@@ -16,18 +16,23 @@ import {
   formatQuestionForSpeech,
   intakeCompleteSpeech,
   intakeOpeningSpeech,
+  intakeSpeechIncludesQuestion,
+  resolveIntakeTurnSpeechForWeb,
+  splitTextForSpeech,
 } from "@/lib/client-intake/voice-speech";
 import {
   playIntakeTts,
   prefetchIntakeTtsPlayback,
   type IntakeTtsPrefetch,
 } from "@/lib/client-intake/intake-tts-playback";
+import { unlockIntakeAudioFromGesture } from "@/lib/client-intake/intake-audio-unlock";
 import {
   consumeIntakeTalkFromUserGesture,
   registerIntakeListenStarter,
   unregisterIntakeListenStarter,
 } from "@/lib/client-intake/intake-talk-gesture";
 import {
+  VOICE_PANEL_BARGE_IN_CONFIG,
   computeRmsEnergy,
   createBargeInState,
   createListeningVadState,
@@ -91,12 +96,11 @@ function speechForTurn(result: {
   spokenMessage?: string | null;
   nextQuestions: IntakeQuestion[];
 }): string | null {
-  const spoken = result.spokenMessage?.trim();
-  if (spoken) return spoken;
-  const assistant = result.assistantMessage?.trim();
-  if (assistant) return assistant;
-  if (result.nextQuestions[0]) return formatQuestionForSpeech(result.nextQuestions[0]);
-  return null;
+  return resolveIntakeTurnSpeechForWeb({
+    assistantMessage: result.assistantMessage,
+    spokenMessage: result.spokenMessage,
+    nextQuestion: result.nextQuestions[0] ?? null,
+  });
 }
 
 export function PublicIntakeVoicePanel({
@@ -162,8 +166,15 @@ export function PublicIntakeVoicePanel({
   const turnGenerationRef = useRef(0);
   const runListenRef = useRef<() => void>(() => {});
   const interruptAndListenRef = useRef<() => void>(() => {});
+  const startTalkRef = useRef<() => void>(() => {});
   const pendingVoiceSttPathRef = useRef<"browser" | "whisper">("whisper");
   const ttsPrefetchRef = useRef<{ text: string; prefetch: IntakeTtsPrefetch } | null>(null);
+  const earlySpeechRef = useRef<{
+    turnGen: number;
+    text: string;
+    promise: Promise<boolean>;
+  } | null>(null);
+  const browserUtterancesRef = useRef<SpeechSynthesisUtterance[]>([]);
   const voiceTurnInFlightRef = useRef(false);
 
   const clearVadTimer = useCallback(() => {
@@ -212,6 +223,26 @@ export function PublicIntakeVoicePanel({
       return { stream: existing, analyser: analyserRef.current };
     }
 
+    // Create/resume the AudioContext synchronously so the Talk tap gesture can unlock it
+    // before awaiting microphone permission.
+    let ctx = audioContextRef.current;
+    if (!ctx) {
+      try {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtx) {
+          ctx = new AudioCtx();
+          audioContextRef.current = ctx;
+        }
+      } catch {
+        ctx = null;
+      }
+    }
+    if (ctx && ctx.state === "suspended") {
+      void ctx.resume().catch(() => {});
+    }
+
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: true,
@@ -221,24 +252,19 @@ export function PublicIntakeVoicePanel({
     });
     mediaStreamRef.current = stream;
 
-    let analyser: AnalyserNode | null = null;
+    let analyser: AnalyserNode | null = analyserRef.current;
     try {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtx) {
-        const ctx = new AudioCtx();
+      if (ctx && !analyser) {
         const source = ctx.createMediaStreamSource(stream);
         const node = ctx.createAnalyser();
         node.fftSize = 1024;
         node.smoothingTimeConstant = 0.25;
         source.connect(node);
-        audioContextRef.current = ctx;
         analyserRef.current = node;
         analyser = node;
       }
     } catch {
-      analyser = null;
+      analyser = analyserRef.current;
     }
 
     return { stream, analyser };
@@ -251,6 +277,7 @@ export function PublicIntakeVoicePanel({
     playbackAbortRef.current = null;
     ttsPrefetchRef.current?.prefetch.abort();
     ttsPrefetchRef.current = null;
+    browserUtterancesRef.current = [];
     if (typeof window !== "undefined") {
       window.speechSynthesis?.cancel();
     }
@@ -263,27 +290,140 @@ export function PublicIntakeVoicePanel({
         resolve();
         return;
       }
-      if (!window.speechSynthesis) {
+      const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
+      if (!synth) {
         reject(new Error("No speech synthesis"));
         return;
       }
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      const onAbort = () => {
-        window.speechSynthesis.cancel();
+      const chunks = splitTextForSpeech(text);
+      if (chunks.length === 0) {
         resolve();
+        return;
+      }
+
+      synth.cancel();
+      browserUtterancesRef.current = [];
+      let index = 0;
+      let settled = false;
+      let begun = false;
+      let startTimer: ReturnType<typeof setTimeout> | null = null;
+      let voicesTimer: ReturnType<typeof setTimeout> | null = null;
+
+      const clearTimers = () => {
+        if (startTimer) {
+          clearTimeout(startTimer);
+          startTimer = null;
+        }
+        if (voicesTimer) {
+          clearTimeout(voicesTimer);
+          voicesTimer = null;
+        }
+      };
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener("abort", onAbort);
+        clearTimers();
+        browserUtterancesRef.current = [];
+        resolve();
+      };
+      const fail = () => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener("abort", onAbort);
+        clearTimers();
+        browserUtterancesRef.current = [];
+        reject(new Error("speech failed"));
+      };
+      const onAbort = () => {
+        synth.cancel();
+        finish();
       };
       signal.addEventListener("abort", onAbort, { once: true });
-      utterance.onend = () => {
-        signal.removeEventListener("abort", onAbort);
-        resolve();
+
+      const pickVoice = () => {
+        const voices = synth.getVoices?.() ?? [];
+        return (
+          voices.find(
+            (voice) => voice.default && voice.lang?.toLowerCase().startsWith("en"),
+          ) ??
+          voices.find((voice) => voice.lang?.toLowerCase().startsWith("en-us")) ??
+          voices.find((voice) => voice.lang?.toLowerCase().startsWith("en")) ??
+          null
+        );
       };
-      utterance.onerror = () => {
-        signal.removeEventListener("abort", onAbort);
-        if (signal.aborted) resolve();
-        else reject(new Error("speech failed"));
+
+      const speakNext = () => {
+        if (settled || signal.aborted) return;
+        if (index >= chunks.length) {
+          finish();
+          return;
+        }
+        const utterance = new SpeechSynthesisUtterance(chunks[index]);
+        index += 1;
+        utterance.lang = "en-US";
+        utterance.rate = 1.02;
+        const voice = pickVoice();
+        if (voice) utterance.voice = voice;
+        // Keep a reference until playback finishes: Chrome garbage-collects
+        // unreferenced utterances, which cuts speech off mid-sentence.
+        browserUtterancesRef.current.push(utterance);
+
+        let started = false;
+        const clearStartTimer = () => {
+          if (startTimer) {
+            clearTimeout(startTimer);
+            startTimer = null;
+          }
+        };
+        utterance.onstart = () => {
+          started = true;
+          clearStartTimer();
+        };
+        utterance.onend = () => {
+          clearStartTimer();
+          speakNext();
+        };
+        utterance.onerror = (event) => {
+          clearStartTimer();
+          const code = (event as { error?: string }).error;
+          if (code === "interrupted" || code === "canceled") {
+            finish();
+            return;
+          }
+          fail();
+        };
+
+        startTimer = setTimeout(() => {
+          if (!settled && !started && !synth.speaking && !synth.pending) {
+            fail();
+          }
+        }, 4000);
+
+        try {
+          synth.speak(utterance);
+        } catch {
+          fail();
+        }
       };
-      window.speechSynthesis.speak(utterance);
+
+      const begin = () => {
+        if (settled || begun) return;
+        begun = true;
+        if (voicesTimer) {
+          clearTimeout(voicesTimer);
+          voicesTimer = null;
+        }
+        speakNext();
+      };
+
+      if ((synth.getVoices?.() ?? []).length === 0) {
+        // Chrome populates voices asynchronously; wait briefly instead of speaking silently.
+        synth.addEventListener?.("voiceschanged", begin, { once: true });
+        voicesTimer = setTimeout(begin, 600);
+      } else {
+        begin();
+      }
     });
   }, []);
 
@@ -609,6 +749,7 @@ export function PublicIntakeVoicePanel({
     if (complete) return;
     turnGenerationRef.current += 1;
     voiceTurnInFlightRef.current = false;
+    earlySpeechRef.current = null;
     stopPlayback();
     transcribeAbortRef.current?.abort();
     setTranscribing(false);
@@ -630,15 +771,48 @@ export function PublicIntakeVoicePanel({
     stopPlayback,
   ]);
 
+  const promptSpeechText = useCallback(() => {
+    if (questions[0]) return formatQuestionForSpeech(questions[0]);
+    const transcript = meta.transcript ?? [];
+    for (let i = transcript.length - 1; i >= 0; i -= 1) {
+      const entry = transcript[i];
+      if (entry?.role === "assistant" && entry.text?.trim()) {
+        return entry.text.trim();
+      }
+    }
+    const hasPending =
+      questions.length > 0 || (meta.pendingQuestions?.length ?? 0) > 0;
+    return intakeOpeningSpeech(meta.firmName, hasPending);
+  }, [meta.firmName, meta.pendingQuestions?.length, meta.transcript, questions]);
+
+  /**
+   * Entering Talk mode reads the current/opening question aloud first, then opens the
+   * mic automatically. Starts inside the Talk tap gesture so audio + mic unlock cleanly.
+   */
+  const startTalkFromGesture = useCallback(() => {
+    if (complete) return;
+    unlockIntakeAudioFromGesture();
+    void ensureEchoCancelledMic().catch(() => {});
+    const gen = turnGenerationRef.current;
+    const text = promptSpeechText();
+    void (async () => {
+      await speak(text);
+      if (turnGenerationRef.current === gen && !complete) {
+        runListenRef.current();
+      }
+    })();
+  }, [complete, ensureEchoCancelledMic, promptSpeechText, speak]);
+
   useLayoutEffect(() => {
     runListenRef.current = runListen;
     interruptAndListenRef.current = interruptAndListen;
-  }, [interruptAndListen, runListen]);
+    startTalkRef.current = startTalkFromGesture;
+  }, [interruptAndListen, runListen, startTalkFromGesture]);
 
   useLayoutEffect(() => {
     if (!voiceInputAvailable) return;
     registerIntakeListenStarter(() => {
-      runListenRef.current();
+      startTalkRef.current();
     });
     return () => unregisterIntakeListenStarter();
   }, [voiceInputAvailable]);
@@ -646,7 +820,7 @@ export function PublicIntakeVoicePanel({
   useEffect(() => {
     if (complete || !voiceInputAvailable) return;
     if (consumeIntakeTalkFromUserGesture()) {
-      runListenRef.current();
+      startTalkRef.current();
     }
   }, [complete, voiceInputAvailable]);
 
@@ -664,7 +838,12 @@ export function PublicIntakeVoicePanel({
     bargeInTimerRef.current = setInterval(() => {
       analyser.getByteTimeDomainData(samples);
       const rms = computeRmsEnergy(samples);
-      const next = stepBargeInDetector(state, rms, Date.now());
+      const next = stepBargeInDetector(
+        state,
+        rms,
+        Date.now(),
+        VOICE_PANEL_BARGE_IN_CONFIG,
+      );
       state = next.state;
       if (next.triggered) {
         clearBargeInTimer();
@@ -726,12 +905,20 @@ export function PublicIntakeVoicePanel({
     const onAssistantDone = (streamedAssistantText: string) => {
       if (turnGenerationRef.current !== turnGen) return;
       const candidate = streamedAssistantText.trim();
-      if (!candidate || !meta.voice?.ttsAvailable) return;
+      if (!candidate) return;
       ttsPrefetchRef.current?.prefetch.abort();
-      const prefetch = prefetchIntakeTtsPlayback(token, candidate);
-      if (prefetch) {
-        ttsPrefetchRef.current = { text: candidate, prefetch };
+      ttsPrefetchRef.current = null;
+      let prefetch: IntakeTtsPrefetch | null = null;
+      if (meta.voice?.ttsAvailable) {
+        prefetch = prefetchIntakeTtsPlayback(token, candidate);
+        if (prefetch) {
+          ttsPrefetchRef.current = { text: candidate, prefetch };
+        }
       }
+      // Read the reply aloud the moment it finishes streaming, while the rest of the
+      // structured turn (follow-up questions/coverage) finishes on the server.
+      const promise = speak(candidate, { prefetched: prefetch });
+      earlySpeechRef.current = { turnGen, text: candidate, promise };
     };
 
     const turnPayload = {
@@ -759,6 +946,8 @@ export function PublicIntakeVoicePanel({
         ttsPrefetchRef.current = null;
         if (turnGenerationRef.current === turnGen) {
           voiceTurnInFlightRef.current = false;
+          earlySpeechRef.current = null;
+          stopPlayback();
         }
         if (isAbortError(err)) return;
         return;
@@ -770,31 +959,41 @@ export function PublicIntakeVoicePanel({
       } else {
         ttsPrefetchRef.current?.prefetch.abort();
         ttsPrefetchRef.current = null;
+        earlySpeechRef.current = null;
         return;
       }
 
+      const early =
+        earlySpeechRef.current?.turnGen === turnGen ? earlySpeechRef.current : null;
+      earlySpeechRef.current = null;
+      ttsPrefetchRef.current = null;
+
       if (result.complete) {
-        ttsPrefetchRef.current?.prefetch.abort();
-        ttsPrefetchRef.current = null;
-        await speak(intakeCompleteSpeech());
+        if (early) {
+          await early.promise.catch(() => false);
+        } else {
+          await speak(intakeCompleteSpeech());
+        }
         return;
       }
 
       const line = speechForTurn(result);
-      let prefetch: IntakeTtsPrefetch | null = null;
-      if (line && ttsPrefetchRef.current?.text === line) {
-        prefetch = ttsPrefetchRef.current.prefetch;
-      } else if (line && meta.voice?.ttsAvailable) {
-        ttsPrefetchRef.current?.prefetch.abort();
-        prefetch = prefetchIntakeTtsPlayback(token, line);
+      if (early) {
+        await early.promise.catch(() => false);
+        if (turnGenerationRef.current !== turnGen) return;
+        const nextQuestion = result.nextQuestions[0];
+        if (
+          nextQuestion &&
+          !intakeSpeechIncludesQuestion(early.text, nextQuestion.prompt)
+        ) {
+          // The streamed acknowledgement did not include the follow-up question.
+          await speak(formatQuestionForSpeech(nextQuestion));
+        }
+      } else if (line) {
+        await speak(line);
       }
-      ttsPrefetchRef.current = null;
 
-      let finishedUninterrupted = true;
-      if (line) {
-        finishedUninterrupted = await speak(line, { prefetched: prefetch });
-      }
-      if (finishedUninterrupted && turnGenerationRef.current === turnGen && !result.complete) {
+      if (turnGenerationRef.current === turnGen && !result.complete) {
         runListenRef.current();
       }
     })();
@@ -804,6 +1003,7 @@ export function PublicIntakeVoicePanel({
     onSubmitTurn,
     questions,
     speak,
+    stopPlayback,
     submitting,
     transcribing,
     token,
@@ -840,18 +1040,19 @@ export function PublicIntakeVoicePanel({
           speaking={speaking}
           busy={submitting || transcribing}
           complete={complete}
-          onListen={runListen}
-          onInterrupt={interruptAndListen}
+          onListen={() => {
+            unlockIntakeAudioFromGesture();
+            runListen();
+          }}
+          onInterrupt={() => {
+            unlockIntakeAudioFromGesture();
+            interruptAndListen();
+          }}
           onStopListen={() => stopListening()}
           onRepeat={() => {
+            unlockIntakeAudioFromGesture();
             stopPlayback();
-            const text = questions[0]
-              ? formatQuestionForSpeech(questions[0])
-              : intakeOpeningSpeech(
-                  meta.firmName,
-                  (meta.pendingQuestions?.length ?? 0) > 0,
-                );
-            void speak(text);
+            void speak(promptSpeechText());
           }}
         />
       </div>

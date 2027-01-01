@@ -103,6 +103,18 @@ export function PublicIntakeFlow({
     adjustTextareaHeight();
   }, [draft, adjustTextareaHeight]);
 
+  useEffect(() => {
+    const unlock = () => unlockIntakeAudioFromGesture();
+    window.addEventListener("pointerdown", unlock, { capture: true, passive: true });
+    window.addEventListener("keydown", unlock, { capture: true });
+    window.addEventListener("touchstart", unlock, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener("pointerdown", unlock, { capture: true });
+      window.removeEventListener("keydown", unlock, { capture: true });
+      window.removeEventListener("touchstart", unlock, { capture: true });
+    };
+  }, []);
+
   const contactComplete = Boolean(meta?.contactComplete);
   const showContactStep =
     Boolean(meta) && !complete && (!contactComplete || editingContact);
