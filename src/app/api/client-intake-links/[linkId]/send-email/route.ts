@@ -16,6 +16,7 @@ import { logAnalyticsEvent } from "@/lib/analytics/log-event";
 import { firmVisibleClientIntakeLinksWhere } from "@/lib/client-intake/inbox-links";
 import { sendClientIntakeInviteEmail } from "@/lib/email/senders";
 import { intakeKindLabel } from "@/lib/client-intake/intake-kind";
+import { formatCaseCaptionTitle } from "@/lib/legal/case-caption";
 
 const sendInviteSchema = z.object({
   email: z.string().trim().email("Enter a valid client email address."),
@@ -61,7 +62,14 @@ export async function POST(
       revokedAt: true,
       expiresAt: true,
       organization: { select: { name: true } },
-      case: { select: { title: true } },
+      case: {
+        select: {
+          title: true,
+          plaintiff: true,
+          defendant: true,
+          opposingParty: true,
+        },
+      },
     },
   });
 
@@ -113,7 +121,7 @@ export async function POST(
     firmName: link.organization.name,
     intakeUrl,
     clientName: parsed.data.clientName ?? link.clientName ?? link.label,
-    caseTitle: link.case?.title ?? null,
+    caseTitle: link.case ? formatCaseCaptionTitle(link.case) : null,
     intakeKindLabel: link.kind !== "CLIENT" ? intakeKindLabel[link.kind] : null,
     attorneyEmail: session.email,
     expiresAt: nextExpiresAt,

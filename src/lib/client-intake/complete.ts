@@ -213,20 +213,23 @@ export async function finalizeClientIntakeLink(
         : [];
     const partyRole = (usablePrefill?.partyRole ?? link.partyRole) as PartyRole;
     const clientName = link.clientName?.trim() || null;
-    const caption = usablePrefill
-      ? resolveCaseIntakeCaption({
-          title: usablePrefill.title,
-          plaintiff: usablePrefill.plaintiff,
-          defendant: usablePrefill.defendant,
-          opposingParty: usablePrefill.opposingParty,
-          clientName,
-          partyRole,
-        })
-      : null;
+    const existingCase = await prisma.case.findUnique({
+      where: { id: link.caseId },
+      select: { title: true, plaintiff: true, defendant: true, opposingParty: true },
+    });
+    const caption = resolveCaseIntakeCaption({
+      title: usablePrefill?.title?.trim() || existingCase?.title,
+      plaintiff: usablePrefill?.plaintiff?.trim() || existingCase?.plaintiff,
+      defendant: usablePrefill?.defendant?.trim() || existingCase?.defendant,
+      opposingParty:
+        usablePrefill?.opposingParty?.trim() || existingCase?.opposingParty,
+      clientName,
+      partyRole,
+    });
     const resolvedPlaintiff =
-      caption?.plaintiff || (partyRole === "PLAINTIFF" ? clientName : null);
+      caption.plaintiff || (partyRole === "PLAINTIFF" ? clientName : null);
     const resolvedDefendant =
-      caption?.defendant || (partyRole === "DEFENDANT" ? clientName : null);
+      caption.defendant || (partyRole === "DEFENDANT" ? clientName : null);
 
     const hasAccumulated =
       Boolean(contactFact) ||
@@ -262,39 +265,39 @@ export async function finalizeClientIntakeLink(
         : undefined;
 
     const [updatedCase] = await Promise.all([
-      usablePrefill
-        ? prisma.case.update({
-            where: { id: link.caseId },
-            data: {
-              title: caption!.title,
-              courtType: usablePrefill.courtType,
-              jurisdiction: jurisdiction!,
-              courtName: usablePrefill.courtName || null,
-              caseNumber: usablePrefill.caseNumber || null,
-              plaintiff: resolvedPlaintiff,
-              defendant: resolvedDefendant,
-              opposingParty: usablePrefill.opposingParty || null,
-              partyRole,
-              guidedSmallClaims: usablePrefill.courtType === "SMALL_CLAIMS",
-              ...(claims.length > 0
-                ? {
-                    claims: {
-                      deleteMany: {},
-                      create: claims.map((claim) => ({
-                        claimType: claim.claimType,
-                        jurisdiction: claim.jurisdiction,
-                        elements: claim.elements,
-                      })),
-                    },
-                  }
-                : {}),
-            },
-            select: { id: true, title: true },
-          })
-        : prisma.case.findUnique({
-            where: { id: link.caseId },
-            select: { id: true, title: true },
-          }),
+      prisma.case.update({
+        where: { id: link.caseId },
+        data: {
+          title: caption.title,
+          plaintiff: resolvedPlaintiff,
+          defendant: resolvedDefendant,
+          opposingParty:
+            caption.opposingParty || usablePrefill?.opposingParty || null,
+          ...(usablePrefill
+            ? {
+                courtType: usablePrefill.courtType,
+                jurisdiction: jurisdiction!,
+                courtName: usablePrefill.courtName || null,
+                caseNumber: usablePrefill.caseNumber || null,
+                partyRole,
+                guidedSmallClaims: usablePrefill.courtType === "SMALL_CLAIMS",
+                ...(claims.length > 0
+                  ? {
+                      claims: {
+                        deleteMany: {},
+                        create: claims.map((claim) => ({
+                          claimType: claim.claimType,
+                          jurisdiction: claim.jurisdiction,
+                          elements: claim.elements,
+                        })),
+                      },
+                    }
+                  : {}),
+              }
+            : {}),
+        },
+        select: { id: true, title: true },
+      }),
       hasAccumulated
         ? applyFactsIntakeSuggestion(
             link.caseId,
@@ -441,7 +444,7 @@ export async function finalizeClientIntakeLink(
     caseNumber: prefill.caseNumber || null,
     plaintiff: resolvedPlaintiff,
     defendant: resolvedDefendant,
-    opposingParty: prefill.opposingParty || null,
+    opposingParty: caption.opposingParty || prefill.opposingParty || null,
     partyRole,
     guidedSmallClaims: prefill.courtType === "SMALL_CLAIMS",
     claims,

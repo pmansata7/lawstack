@@ -89,7 +89,11 @@ export function normalizeCaseIntake(
     caseNumber: str("caseNumber"),
     plaintiff: caption.plaintiff,
     defendant: caption.defendant,
-    opposingParty: caption.opposingParty || caption.defendant,
+    opposingParty:
+      caption.opposingParty ||
+      (options?.partyRole === "DEFENDANT"
+        ? caption.plaintiff
+        : caption.defendant),
     claimTypes,
     notes: str("notes"),
   };
