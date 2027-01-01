@@ -12,6 +12,17 @@ let unlocking = false;
 let audioElement: HTMLAudioElement | null = null;
 let silentWavDataUri: string | null = null;
 
+type IntakeAudioGlobal = typeof globalThis & {
+  __lawstackIntakeAudioElement?: HTMLAudioElement | null;
+  __lawstackIntakeAudioUnlocked?: boolean;
+  __lawstackIntakeAudioUnlocking?: boolean;
+};
+
+function audioGlobal(): IntakeAudioGlobal | null {
+  if (typeof window === "undefined") return null;
+  return window as unknown as IntakeAudioGlobal;
+}
+
 function buildSilentWavDataUri(): string {
   if (silentWavDataUri) return silentWavDataUri;
 
@@ -53,7 +64,13 @@ function buildSilentWavDataUri(): string {
 /** Returns the shared, DOM-attached audio element used for all intake playback. */
 export function getIntakeAudioElement(): HTMLAudioElement | null {
   if (typeof window === "undefined" || typeof document === "undefined") return null;
-  if (audioElement && audioElement.isConnected) return audioElement;
+  const g = audioGlobal();
+  const shared = audioElement ?? g?.__lawstackIntakeAudioElement ?? null;
+  if (shared && shared.isConnected) {
+    audioElement = shared;
+    if (g) g.__lawstackIntakeAudioElement = shared;
+    return shared;
+  }
 
   const el = document.createElement("audio");
   el.setAttribute("playsinline", "");
@@ -68,19 +85,30 @@ export function getIntakeAudioElement(): HTMLAudioElement | null {
   el.style.pointerEvents = "none";
   document.body.appendChild(el);
   audioElement = el;
+  if (g) g.__lawstackIntakeAudioElement = el;
   return el;
+}
+
+function isAudioUnlocked(): boolean {
+  return unlocked || Boolean(audioGlobal()?.__lawstackIntakeAudioUnlocked);
+}
+
+function isAudioUnlocking(): boolean {
+  return unlocking || Boolean(audioGlobal()?.__lawstackIntakeAudioUnlocking);
 }
 
 export function markIntakeAudioUnlocked(): void {
   unlocked = true;
+  const g = audioGlobal();
+  if (g) g.__lawstackIntakeAudioUnlocked = true;
 }
 
 export function isIntakeAudioUnlocked(): boolean {
-  return unlocked;
+  return isAudioUnlocked();
 }
 
 export function unlockIntakeAudioFromGesture(): void {
-  if (typeof window === "undefined" || unlocked || unlocking) return;
+  if (typeof window === "undefined" || isAudioUnlocked() || isAudioUnlocking()) return;
   const audio = getIntakeAudioElement();
   if (!audio) return;
 
@@ -90,35 +118,40 @@ export function unlockIntakeAudioFromGesture(): void {
     (audio.src && audio.src.startsWith("blob:")) ||
     (!audio.paused && audio.currentTime > 0)
   ) {
-    unlocked = true;
+    markIntakeAudioUnlocked();
     return;
   }
 
   unlocking = true;
+  const g = audioGlobal();
+  if (g) g.__lawstackIntakeAudioUnlocking = true;
+  const finishUnlock = () => {
+    unlocking = false;
+    if (g) g.__lawstackIntakeAudioUnlocking = false;
+  };
   try {
     audio.pause();
+    audio.muted = false;
     audio.src = buildSilentWavDataUri();
     audio.volume = 0.01;
     const playPromise = audio.play();
     if (playPromise) {
       void playPromise
         .then(() => {
-          unlocked = true;
+          markIntakeAudioUnlocked();
           audio.volume = 1;
         })
         .catch(() => {
           audio.volume = 1;
         })
-        .finally(() => {
-          unlocking = false;
-        });
+        .finally(finishUnlock);
     } else {
-      unlocked = true;
+      markIntakeAudioUnlocked();
       audio.volume = 1;
-      unlocking = false;
+      finishUnlock();
     }
   } catch {
     audio.volume = 1;
-    unlocking = false;
+    finishUnlock();
   }
 }

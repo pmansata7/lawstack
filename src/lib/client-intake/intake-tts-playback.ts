@@ -46,8 +46,11 @@ export function stopIntakeAudioPlayback(): void {
   if (!audio) return;
   audio.onended = null;
   audio.onerror = null;
+  // Mute before pausing so any browser buffered-audio tail is silent immediately.
+  audio.muted = true;
   audio.pause();
   audio.removeAttribute("src");
+  audio.srcObject = null;
   try {
     audio.load();
   } catch {

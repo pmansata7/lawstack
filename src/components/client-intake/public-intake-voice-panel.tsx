@@ -92,6 +92,40 @@ function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
 }
 
+/**
+ * Stops browser speech synthesis across implementations. Some browsers leave an
+ * utterance speaking (or stuck paused) unless pause/cancel/resume are all called;
+ * a zero-volume utterance flushes Chrome's queue.
+ */
+function cancelBrowserSpeech(): void {
+  if (typeof window === "undefined") return;
+  const synth = window.speechSynthesis;
+  if (!synth) return;
+  try {
+    synth.pause();
+  } catch {
+    // Ignore unsupported pause.
+  }
+  try {
+    synth.cancel();
+  } catch {
+    // Ignore cancel errors.
+  }
+  try {
+    synth.resume();
+  } catch {
+    // Ignore resume errors.
+  }
+  try {
+    const flush = new SpeechSynthesisUtterance("");
+    flush.volume = 0;
+    synth.speak(flush);
+    synth.cancel();
+  } catch {
+    // Ignore flush errors.
+  }
+}
+
 function speechForTurn(result: {
   assistantMessage?: string | null;
   spokenMessage?: string | null;
@@ -159,6 +193,8 @@ export function PublicIntakeVoicePanel({
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
+  const micSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const micSinkRef = useRef<GainNode | null>(null);
   const vadTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const bargeInTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const transcribeAbortRef = useRef<AbortController | null>(null);
@@ -203,6 +239,18 @@ export function PublicIntakeVoicePanel({
   const releaseMicResources = useCallback(() => {
     clearVadTimer();
     clearBargeInTimer();
+    try {
+      micSourceRef.current?.disconnect();
+    } catch {
+      // Already disconnected.
+    }
+    try {
+      micSinkRef.current?.disconnect();
+    } catch {
+      // Already disconnected.
+    }
+    micSourceRef.current = null;
+    micSinkRef.current = null;
     mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
     mediaStreamRef.current = null;
     analyserRef.current = null;
@@ -222,13 +270,37 @@ export function PublicIntakeVoicePanel({
     stream: MediaStream;
     analyser: AnalyserNode | null;
   }> => {
+    const attachAnalyser = (ctx: AudioContext, stream: MediaStream): AnalyserNode | null => {
+      if (analyserRef.current) return analyserRef.current;
+      try {
+        const source = ctx.createMediaStreamSource(stream);
+        const node = ctx.createAnalyser();
+        node.fftSize = 1024;
+        node.smoothingTimeConstant = 0.25;
+        // Route through a zero-gain sink so every browser keeps pulling the graph
+        // (required for analyser data to update) without echoing the mic.
+        const silentSink = ctx.createGain();
+        silentSink.gain.value = 0;
+        source.connect(node);
+        node.connect(silentSink);
+        silentSink.connect(ctx.destination);
+        micSourceRef.current = source;
+        micSinkRef.current = silentSink;
+        analyserRef.current = node;
+        return node;
+      } catch {
+        return analyserRef.current;
+      }
+    };
+
     const existing = mediaStreamRef.current;
     if (existing && existing.getAudioTracks().some((t) => t.readyState === "live")) {
       const ctx = audioContextRef.current;
       if (ctx && ctx.state === "suspended") {
         void ctx.resume().catch(() => {});
       }
-      return { stream: existing, analyser: analyserRef.current };
+      const analyser = ctx ? attachAnalyser(ctx, existing) : analyserRef.current;
+      return { stream: existing, analyser };
     }
 
     // Create/resume the AudioContext synchronously so the Talk tap gesture can unlock it
@@ -259,23 +331,20 @@ export function PublicIntakeVoicePanel({
       },
     });
     mediaStreamRef.current = stream;
-
-    let analyser: AnalyserNode | null = analyserRef.current;
-    try {
-      if (ctx && !analyser) {
-        const source = ctx.createMediaStreamSource(stream);
-        const node = ctx.createAnalyser();
-        node.fftSize = 1024;
-        node.smoothingTimeConstant = 0.25;
-        source.connect(node);
-        analyserRef.current = node;
-        analyser = node;
-      }
-    } catch {
-      analyser = analyserRef.current;
-    }
+    const analyser = ctx ? attachAnalyser(ctx, stream) : analyserRef.current;
 
     return { stream, analyser };
+  }, []);
+
+  const muteBrowserUtterances = useCallback(() => {
+    for (const utterance of browserUtterancesRef.current) {
+      try {
+        utterance.volume = 0;
+      } catch {
+        // Ignore if the browser disallows mutating an active utterance.
+      }
+    }
+    browserUtterancesRef.current = [];
   }, []);
 
   const stopPlayback = useCallback(() => {
@@ -285,13 +354,11 @@ export function PublicIntakeVoicePanel({
     playbackAbortRef.current = null;
     ttsPrefetchRef.current?.prefetch.abort();
     ttsPrefetchRef.current = null;
-    browserUtterancesRef.current = [];
+    muteBrowserUtterances();
     stopIntakeAudioPlayback();
-    if (typeof window !== "undefined") {
-      window.speechSynthesis?.cancel();
-    }
+    cancelBrowserSpeech();
     setSpeaking(false);
-  }, [clearBargeInTimer]);
+  }, [clearBargeInTimer, muteBrowserUtterances]);
 
   const speakBrowser = useCallback((text: string, signal: AbortSignal): Promise<void> => {
     return new Promise((resolve, reject) => {
@@ -345,8 +412,15 @@ export function PublicIntakeVoicePanel({
         reject(new Error("speech failed"));
       };
       const onAbort = () => {
-        synth.cancel();
-        finish();
+        if (settled) return;
+        // Mark settled before cancelling so an `onend` fired by cancel() cannot
+        // schedule the next chunk.
+        settled = true;
+        signal.removeEventListener("abort", onAbort);
+        clearTimers();
+        browserUtterancesRef.current = [];
+        cancelBrowserSpeech();
+        resolve();
       };
       signal.addEventListener("abort", onAbort, { once: true });
 
@@ -546,12 +620,12 @@ export function PublicIntakeVoicePanel({
       transcribeAbortRef.current?.abort();
       playbackAbortRef.current?.abort();
       ttsPrefetchRef.current?.prefetch.abort();
+      muteBrowserUtterances();
+      stopIntakeAudioPlayback();
+      cancelBrowserSpeech();
       releaseMicResources();
-      if (typeof window !== "undefined") {
-        window.speechSynthesis?.cancel();
-      }
     };
-  }, [releaseMicResources]);
+  }, [muteBrowserUtterances, releaseMicResources]);
 
   const transcribeBlob = useCallback(
     async (blob: Blob, mimeType: string) => {
@@ -886,8 +960,15 @@ export function PublicIntakeVoicePanel({
     const samples = new Uint8Array(1024);
     let state = createBargeInState(Date.now());
     let armedAnalyser: AnalyserNode | null = null;
+    let lastResumeAttempt = 0;
+    const baselineSamples: number[] = [];
 
     bargeInTimerRef.current = setInterval(() => {
+      const ctx = audioContextRef.current;
+      if (ctx && ctx.state === "suspended" && Date.now() - lastResumeAttempt > 500) {
+        lastResumeAttempt = Date.now();
+        void ctx.resume().catch(() => {});
+      }
       const analyser = analyserRef.current;
       if (!analyser) return;
       if (analyser !== armedAnalyser) {
@@ -896,12 +977,21 @@ export function PublicIntakeVoicePanel({
       }
       analyser.getByteTimeDomainData(samples);
       const rms = computeRmsEnergy(samples);
-      const next = stepBargeInDetector(
-        state,
-        rms,
-        Date.now(),
-        VOICE_PANEL_BARGE_IN_CONFIG,
+      // Track the recent ambient/echo floor so a quiet mic still interrupts easily
+      // while leaked TTS playback doesn't cut the agent off.
+      baselineSamples.push(rms);
+      if (baselineSamples.length > 6) baselineSamples.shift();
+      const baseline =
+        baselineSamples.reduce((sum, value) => sum + value, 0) /
+        Math.max(1, baselineSamples.length);
+      const adaptiveThreshold = Math.max(
+        VOICE_PANEL_BARGE_IN_CONFIG.threshold,
+        Math.min(0.12, baseline * 1.8 + 0.01),
       );
+      const next = stepBargeInDetector(state, rms, Date.now(), {
+        ...VOICE_PANEL_BARGE_IN_CONFIG,
+        threshold: adaptiveThreshold,
+      });
       state = next.state;
       if (next.triggered) {
         clearBargeInTimer();

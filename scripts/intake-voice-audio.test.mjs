@@ -103,10 +103,13 @@ describe("browser speech chunking", () => {
 describe("voice response timing and playback wiring", () => {
   it("stops listening promptly and keeps hands-free barge-in responsive", () => {
     assert.ok(DEFAULT_LISTENING_VAD_CONFIG.silenceDurationMs <= 1000);
-    assert.ok(VOICE_PANEL_BARGE_IN_CONFIG.graceMs <= 600);
-    assert.ok(VOICE_PANEL_BARGE_IN_CONFIG.threshold <= 0.08);
-    assert.ok(VOICE_PANEL_BARGE_IN_CONFIG.holdMs <= 300);
+    assert.ok(VOICE_PANEL_BARGE_IN_CONFIG.graceMs <= 350);
+    assert.ok(VOICE_PANEL_BARGE_IN_CONFIG.threshold <= 0.03);
+    assert.ok(VOICE_PANEL_BARGE_IN_CONFIG.holdMs <= 250);
     assert.ok(VOICE_PANEL_BARGE_IN_CONFIG.threshold <= DEFAULT_BARGE_IN_CONFIG.threshold);
+    assert.ok(
+      VOICE_PANEL_BARGE_IN_CONFIG.threshold <= DEFAULT_LISTENING_VAD_CONFIG.speechThreshold + 0.01,
+    );
   });
 
   it("reads the current question on Talk entry and starts speaking as soon as the reply streams", () => {
@@ -124,6 +127,12 @@ describe("voice response timing and playback wiring", () => {
     assert.match(panel, /stopListening\(\{ discard: true \}\)/);
     assert.match(panel, /Read the reply aloud the moment it finishes streaming/);
     assert.match(panel, /armedAnalyser/);
+    assert.match(panel, /silentSink\.connect\(ctx\.destination\)/);
+    assert.match(panel, /baselineSamples/);
+    assert.match(panel, /adaptiveThreshold/);
+    assert.match(panel, /cancelBrowserSpeech/);
+    assert.match(panel, /muteBrowserUtterances/);
+    assert.match(panel, /utterance\.volume = 0/);
 
     const flow = read("src/components/client-intake/public-intake-flow.tsx");
     assert.match(flow, /unlockIntakeAudioFromGesture\(\)/);
@@ -135,11 +144,14 @@ describe("voice response timing and playback wiring", () => {
     assert.match(unlock, /document\.createElement\("audio"\)/);
     assert.match(unlock, /playsinline/);
     assert.match(unlock, /getIntakeAudioElement/);
+    assert.match(unlock, /__lawstackIntakeAudioElement/);
 
     const playback = read("src/lib/client-intake/intake-tts-playback.ts");
     assert.match(playback, /getIntakeAudioElement/);
     assert.match(playback, /markIntakeAudioUnlocked/);
     assert.match(playback, /stopIntakeAudioPlayback/);
+    assert.match(playback, /audio\.muted = true/);
+    assert.match(playback, /audio\.srcObject = null/);
     assert.match(playback, /"retry_buffered"/);
     assert.match(playback, /audio\.src = objectUrl/);
   });

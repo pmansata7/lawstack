@@ -116,9 +116,11 @@ export const DEFAULT_BARGE_IN_CONFIG: BargeInConfig = {
  * of TTS playback self-triggering.
  */
 export const VOICE_PANEL_BARGE_IN_CONFIG: BargeInConfig = {
-  graceMs: 400,
-  threshold: 0.05,
-  holdMs: 220,
+  graceMs: 250,
+  // Match the listening VAD speech threshold so any voice level that can send
+  // an answer also interrupts the agent when spoken over it.
+  threshold: 0.024,
+  holdMs: 180,
 };
 
 export type BargeInState = {
