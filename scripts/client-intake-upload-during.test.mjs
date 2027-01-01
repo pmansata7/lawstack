@@ -6,6 +6,7 @@ import {
   hiddenClientIntakeUploadMatterCaseWhere,
   isHiddenClientIntakeUploadMatter,
 } from "../src/lib/client-intake/intake-upload-matter-policy.ts";
+import { clientIntakeLinkCanOfferDocumentUpload } from "../src/lib/client-intake/document-upload-policy.ts";
 import {
   shouldDeleteExpiredPublicIntake,
   shouldSendPublicIntakeExpiryWarning,
@@ -77,6 +78,62 @@ describe("client intake upload during active intake", () => {
       }),
       false,
     );
+  });
+
+  it("offers document upload during intake once contact details are saved", () => {
+    const base = {
+      caseId: null,
+      status: "IN_PROGRESS",
+      revokedAt: null,
+      expiresAt: new Date(Date.now() + 86_400_000),
+      clientName: "Jane Smith",
+      clientEmail: "jane@example.com",
+      clientPhone: "555-0100",
+    };
+    assert.equal(clientIntakeLinkCanOfferDocumentUpload(base), true);
+    assert.equal(
+      clientIntakeLinkCanOfferDocumentUpload({ ...base, clientPhone: null }),
+      false,
+      "contact details are required before uploads can be accepted",
+    );
+    assert.equal(
+      clientIntakeLinkCanOfferDocumentUpload({ ...base, caseId: "case_1" }),
+      true,
+    );
+    assert.equal(
+      clientIntakeLinkCanOfferDocumentUpload({ ...base, revokedAt: new Date() }),
+      false,
+    );
+    assert.equal(
+      clientIntakeLinkCanOfferDocumentUpload({
+        ...base,
+        expiresAt: new Date(Date.now() - 1000),
+      }),
+      false,
+    );
+    assert.equal(
+      clientIntakeLinkCanOfferDocumentUpload({
+        ...base,
+        status: "COMPLETED",
+      }),
+      false,
+      "a completed link without a matter cannot accept uploads",
+    );
+    assert.equal(clientIntakeLinkCanOfferDocumentUpload(null), false);
+  });
+
+  it("provisions uploads on public meta load and keeps provisioned intakes on their own thread", () => {
+    const service = read("src/lib/client-intake/service.ts");
+    assert.match(service, /getPublicIntakeMeta[\s\S]*ensureClientIntakeUploadMatter/);
+    assert.match(service, /clientIntakeLinkCanOfferDocumentUpload/);
+    assert.match(service, /shouldUseCaseLinkedIntakeSession/);
+    assert.match(service, /link\.uploadMatterProvisionedAt/);
+    assert.match(service, /linkMessages\.length > 0 \? linkMessages : sessionMessages/);
+
+    const complete = read("src/lib/client-intake/complete.ts");
+    assert.match(complete, /usablePrefill/);
+    assert.match(complete, /linkMessages\.length > 0 \? linkMessages : sessionMessages/);
+    assert.match(complete, /ensureWitnessRecordForIntake/);
   });
 
   it("provisions an upload matter after contact save and on evidence upload", () => {

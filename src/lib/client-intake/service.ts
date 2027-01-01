@@ -33,7 +33,7 @@ import {
   getPublicVoiceIntakeConfig,
   twilioIntakeWebhookUrl,
 } from "@/lib/client-intake/voice-config";
-import { clientIntakeLinkAllowsDocumentUpload } from "@/lib/client-intake/document-upload-policy";
+import { clientIntakeLinkCanOfferDocumentUpload } from "@/lib/client-intake/document-upload-policy";
 import { ensureClientIntakeUploadMatter } from "@/lib/client-intake/intake-upload-matter";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/admin";
 import { buildIntakeTranscript } from "@/lib/client-intake/transcript";
@@ -103,6 +103,27 @@ function parsePrefillFromCaseContent(
   };
 }
 
+async function shouldUseCaseLinkedIntakeSession(link: ClientIntakeLink): Promise<boolean> {
+  if (!link.caseId) return false;
+  if (usesStandaloneConversation(link.kind)) return false;
+  if (!link.uploadMatterProvisionedAt) return true;
+
+  // Links with an upload matter auto-provisioned mid-intake keep their own per-link
+  // conversation so the provisional case can be finalized from link.prefill. If this
+  // link was already talking on the shared case session (older in-flight intakes),
+  // continue there instead of starting a second conversation.
+  if (link.prefill) return false;
+  if (Array.isArray(link.intakeMessages) && link.intakeMessages.length > 0) {
+    return false;
+  }
+  const session = await prisma.intakeSession.findUnique({
+    where: { caseId: link.caseId },
+    select: { messages: true },
+  });
+  const messages = Array.isArray(session?.messages) ? session.messages : [];
+  return messages.length > 0;
+}
+
 export async function runClientIntakeTurn(
   link: ClientIntakeLink,
   input: { narrative?: string; answer?: { questionId: string; answer: string } },
@@ -111,7 +132,7 @@ export async function runClientIntakeTurn(
     schedulePostTask?: (task: () => Promise<void> | void) => void;
   },
 ) {
-  if (link.caseId && !usesStandaloneConversation(link.kind)) {
+  if (link.caseId && (await shouldUseCaseLinkedIntakeSession(link))) {
     const result = await runAdaptiveIntakeTurn(link.caseId, link.organizationId, input, {
       getProvider: () => resolvePlatformClientIntakeProvider(),
       streamCallbacks: options?.streamCallbacks,
@@ -619,34 +640,49 @@ export async function savePublicIntakeContact(
 }
 
 export async function getPublicIntakeMeta(link: ClientIntakeLink) {
+  let effectiveLink = link;
+  if (
+    !link.caseId &&
+    link.status !== "COMPLETED" &&
+    hasRequiredClientContact(link)
+  ) {
+    const provisioned = await ensureClientIntakeUploadMatter(link);
+    if (provisioned.ok) effectiveLink = provisioned.link;
+  }
+
   const [withPin, voice, intakeAvailable, org, matter, intakeSession, uploadedRows] =
     await Promise.all([
-      ensureClientIntakeVoicePin(link),
+      ensureClientIntakeVoicePin(effectiveLink),
       getPublicVoiceIntakeConfig(),
       isPlatformClientIntakeAiConfigured(),
       prisma.organization.findUnique({
-        where: { id: link.organizationId },
+        where: { id: effectiveLink.organizationId },
         select: { name: true },
       }),
-      link.caseId
+      effectiveLink.caseId
         ? prisma.case.findUnique({
-            where: { id: link.caseId },
+            where: { id: effectiveLink.caseId },
             select: { title: true },
           })
         : Promise.resolve(null),
-      link.caseId
+      effectiveLink.caseId
         ? prisma.intakeSession.findUnique({
-            where: { caseId: link.caseId },
-            select: { messages: true },
+            where: { caseId: effectiveLink.caseId },
+            select: {
+              messages: true,
+              pendingQuestions: true,
+              coverage: true,
+              phase: true,
+            },
           })
         : Promise.resolve(null),
-      link.caseId
+      effectiveLink.caseId
         ? prisma.evidence.findMany({
             where: {
-              caseId: link.caseId,
+              caseId: effectiveLink.caseId,
               metadata: {
                 path: ["clientIntakeLinkId"],
-                equals: link.id,
+                equals: effectiveLink.id,
               },
             },
             orderBy: { createdAt: "desc" },
@@ -656,15 +692,27 @@ export async function getPublicIntakeMeta(link: ClientIntakeLink) {
         : Promise.resolve([]),
     ]);
 
-  const caseTitle = matter?.title ?? null;
+  const isProvisionalUploadMatter =
+    Boolean(withPin.uploadMatterProvisionedAt) && withPin.status !== "COMPLETED";
+  const caseTitle = isProvisionalUploadMatter ? null : (matter?.title ?? null);
 
   const documentUploadEnabled =
-    clientIntakeLinkAllowsDocumentUpload(withPin) && isSupabaseAdminConfigured();
+    isSupabaseAdminConfigured() && clientIntakeLinkCanOfferDocumentUpload(withPin);
 
-  let transcriptMessages = (withPin.intakeMessages as ClientIntakeSessionMessage[]) ?? [];
-  if (intakeSession?.messages) {
-    transcriptMessages = intakeSession.messages as ClientIntakeSessionMessage[];
-  }
+  const linkMessages = (withPin.intakeMessages as ClientIntakeSessionMessage[]) ?? [];
+  const sessionMessages =
+    (intakeSession?.messages as ClientIntakeSessionMessage[] | undefined) ?? [];
+  const transcriptMessages = linkMessages.length > 0 ? linkMessages : sessionMessages;
+  const useSessionState = linkMessages.length === 0 && Boolean(intakeSession);
+  const pendingQuestions = useSessionState
+    ? ((intakeSession?.pendingQuestions as ClientIntakeQuestion[]) ?? [])
+    : ((withPin.intakePendingQuestions as ClientIntakeQuestion[]) ?? []);
+  const coverage = useSessionState
+    ? ((intakeSession?.coverage as { answeredQuestionIds?: string[] } | null) ?? null)
+    : ((withPin.intakeCoverage as { answeredQuestionIds?: string[] } | null) ?? null);
+  const intakePhase = useSessionState
+    ? intakeSession?.phase || withPin.intakePhase
+    : withPin.intakePhase;
 
   return {
     firmName: org?.name ?? "Your law firm",
@@ -679,26 +727,21 @@ export async function getPublicIntakeMeta(link: ClientIntakeLink) {
     clientPhone: withPin.clientPhone ?? null,
     contactComplete: hasRequiredClientContact(withPin),
     status: withPin.status,
-    phase: withPin.intakePhase,
+    phase: intakePhase,
     partyRole: withPin.partyRole,
-    complete: withPin.status === "COMPLETED" || withPin.intakePhase === "complete",
+    complete: withPin.status === "COMPLETED" || intakePhase === "complete",
     completedAt: withPin.completedAt?.toISOString() ?? null,
     uploadedDocuments: uploadedRows.map((row) => ({
       id: row.id,
       title: row.title,
       createdAt: row.createdAt.toISOString(),
     })),
-    pendingQuestions:
-      (withPin.intakePendingQuestions as ClientIntakeQuestion[]) ?? [],
+    pendingQuestions,
     evidenceNeeds: (withPin.evidenceNeeds as EvidenceNeed[]) ?? [],
     progress:
-      withPin.intakePhase === "complete"
+      intakePhase === "complete"
         ? 100
-        : computeProgress(
-            withPin.intakeCoverage as { answeredQuestionIds?: string[] } | null,
-            ((withPin.intakePendingQuestions as ClientIntakeQuestion[]) ?? []).length,
-            false,
-          ),
+        : computeProgress(coverage, pendingQuestions.length, false),
     intakeAvailable,
     transcript: buildIntakeTranscript(transcriptMessages),
     voice: voice.phoneEnabled

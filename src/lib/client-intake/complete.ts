@@ -171,6 +171,28 @@ function scheduleAttorneyIntakeCompleted(
   }
 }
 
+async function ensureWitnessRecordForIntake(link: ClientIntakeLink) {
+  if (!link.caseId || !isWitnessIntakeKind(link.kind)) return;
+  const witnessName = link.clientName?.trim() || link.label?.trim();
+  if (!witnessName) return;
+  const existingWitness = await prisma.witness.findFirst({
+    where: { caseId: link.caseId, name: witnessName },
+    select: { id: true },
+  });
+  if (existingWitness) return;
+  await prisma.witness.create({
+    data: {
+      caseId: link.caseId,
+      name: witnessName,
+      contact:
+        [link.clientEmail?.trim(), link.clientPhone?.trim()]
+          .filter(Boolean)
+          .join(" · ") || null,
+    },
+    select: { id: true },
+  });
+}
+
 export async function finalizeClientIntakeLink(
   link: ClientIntakeLink,
   evidenceNeeds: EvidenceNeed[],
@@ -181,26 +203,30 @@ export async function finalizeClientIntakeLink(
 
   if (link.caseId && link.uploadMatterProvisionedAt) {
     const prefill = asPrefill(link.prefill);
-    if (!prefill?.title?.trim() || !prefill.jurisdiction) {
-      throw new Error("Intake incomplete — case details missing");
-    }
+    const usablePrefill =
+      prefill && prefill.title?.trim() && prefill.jurisdiction ? prefill : null;
 
-    const jurisdiction = prefill.jurisdiction;
-    const claims = buildClaimsFromPrefill(prefill, jurisdiction);
-    const partyRole = (prefill.partyRole ?? link.partyRole) as PartyRole;
+    const jurisdiction = usablePrefill?.jurisdiction ?? null;
+    const claims =
+      usablePrefill && jurisdiction
+        ? buildClaimsFromPrefill(usablePrefill, jurisdiction)
+        : [];
+    const partyRole = (usablePrefill?.partyRole ?? link.partyRole) as PartyRole;
     const clientName = link.clientName?.trim() || null;
-    const caption = resolveCaseIntakeCaption({
-      title: prefill.title,
-      plaintiff: prefill.plaintiff,
-      defendant: prefill.defendant,
-      opposingParty: prefill.opposingParty,
-      clientName,
-      partyRole,
-    });
+    const caption = usablePrefill
+      ? resolveCaseIntakeCaption({
+          title: usablePrefill.title,
+          plaintiff: usablePrefill.plaintiff,
+          defendant: usablePrefill.defendant,
+          opposingParty: usablePrefill.opposingParty,
+          clientName,
+          partyRole,
+        })
+      : null;
     const resolvedPlaintiff =
-      caption.plaintiff || (partyRole === "PLAINTIFF" ? clientName : null);
+      caption?.plaintiff || (partyRole === "PLAINTIFF" ? clientName : null);
     const resolvedDefendant =
-      caption.defendant || (partyRole === "DEFENDANT" ? clientName : null);
+      caption?.defendant || (partyRole === "DEFENDANT" ? clientName : null);
 
     const hasAccumulated =
       Boolean(contactFact) ||
@@ -211,11 +237,19 @@ export async function finalizeClientIntakeLink(
 
     const sessionRow = await prisma.intakeSession.findUnique({
       where: { caseId: link.caseId },
-      select: { messages: true },
+      select: { messages: true, pendingQuestions: true, coverage: true },
     });
-    const messages =
-      (sessionRow?.messages as ClientIntakeSessionMessage[] | undefined) ??
-      ((link.intakeMessages as ClientIntakeSessionMessage[]) ?? []);
+    const linkMessages = (link.intakeMessages as ClientIntakeSessionMessage[]) ?? [];
+    const sessionMessages =
+      (sessionRow?.messages as ClientIntakeSessionMessage[] | undefined) ?? [];
+    const messages = linkMessages.length > 0 ? linkMessages : sessionMessages;
+    const useLinkState = linkMessages.length > 0 || Boolean(link.prefill);
+    const pendingQuestions = useLinkState
+      ? (link.intakePendingQuestions ?? [])
+      : (sessionRow?.pendingQuestions ?? []);
+    const coverage = useLinkState
+      ? (link.intakeCoverage ?? {})
+      : (sessionRow?.coverage ?? {});
 
     const minCompletedExpiry =
       link.source === "FIRM_PORTAL"
@@ -228,34 +262,39 @@ export async function finalizeClientIntakeLink(
         : undefined;
 
     const [updatedCase] = await Promise.all([
-      prisma.case.update({
-        where: { id: link.caseId },
-        data: {
-          title: caption.title,
-          courtType: prefill.courtType,
-          jurisdiction,
-          courtName: prefill.courtName || null,
-          caseNumber: prefill.caseNumber || null,
-          plaintiff: resolvedPlaintiff,
-          defendant: resolvedDefendant,
-          opposingParty: prefill.opposingParty || null,
-          partyRole,
-          guidedSmallClaims: prefill.courtType === "SMALL_CLAIMS",
-          ...(claims.length > 0
-            ? {
-                claims: {
-                  deleteMany: {},
-                  create: claims.map((claim) => ({
-                    claimType: claim.claimType,
-                    jurisdiction: claim.jurisdiction,
-                    elements: claim.elements,
-                  })),
-                },
-              }
-            : {}),
-        },
-        select: { id: true, title: true },
-      }),
+      usablePrefill
+        ? prisma.case.update({
+            where: { id: link.caseId },
+            data: {
+              title: caption!.title,
+              courtType: usablePrefill.courtType,
+              jurisdiction: jurisdiction!,
+              courtName: usablePrefill.courtName || null,
+              caseNumber: usablePrefill.caseNumber || null,
+              plaintiff: resolvedPlaintiff,
+              defendant: resolvedDefendant,
+              opposingParty: usablePrefill.opposingParty || null,
+              partyRole,
+              guidedSmallClaims: usablePrefill.courtType === "SMALL_CLAIMS",
+              ...(claims.length > 0
+                ? {
+                    claims: {
+                      deleteMany: {},
+                      create: claims.map((claim) => ({
+                        claimType: claim.claimType,
+                        jurisdiction: claim.jurisdiction,
+                        elements: claim.elements,
+                      })),
+                    },
+                  }
+                : {}),
+            },
+            select: { id: true, title: true },
+          })
+        : prisma.case.findUnique({
+            where: { id: link.caseId },
+            select: { id: true, title: true },
+          }),
       hasAccumulated
         ? applyFactsIntakeSuggestion(
             link.caseId,
@@ -267,14 +306,14 @@ export async function finalizeClientIntakeLink(
         create: {
           caseId: link.caseId,
           messages,
-          pendingQuestions: link.intakePendingQuestions ?? [],
-          coverage: link.intakeCoverage ?? {},
+          pendingQuestions,
+          coverage,
           phase: "complete",
         },
         update: {
           messages,
-          pendingQuestions: link.intakePendingQuestions ?? [],
-          coverage: link.intakeCoverage ?? {},
+          pendingQuestions,
+          coverage,
           phase: "complete",
         },
         select: { id: true },
@@ -292,10 +331,13 @@ export async function finalizeClientIntakeLink(
       }),
     ]);
 
+    await ensureWitnessRecordForIntake(link);
+
     scheduleAttorneyIntakeCompleted({
       link,
       caseId: link.caseId,
-      caseTitle: updatedCase?.title ?? caption.title,
+      caseTitle:
+        updatedCase?.title ?? link.clientName ?? link.label ?? "Client Matter",
       accumulated,
       evidenceNeeds,
     });
@@ -353,28 +395,7 @@ export async function finalizeClientIntakeLink(
       await applyFactsIntakeSuggestion(link.caseId, toFactsSuggestion(accumulated));
     }
 
-    if (isWitnessIntakeKind(link.kind)) {
-      const witnessName = link.clientName?.trim() || link.label?.trim();
-      if (witnessName) {
-        const existingWitness = await prisma.witness.findFirst({
-          where: { caseId: link.caseId, name: witnessName },
-          select: { id: true },
-        });
-        if (!existingWitness) {
-          await prisma.witness.create({
-            data: {
-              caseId: link.caseId,
-              name: witnessName,
-              contact:
-                [link.clientEmail?.trim(), link.clientPhone?.trim()]
-                  .filter(Boolean)
-                  .join(" · ") || null,
-            },
-            select: { id: true },
-          });
-        }
-      }
-    }
+    await ensureWitnessRecordForIntake(link);
 
     scheduleAttorneyIntakeCompleted({
       link,
