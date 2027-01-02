@@ -31,11 +31,19 @@ describe("branded public intake layout", () => {
     assert.match(intro, /dark && "!text-white"/);
   });
 
-  it("uses shared intake chrome footer copy", () => {
+  it("uses shared intake chrome footer copy inside full-height paper main", () => {
     const chrome = readFileSync(
       join(root, "src/components/client-intake/public-intake-chrome.tsx"),
       "utf8",
     );
     assert.match(chrome, /Private client intake/);
+    assert.match(chrome, /flex min-h-dvh flex-col/);
+    assert.match(chrome, /flex flex-1 flex-col lg:flex-row/);
+    assert.match(chrome, /<main[^>]*flex flex-1 flex-col bg-paper/);
+    assert.doesNotMatch(chrome, /rounded-t-\[/);
+    assert.ok(
+      chrome.indexOf("Private client intake") < chrome.indexOf("</main>"),
+      "footer must live inside <main> so short mobile screens do not expose a dark bottom void",
+    );
   });
 });
