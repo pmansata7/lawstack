@@ -20,9 +20,9 @@ type GateState =
 type GateAction = "idle" | "sending" | "verifying";
 
 const INPUT_CLASS =
-  "w-full rounded-xl border border-navy-950/15 bg-white px-3.5 py-2.5 text-center text-lg font-semibold tabular-nums tracking-[0.3em] text-navy-950 transition-colors focus:border-navy-950/50 focus:outline-none disabled:opacity-60";
+  "h-12 w-full rounded-lg border border-navy-950/15 bg-paper/60 px-4 text-center font-mono text-xl font-semibold tabular-nums tracking-[0.35em] indent-[0.35em] text-navy-950 placeholder:text-ink-300 transition-[border-color,box-shadow,background-color] focus:border-navy-950/45 focus:bg-white focus:outline-none focus:ring-3 focus:ring-navy-950/10 aria-invalid:border-red-400 aria-invalid:bg-red-50/40 aria-invalid:focus:border-red-500 aria-invalid:focus:ring-red-500/15 disabled:opacity-60";
 const PRIMARY_BUTTON_CLASS =
-  "inline-flex items-center justify-center gap-2 rounded-xl bg-navy-950 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-navy-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-950/40 disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-navy-950 px-5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-navy-900 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-navy-950/25 disabled:cursor-not-allowed disabled:opacity-60";
 
 /**
  * Shown when an intake has been opened before but this tab has no access ticket.
@@ -219,23 +219,44 @@ export function PublicIntakeAccessGate({
               <span className="flex h-12 w-12 items-center justify-center rounded-full bg-navy-950/[0.06] text-navy-950">
                 <Lock className="h-5 w-5" aria-hidden />
               </span>
-              <h1 className="heading-display text-[22px]">
+              <h1 className="heading-display text-balance text-[22px] leading-snug">
                 Confirm it&apos;s you to open this intake
               </h1>
-              <p className="text-[15px] leading-relaxed text-ink-600">
-                {state.codeSent
-                  ? `We emailed a 6-digit code${emailTarget ? ` to ${emailTarget}` : ""}. Enter it below to continue.`
-                  : `This intake was opened earlier. To keep it private, we email a one-time code${
-                      emailTarget ? ` to ${emailTarget}` : ""
-                    } before it can be reopened.`}
+              <p className="text-pretty text-[14.5px] leading-relaxed text-ink-600">
+                {state.codeSent ? (
+                  <>
+                    We emailed a 6-digit code
+                    {emailTarget ? (
+                      <>
+                        {" "}
+                        to <span className="font-medium text-navy-950">{emailTarget}</span>
+                      </>
+                    ) : null}
+                    . Enter it below to continue.
+                  </>
+                ) : (
+                  <>
+                    This intake was opened earlier. To keep it private, we email a one-time code
+                    {emailTarget ? (
+                      <>
+                        {" "}
+                        to <span className="font-medium text-navy-950">{emailTarget}</span>
+                      </>
+                    ) : null}{" "}
+                    before it can be reopened.
+                  </>
+                )}
               </p>
             </div>
 
             {state.codeSent ? (
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-semibold text-navy-950">
+              <div className="space-y-2">
+                <label
+                  htmlFor="intake-access-code"
+                  className="block text-xs font-semibold text-navy-950"
+                >
                   6-digit code
-                </span>
+                </label>
                 <input
                   id="intake-access-code"
                   name="code"
@@ -255,20 +276,28 @@ export function PublicIntakeAccessGate({
                   }}
                   className={INPUT_CLASS}
                 />
-              </label>
-            ) : null}
-
-            {error && (
+                {error && (
+                  <p
+                    id="intake-access-error"
+                    role="alert"
+                    className="rounded-lg border border-red-200/80 bg-red-50/90 px-3.5 py-2 text-center text-[13px] font-medium text-red-700"
+                  >
+                    {error}
+                  </p>
+                )}
+              </div>
+            ) : error ? (
               <p
                 id="intake-access-error"
                 role="alert"
-                className="rounded-xl bg-red-50 px-3.5 py-2.5 text-xs text-red-700"
+                className="rounded-lg border border-red-200/80 bg-red-50/90 px-3.5 py-2.5 text-center text-[13px] font-medium text-red-700"
               >
                 {error}
               </p>
-            )}
+            ) : null}
+
             {state.codeSent && devCode && (
-              <p className="rounded-xl bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
+              <p className="rounded-lg border border-amber-200/80 bg-amber-50 px-3.5 py-2.5 text-center text-xs text-amber-800">
                 Email is not configured on this device, so the code is shown here:{" "}
                 <span className="font-semibold tabular-nums">{devCode}</span>
               </p>
@@ -291,20 +320,20 @@ export function PublicIntakeAccessGate({
             </button>
 
             {state.codeSent && (
-              <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-ink-600">
+              <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs text-ink-500">
                 <span>Codes expire after 10 minutes.</span>
                 <button
                   type="button"
                   disabled={resendIn > 0 || busy}
                   onClick={() => void requestCode()}
-                  className="font-medium text-navy-900 underline underline-offset-2 hover:text-navy-950 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="font-medium text-navy-950 underline decoration-navy-950/30 underline-offset-2 transition-colors hover:decoration-navy-950 disabled:cursor-not-allowed disabled:text-ink-500 disabled:no-underline"
                 >
                   {resendIn > 0 ? `Resend code in ${resendIn}s` : "Resend code"}
                 </button>
               </div>
             )}
 
-            <p className="text-center text-xs leading-relaxed text-ink-500">
+            <p className="border-t border-navy-950/[0.06] pt-4 text-center text-xs leading-relaxed text-ink-500">
               The code goes to the email address on file for this intake. If you can no longer access that
               inbox, contact your attorney for a new link.
             </p>
