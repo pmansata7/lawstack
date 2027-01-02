@@ -200,11 +200,229 @@ describe("SSE abort & voice interrupt wiring", () => {
     const hook = read("src/components/client-intake/use-public-intake.ts");
     const flow = read("src/components/client-intake/public-intake-flow.tsx");
     assert.match(voicePanel, /shouldPreferServerStt/);
-    assert.match(voicePanel, /stepBargeInDetector/);
+    assert.match(voicePanel, /stepAdaptiveBargeIn/);
     assert.match(voicePanel, /stepListeningVad/);
     assert.match(voicePanel, /interruptAndListen/);
     assert.match(voicePanel, /onCancelTurn/);
     assert.match(hook, /cancelTurn/);
     assert.match(flow, /onCancelTurn=\{cancelTurn\}/);
+  });
+
+  it("stops blob and MediaSource TTS immediately on abort without clobbering a subsequent playback", async () => {
+    const { registerHooks } = await import("node:module");
+    const { pathToFileURL } = await import("node:url");
+    const hook = registerHooks({
+      resolve(specifier, context, nextResolve) {
+        if (specifier.startsWith("@/")) {
+          const target = path.join(root, "src", `${specifier.slice(2)}.ts`);
+          return nextResolve(pathToFileURL(target).href, context);
+        }
+        return nextResolve(specifier, context);
+      },
+    });
+
+    const { playIntakeTts, stopIntakeAudioPlayback } = await import(
+      "../src/lib/client-intake/intake-tts-playback.ts"
+    );
+
+    class FakeEventTarget {
+      #listeners = new Map();
+      addEventListener(type, fn, opts) {
+        const list = this.#listeners.get(type) ?? [];
+        list.push({ fn, once: Boolean(opts?.once) });
+        this.#listeners.set(type, list);
+      }
+      removeEventListener(type, fn) {
+        const list = this.#listeners.get(type);
+        if (!list) return;
+        this.#listeners.set(
+          type,
+          list.filter((item) => item.fn !== fn),
+        );
+      }
+      dispatch(type, event = {}) {
+        const list = [...(this.#listeners.get(type) ?? [])];
+        for (const item of list) {
+          if (item.once) this.removeEventListener(type, item.fn);
+          item.fn(event);
+        }
+      }
+      listenerCount(type) {
+        return (this.#listeners.get(type) ?? []).length;
+      }
+    }
+
+    class FakeAudioElement extends FakeEventTarget {
+      src = "";
+      srcObject = null;
+      muted = false;
+      volume = 1;
+      paused = true;
+      currentTime = 0;
+      isConnected = true;
+      preload = "auto";
+      style = {};
+      onended = null;
+      onerror = null;
+      pauseCalls = 0;
+      loadCalls = 0;
+      setAttribute() {}
+      removeAttribute(name) {
+        if (name === "src") this.src = "";
+      }
+      pause() {
+        this.paused = true;
+        this.pauseCalls += 1;
+      }
+      load() {
+        this.loadCalls += 1;
+      }
+      play() {
+        this.paused = false;
+        return Promise.resolve();
+      }
+    }
+
+    class FakeSourceBuffer extends FakeEventTarget {
+      updating = false;
+      aborted = false;
+      appendBuffer() {
+        // Simulate a buffer append that stays updating until aborted (like a slow decoder)
+        this.updating = true;
+      }
+      abort() {
+        this.aborted = true;
+        this.updating = false;
+      }
+    }
+
+    let lastSourceBuffer = null;
+    class FakeMediaSource extends FakeEventTarget {
+      static isTypeSupported(mime) {
+        return mime === "audio/mpeg";
+      }
+      readyState = "open";
+      constructor() {
+        super();
+        setTimeout(() => this.dispatch("sourceopen"), 5);
+      }
+      addSourceBuffer() {
+        lastSourceBuffer = new FakeSourceBuffer();
+        return lastSourceBuffer;
+      }
+      endOfStream() {
+        this.readyState = "ended";
+      }
+    }
+
+    const fakeAudio = new FakeAudioElement();
+    const prevWindow = globalThis.window;
+    const prevDocument = globalThis.document;
+    const prevFetch = globalThis.fetch;
+    const prevMediaSource = globalThis.MediaSource;
+    const prevCreateObjectURL = URL.createObjectURL;
+    const prevRevokeObjectURL = URL.revokeObjectURL;
+
+    let urlCounter = 0;
+    const fakeWindow = {
+      __lawstackIntakeAudioElement: fakeAudio,
+      __lawstackIntakeAudioUnlocked: true,
+    };
+    const fakeDocument = {
+      createElement: () => fakeAudio,
+      body: { appendChild: () => {} },
+    };
+
+    try {
+      globalThis.window = fakeWindow;
+      globalThis.document = fakeDocument;
+      globalThis.MediaSource = undefined;
+      URL.createObjectURL = () => `blob:test-${++urlCounter}`;
+      URL.revokeObjectURL = () => {};
+      globalThis.fetch = async () =>
+        new Response(new Uint8Array([1, 2, 3, 4]), {
+          status: 200,
+          headers: { "Content-Type": "audio/mpeg" },
+        });
+
+      // 1. Start blob playback #1, interrupt via AbortController, verify immediate mute/pause/clear
+      const ac1 = new AbortController();
+      const p1 = playIntakeTts("tok", "First response", { signal: ac1.signal });
+      await new Promise((r) => setTimeout(r, 20));
+      assert.equal(fakeAudio.paused, false);
+      assert.equal(fakeAudio.muted, false);
+      assert.match(fakeAudio.src, /^blob:test-/);
+
+      ac1.abort();
+      assert.equal(fakeAudio.muted, true);
+      assert.equal(fakeAudio.paused, true);
+      assert.equal(fakeAudio.src, "");
+      await p1;
+
+      // 2. Start blob playback #2, call stopIntakeAudioPlayback() directly without aborting signal
+      const ac2 = new AbortController();
+      const p2 = playIntakeTts("tok", "Second response", { signal: ac2.signal });
+      await new Promise((r) => setTimeout(r, 20));
+      assert.equal(fakeAudio.paused, false);
+
+      stopIntakeAudioPlayback();
+      assert.equal(fakeAudio.muted, true);
+      assert.equal(fakeAudio.paused, true);
+      assert.equal(fakeAudio.src, "");
+      await p2;
+
+      // 3. Start playback #3, then supersede it with playback #4 and ensure #4 still ends cleanly
+      const ac3 = new AbortController();
+      const p3 = playIntakeTts("tok", "Third response", { signal: ac3.signal });
+      await new Promise((r) => setTimeout(r, 20));
+      const ac4 = new AbortController();
+      const p4 = playIntakeTts("tok", "Fourth response", { signal: ac4.signal });
+      ac3.abort();
+      await p3;
+      await new Promise((r) => setTimeout(r, 20));
+      assert.equal(fakeAudio.paused, false);
+      assert.equal(fakeAudio.listenerCount("ended"), 1);
+      fakeAudio.dispatch("ended");
+      await p4;
+
+      // 4. MediaSource playback aborted while SourceBuffer is still updating must settle immediately (not hang 30s)
+      globalThis.MediaSource = FakeMediaSource;
+      const ac5 = new AbortController();
+      const started = Date.now();
+      const p5 = playIntakeTts("tok", "Streaming response", { signal: ac5.signal });
+      await new Promise((r) => setTimeout(r, 25));
+      assert.ok(lastSourceBuffer && lastSourceBuffer.updating);
+
+      ac5.abort();
+      await p5;
+      assert.ok(Date.now() - started < 1000, "MediaSource abort should settle immediately");
+      assert.equal(fakeAudio.muted, true);
+      assert.equal(fakeAudio.paused, true);
+      assert.equal(fakeAudio.src, "");
+      assert.equal(lastSourceBuffer.aborted, true);
+
+      // 5. Direct stopIntakeAudioPlayback() without aborting signal also settles MediaSource immediately
+      const ac6 = new AbortController();
+      const started6 = Date.now();
+      const p6 = playIntakeTts("tok", "Streaming response 2", { signal: ac6.signal });
+      await new Promise((r) => setTimeout(r, 25));
+      assert.ok(lastSourceBuffer && lastSourceBuffer.updating);
+
+      stopIntakeAudioPlayback();
+      await p6;
+      assert.ok(Date.now() - started6 < 1000, "direct stopIntakeAudioPlayback should settle MediaSource");
+      assert.equal(fakeAudio.muted, true);
+      assert.equal(fakeAudio.paused, true);
+      assert.equal(fakeAudio.src, "");
+      assert.equal(lastSourceBuffer.aborted, true);
+    } finally {
+      hook.deregister();
+      globalThis.window = prevWindow;
+      globalThis.document = prevDocument;
+      globalThis.fetch = prevFetch;
+      globalThis.MediaSource = prevMediaSource;
+      URL.createObjectURL = prevCreateObjectURL;
+      URL.revokeObjectURL = prevRevokeObjectURL;
+    }
   });
 });

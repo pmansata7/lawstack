@@ -160,6 +160,100 @@ export function stepBargeInDetector(
   };
 }
 
+export type AdaptiveBargeInState = BargeInState & {
+  /** Smoothed ambient / speaker-echo RMS floor tracked only outside speech bursts. */
+  baselineRms: number;
+};
+
+export function createAdaptiveBargeInState(
+  nowMs: number,
+  initialBaselineRms = 0,
+): AdaptiveBargeInState {
+  return {
+    armedAtMs: nowMs,
+    aboveSinceMs: null,
+    baselineRms: Math.max(0, initialBaselineRms),
+  };
+}
+
+/**
+ * Computes the adaptive barge-in threshold from the tracked quiet/echo floor.
+ * Stays at `config.threshold` in quiet rooms and caps at 0.09 so normal speech
+ * can always interrupt even in noisy environments.
+ */
+export function computeAdaptiveBargeInThreshold(
+  baselineRms: number,
+  config: BargeInConfig = VOICE_PANEL_BARGE_IN_CONFIG,
+): number {
+  if (!Number.isFinite(baselineRms) || baselineRms <= 0) {
+    return config.threshold;
+  }
+  return Math.max(config.threshold, Math.min(0.09, baselineRms * 1.5 + 0.008));
+}
+
+/**
+ * Adaptive hands-free barge-in step with release hysteresis.
+ *
+ * Critically, `baselineRms` is frozen whenever a speech burst is in progress
+ * (`aboveSinceMs !== null`) so the speaker's own voice never pollutes the noise
+ * floor and pushes the threshold above itself before `holdMs` completes.
+ */
+export function stepAdaptiveBargeIn(
+  state: AdaptiveBargeInState,
+  rms: number,
+  nowMs: number,
+  config: BargeInConfig = VOICE_PANEL_BARGE_IN_CONFIG,
+): { state: AdaptiveBargeInState; triggered: boolean; threshold: number } {
+  const safeRms = Number.isFinite(rms) && rms > 0 ? rms : 0;
+
+  if (nowMs - state.armedAtMs < config.graceMs) {
+    // Gently learn ambient/echo floor during grace without jumping to a speech peak
+    // if the user already started talking during the grace window.
+    const nextBaseline =
+      state.baselineRms * 0.84 + Math.min(safeRms, config.threshold) * 0.16;
+    return {
+      state: {
+        armedAtMs: state.armedAtMs,
+        aboveSinceMs: null,
+        baselineRms: nextBaseline,
+      },
+      triggered: false,
+      threshold: computeAdaptiveBargeInThreshold(nextBaseline, config),
+    };
+  }
+
+  const threshold = computeAdaptiveBargeInThreshold(state.baselineRms, config);
+  const releaseThreshold = threshold * 0.75;
+  const isCandidateSpeech =
+    safeRms >= threshold ||
+    (state.aboveSinceMs !== null && safeRms >= releaseThreshold);
+
+  if (isCandidateSpeech) {
+    const aboveSinceMs = state.aboveSinceMs ?? nowMs;
+    const triggered = nowMs - aboveSinceMs >= config.holdMs;
+    return {
+      state: {
+        armedAtMs: state.armedAtMs,
+        aboveSinceMs,
+        baselineRms: state.baselineRms,
+      },
+      triggered,
+      threshold,
+    };
+  }
+
+  const nextBaseline = state.baselineRms * 0.85 + safeRms * 0.15;
+  return {
+    state: {
+      armedAtMs: state.armedAtMs,
+      aboveSinceMs: null,
+      baselineRms: nextBaseline,
+    },
+    triggered: false,
+    threshold,
+  };
+}
+
 /**
  * Computes normalized RMS energy in [0, 1] from AnalyserNode time-domain bytes
  * (`getByteTimeDomainData`, centered at 128) or float samples (`[-1, 1]`).
