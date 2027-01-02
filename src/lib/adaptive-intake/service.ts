@@ -38,8 +38,16 @@ export async function runAdaptiveIntakeTurn(
     getProvider?: (organizationId: string) => Promise<IAiProvider>;
     streamCallbacks?: AdaptiveStreamCallbacks;
     intakeKind?: ClientIntakeKindValue;
+    signal?: AbortSignal;
   },
 ) {
+  const signal = options?.signal;
+  if (signal?.aborted) {
+    const err = new Error("Turn interrupted.");
+    err.name = "AbortError";
+    throw err;
+  }
+
   const [caseData, session, provider] = await Promise.all([
     prisma.case.findFirst({
       where: { id: caseId, organizationId },
@@ -143,7 +151,7 @@ export async function runAdaptiveIntakeTurn(
       }),
     },
   ];
-  const completionOptions = { temperature: 0.3, maxTokens: 4096 };
+  const completionOptions = { temperature: 0.3, maxTokens: 4096, signal };
 
   const result = await generateAdaptiveCompletion(
     provider,
@@ -158,6 +166,12 @@ export async function runAdaptiveIntakeTurn(
     options: completionOptions,
     rawContent: result.content,
   });
+
+  if (signal?.aborted) {
+    const err = new Error("Turn interrupted.");
+    err.name = "AbortError";
+    throw err;
+  }
 
   const {
     complete,

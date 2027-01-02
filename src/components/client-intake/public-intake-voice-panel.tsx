@@ -8,10 +8,15 @@ import {
   useState,
 } from "react";
 import { Button } from "@/components/ui/button";
-import { Loader2, Mic, MicOff, Volume2 } from "lucide-react";
+import { Loader2, Mic, MicOff, Volume2, X } from "lucide-react";
 import { toast } from "sonner";
 import { intakeAccessFetch } from "@/lib/client-intake/intake-access-client";
-import type { IntakeMeta, IntakeQuestion } from "@/components/client-intake/use-public-intake";
+import type {
+  IntakeMeta,
+  IntakeQuestion,
+  IntakeTranscriptEntry,
+} from "@/components/client-intake/use-public-intake";
+import { INTAKE_WELCOME_MESSAGE } from "@/lib/client-intake/transcript";
 import {
   formatQuestionForSpeech,
   intakeCompleteSpeech,
@@ -144,6 +149,7 @@ function speechForTurn(result: {
 export function PublicIntakeVoicePanel({
   token,
   meta,
+  transcript,
   questions,
   complete,
   submitting,
@@ -152,6 +158,7 @@ export function PublicIntakeVoicePanel({
 }: {
   token: string;
   meta: IntakeMeta;
+  transcript?: IntakeTranscriptEntry[];
   questions: IntakeQuestion[];
   complete: boolean;
   submitting: boolean;
@@ -172,7 +179,9 @@ export function PublicIntakeVoicePanel({
 }) {
   const Recognition = getSpeechRecognition();
   const hasMediaRecorder = canUseMediaRecorder();
-  const serverSttConfigured = Boolean(meta.voice?.sttAvailable ?? meta.voice?.ttsAvailable);
+  const [serverSttFallback, setServerSttFallback] = useState(false);
+  const serverSttConfigured =
+    Boolean(meta.voice?.sttAvailable ?? meta.voice?.ttsAvailable) && !serverSttFallback;
   // Prefer Cartesia ink-whisper / Whisper server STT (with VAD silence auto-stop)
   // over browser Web Speech Recognition so proper nouns and city names transcribe accurately.
   const preferServerStt = shouldPreferServerStt({
@@ -189,6 +198,7 @@ export function PublicIntakeVoicePanel({
   const [interimHeard, setInterimHeard] = useState("");
   const [listenMode, setListenMode] = useState<"whisper" | "browser" | null>(null);
   const [micLevel, setMicLevel] = useState(0);
+  const [micPermissionBlocked, setMicPermissionBlocked] = useState(false);
 
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const recognitionRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -213,6 +223,7 @@ export function PublicIntakeVoicePanel({
   const turnGenerationRef = useRef(0);
   const runListenRef = useRef<() => void>(() => {});
   const interruptAndListenRef = useRef<() => void>(() => {});
+  const stopAllAndIdleRef = useRef<() => void>(() => {});
   const startTalkRef = useRef<() => void>(() => {});
   const pendingVoiceSttPathRef = useRef<"browser" | "whisper">("whisper");
   const ttsPrefetchRef = useRef<{ text: string; prefetch: IntakeTtsPrefetch } | null>(null);
@@ -225,6 +236,7 @@ export function PublicIntakeVoicePanel({
   const voiceTurnInFlightRef = useRef(false);
   const listeningRef = useRef(false);
   const listenStartRef = useRef(0);
+  const micPermissionBlockedRef = useRef(false);
 
   const updateListening = useCallback((value: boolean) => {
     listeningRef.current = value;
@@ -388,21 +400,32 @@ export function PublicIntakeVoicePanel({
     ensureAudioContext();
 
     const initPromise = (async () => {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
-      if (!mountedRef.current) {
-        stream.getTracks().forEach((t) => t.stop());
-        throw new Error("Voice panel unmounted");
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
+        if (!mountedRef.current) {
+          stream.getTracks().forEach((t) => t.stop());
+          throw new Error("Voice panel unmounted");
+        }
+        micPermissionBlockedRef.current = false;
+        setMicPermissionBlocked(false);
+        mediaStreamRef.current = stream;
+        const ctx = ensureAudioContext();
+        const analyser = ctx ? attachAnalyser(ctx, stream) : analyserRef.current;
+        return { stream, analyser };
+      } catch (err) {
+        const name = err && typeof err === "object" ? (err as { name?: string }).name : undefined;
+        if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+          micPermissionBlockedRef.current = true;
+          if (mountedRef.current) setMicPermissionBlocked(true);
+        }
+        throw err;
       }
-      mediaStreamRef.current = stream;
-      const ctx = ensureAudioContext();
-      const analyser = ctx ? attachAnalyser(ctx, stream) : analyserRef.current;
-      return { stream, analyser };
     })();
 
     micInitPromiseRef.current = initPromise;
@@ -470,6 +493,7 @@ export function PublicIntakeVoicePanel({
         let begun = false;
         let startTimer: ReturnType<typeof setTimeout> | null = null;
         let voicesTimer: ReturnType<typeof setTimeout> | null = null;
+        let watchdogTimer: ReturnType<typeof setTimeout> | null = null;
 
         const clearTimers = () => {
           if (startTimer) {
@@ -479,6 +503,10 @@ export function PublicIntakeVoicePanel({
           if (voicesTimer) {
             clearTimeout(voicesTimer);
             voicesTimer = null;
+          }
+          if (watchdogTimer) {
+            clearTimeout(watchdogTimer);
+            watchdogTimer = null;
           }
         };
         const finish = () => {
@@ -531,7 +559,8 @@ export function PublicIntakeVoicePanel({
             finish();
             return;
           }
-          const utterance = new SpeechSynthesisUtterance(chunks[index]);
+          const chunk = chunks[index]!;
+          const utterance = new SpeechSynthesisUtterance(chunk);
           index += 1;
           utterance.lang = "en-US";
           utterance.rate = 1.02;
@@ -542,22 +571,44 @@ export function PublicIntakeVoicePanel({
           browserUtterancesRef.current.push(utterance);
 
           let started = false;
-          const clearStartTimer = () => {
+          let chunkSettled = false;
+          const clearChunkTimers = () => {
             if (startTimer) {
               clearTimeout(startTimer);
               startTimer = null;
             }
+            if (watchdogTimer) {
+              clearTimeout(watchdogTimer);
+              watchdogTimer = null;
+            }
+          };
+          const advance = () => {
+            if (chunkSettled) return;
+            chunkSettled = true;
+            clearChunkTimers();
+            speakNext();
           };
           utterance.onstart = () => {
             started = true;
-            clearStartTimer();
+            if (startTimer) {
+              clearTimeout(startTimer);
+              startTimer = null;
+            }
+            // Guard against Chromium's known bug where `onend` never fires after a chunk finishes.
+            const maxChunkMs = Math.max(8_000, chunk.length * 140);
+            watchdogTimer = setTimeout(() => {
+              if (!settled && !chunkSettled && !synth.speaking && !synth.pending) {
+                advance();
+              }
+            }, maxChunkMs);
           };
           utterance.onend = () => {
-            clearStartTimer();
-            speakNext();
+            advance();
           };
           utterance.onerror = (event) => {
-            clearStartTimer();
+            if (chunkSettled) return;
+            chunkSettled = true;
+            clearChunkTimers();
             const code = (event as { error?: string }).error;
             if (code === "interrupted" || code === "canceled") {
               finish();
@@ -666,6 +717,7 @@ export function PublicIntakeVoicePanel({
       clearRecognitionRetryTimer();
       if (options?.discard) {
         discardRecordingRef.current = true;
+        setHeard("");
         const recognition = recognitionRef.current;
         recognitionRef.current = null;
         try {
@@ -698,6 +750,7 @@ export function PublicIntakeVoicePanel({
         }
       }
       updateListening(false);
+      setListenMode(null);
       setInterimHeard("");
     },
     [clearRecognitionRetryTimer, clearVadTimer, updateListening],
@@ -726,7 +779,16 @@ export function PublicIntakeVoicePanel({
   }, [clearRecognitionRetryTimer, muteBrowserUtterances, releaseMicResources]);
 
   const transcribeBlob = useCallback(
-    async (blob: Blob, mimeType: string) => {
+    async (
+      blob: Blob,
+      mimeType: string,
+    ): Promise<
+      | { status: "ok"; text: string }
+      | { status: "aborted" }
+      | { status: "no_speech" }
+      | { status: "unavailable" }
+      | { status: "error" }
+    > => {
       transcribeAbortRef.current?.abort();
       const controller = new AbortController();
       transcribeAbortRef.current = controller;
@@ -740,14 +802,19 @@ export function PublicIntakeVoicePanel({
           body: form,
           signal: controller.signal,
         });
-        if (!res.ok) return null;
+        if (!res.ok) {
+          if (res.status === 422) return { status: "no_speech" };
+          if (res.status === 503) return { status: "unavailable" };
+          return { status: "error" };
+        }
         const data = (await res.json()) as { text?: string };
-        return data.text?.trim() ?? "";
+        const text = data.text?.trim() ?? "";
+        return text ? { status: "ok", text } : { status: "no_speech" };
       } catch (error) {
         if (controller.signal.aborted || isAbortError(error)) {
-          return undefined;
+          return { status: "aborted" };
         }
-        return null;
+        return { status: "error" };
       } finally {
         if (transcribeAbortRef.current === controller) {
           transcribeAbortRef.current = null;
@@ -757,6 +824,19 @@ export function PublicIntakeVoicePanel({
     },
     [token],
   );
+
+  const reportMicError = useCallback((err: unknown) => {
+    const name = err && typeof err === "object" ? (err as { name?: string }).name : undefined;
+    if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+      toast.error("No microphone was found on this device. Type your reply instead.");
+      return;
+    }
+    toast.error(
+      "Microphone access is blocked. Allow the mic in your browser, or type your reply.",
+    );
+  }, []);
+
+  const runBrowserSpeechListenRef = useRef<() => void>(() => {});
 
   const runServerSttListen = useCallback(() => {
     if (listeningRef.current || complete) return;
@@ -794,17 +874,26 @@ export function PublicIntakeVoicePanel({
           type: recorder.mimeType || mimeType || "audio/webm",
         });
         if (blob.size < 200) {
-          toast.message("Did not catch audio. Tap the mic and try again.");
+          toast.message("Didn't catch any audio. Tap Speak or press Space to try again.");
           return;
         }
-        void transcribeBlob(blob, blob.type).then((text) => {
-          if (text === undefined) return; // Aborted by user interrupt
-          if (text) {
+        void transcribeBlob(blob, blob.type).then((outcome) => {
+          if (outcome.status === "aborted") return;
+          if (outcome.status === "ok") {
             pendingVoiceSttPathRef.current = "whisper";
-            setHeard(text);
+            setHeard(outcome.text);
             return;
           }
-          toast.message("Could not transcribe. Tap the mic to try again or type your reply.");
+          if (outcome.status === "no_speech") {
+            toast.message("Didn't catch any speech. Tap Speak or press Space to try again.");
+            return;
+          }
+          if (outcome.status === "unavailable" && Recognition) {
+            setServerSttFallback(true);
+            toast.message("Switched to browser voice input. Tap Speak to continue.");
+            return;
+          }
+          toast.message("Could not transcribe. Tap Speak to try again or type your reply.");
         });
       };
 
@@ -843,28 +932,51 @@ export function PublicIntakeVoicePanel({
     if (warm) {
       try {
         startWithStream(warm.stream, warm.analyser);
-      } catch {
+      } catch (err) {
         if (startId !== listenStartRef.current) return;
         updateListening(false);
-        toast.error(
-          "Microphone access is blocked. Allow the mic in your browser, or type your reply.",
-        );
+        setListenMode(null);
+        if (Recognition) {
+          runBrowserSpeechListenRef.current();
+          return;
+        }
+        reportMicError(err);
       }
       return;
     }
 
     void ensureEchoCancelledMic()
       .then(({ stream, analyser }) => {
-        startWithStream(stream, analyser);
+        try {
+          startWithStream(stream, analyser);
+        } catch (err) {
+          if (startId !== listenStartRef.current || !mountedRef.current) return;
+          updateListening(false);
+          setListenMode(null);
+          if (Recognition) {
+            runBrowserSpeechListenRef.current();
+            return;
+          }
+          reportMicError(err);
+        }
       })
-      .catch(() => {
+      .catch((err) => {
         if (startId !== listenStartRef.current || !mountedRef.current) return;
         updateListening(false);
-        toast.error(
-          "Microphone access is blocked. Allow the mic in your browser, or type your reply.",
-        );
+        setListenMode(null);
+        reportMicError(err);
       });
-  }, [clearVadTimer, complete, ensureEchoCancelledMic, getWarmMic, transcribeBlob, updateListening]);
+  }, [
+    Recognition,
+    clearVadTimer,
+    complete,
+    ensureEchoCancelledMic,
+    getWarmMic,
+    reportMicError,
+    setServerSttFallback,
+    transcribeBlob,
+    updateListening,
+  ]);
 
   const runBrowserSpeechListen = useCallback(() => {
     if (!Recognition) {
@@ -876,6 +988,11 @@ export function PublicIntakeVoicePanel({
       return;
     }
     if (listeningRef.current || complete) return;
+
+    // Keep the echo-cancelled mic warm for hands-free barge-in during assistant replies.
+    if (!micPermissionBlockedRef.current && !getWarmMic()) {
+      void ensureEchoCancelledMic().catch(() => {});
+    }
 
     clearRecognitionRetryTimer();
     listenStartRef.current += 1;
@@ -925,6 +1042,8 @@ export function PublicIntakeVoicePanel({
         return;
       }
       if (code === "not-allowed" || code === "service-not-allowed") {
+        micPermissionBlockedRef.current = true;
+        setMicPermissionBlocked(true);
         toast.error(
           "Microphone access is blocked. Allow the mic in your browser, or type your reply.",
         );
@@ -990,6 +1109,8 @@ export function PublicIntakeVoicePanel({
     canServerStt,
     clearRecognitionRetryTimer,
     complete,
+    ensureEchoCancelledMic,
+    getWarmMic,
     runServerSttListen,
     updateListening,
   ]);
@@ -1013,6 +1134,25 @@ export function PublicIntakeVoicePanel({
   ]);
 
   /**
+   * Stops all active voice activity (listening, transcription, TTS playback, and
+   * in-flight LLM turn) and returns to an idle Ready state without reopening the mic.
+   */
+  const stopAllAndIdle = useCallback(() => {
+    turnGenerationRef.current += 1;
+    voiceTurnInFlightRef.current = false;
+    earlySpeechRef.current = null;
+    stopPlayback();
+    transcribeAbortRef.current?.abort();
+    transcribeAbortRef.current = null;
+    setTranscribing(false);
+    setHeard("");
+    setInterimHeard("");
+    onCancelTurn?.();
+    stopListening({ discard: true });
+    document.getElementById("intake-talk-panel")?.focus();
+  }, [onCancelTurn, stopListening, stopPlayback]);
+
+  /**
    * Immediately interrupts whatever the assistant is doing (TTS playback,
    * in-flight LLM streaming, or stale transcription) and opens the mic.
    */
@@ -1025,6 +1165,8 @@ export function PublicIntakeVoicePanel({
     transcribeAbortRef.current?.abort();
     transcribeAbortRef.current = null;
     setTranscribing(false);
+    setHeard("");
+    setInterimHeard("");
     onCancelTurn?.();
     // Discard any capture already in progress, then open a fresh listener.
     stopListening({ discard: true });
@@ -1046,18 +1188,22 @@ export function PublicIntakeVoicePanel({
   ]);
 
   const promptSpeechText = useCallback(() => {
-    if (questions[0]) return formatQuestionForSpeech(questions[0]);
-    const transcript = meta.transcript ?? [];
-    for (let i = transcript.length - 1; i >= 0; i -= 1) {
-      const entry = transcript[i];
-      if (entry?.role === "assistant" && entry.text?.trim()) {
-        return entry.text.trim();
+    const liveTranscript = transcript ?? meta.transcript ?? [];
+    for (let i = liveTranscript.length - 1; i >= 0; i -= 1) {
+      const entry = liveTranscript[i];
+      const text = entry?.text?.trim();
+      if (entry?.role === "assistant" && text && text !== INTAKE_WELCOME_MESSAGE) {
+        if (!questions[0] || intakeSpeechCoversQuestion(text, questions[0].prompt)) {
+          return text;
+        }
+        return `${text} ${formatQuestionForSpeech(questions[0])}`;
       }
     }
+    if (questions[0]) return formatQuestionForSpeech(questions[0]);
     const hasPending =
       questions.length > 0 || (meta.pendingQuestions?.length ?? 0) > 0;
     return intakeOpeningSpeech(meta.firmName, hasPending);
-  }, [meta.firmName, meta.pendingQuestions?.length, meta.transcript, questions]);
+  }, [meta.firmName, meta.pendingQuestions?.length, meta.transcript, questions, transcript]);
 
   /**
    * Entering Talk mode reads the current/opening question aloud first, then opens the
@@ -1078,10 +1224,18 @@ export function PublicIntakeVoicePanel({
   }, [complete, ensureEchoCancelledMic, promptSpeechText, speak]);
 
   useLayoutEffect(() => {
+    runBrowserSpeechListenRef.current = runBrowserSpeechListen;
     runListenRef.current = runListen;
     interruptAndListenRef.current = interruptAndListen;
+    stopAllAndIdleRef.current = stopAllAndIdle;
     startTalkRef.current = startTalkFromGesture;
-  }, [interruptAndListen, runListen, startTalkFromGesture]);
+  }, [
+    interruptAndListen,
+    runBrowserSpeechListen,
+    runListen,
+    startTalkFromGesture,
+    stopAllAndIdle,
+  ]);
 
   useLayoutEffect(() => {
     if (!voiceInputAvailable) return;
@@ -1111,6 +1265,7 @@ export function PublicIntakeVoicePanel({
     let floatSamples = new Float32Array(1024);
     let byteSamples = new Uint8Array(1024);
     let lastResumeAttempt = 0;
+    let reacquireAttempted = false;
 
     bargeInTimerRef.current = setInterval(() => {
       const ctx = audioContextRef.current;
@@ -1118,8 +1273,23 @@ export function PublicIntakeVoicePanel({
         lastResumeAttempt = Date.now();
         void ctx.resume().catch(() => {});
       }
+      const stream = analyserStreamRef.current;
+      const streamAlive = Boolean(
+        stream && stream.getAudioTracks().some((t) => t.readyState === "live"),
+      );
+      if (analyserRef.current && !streamAlive) {
+        analyserRef.current = null;
+        analyserStreamRef.current = null;
+        armedAnalyser = null;
+      }
       const analyser = analyserRef.current;
-      if (!analyser) return;
+      if (!analyser) {
+        if (!reacquireAttempted && !micPermissionBlockedRef.current && !micInitPromiseRef.current) {
+          reacquireAttempted = true;
+          void ensureEchoCancelledMic().catch(() => {});
+        }
+        return;
+      }
       if (analyser !== armedAnalyser) {
         armedAnalyser = analyser;
         if (floatSamples.length !== analyser.fftSize) {
@@ -1138,13 +1308,25 @@ export function PublicIntakeVoicePanel({
     }, 50);
 
     return () => clearBargeInTimer();
-  }, [bargeInActive, clearBargeInTimer]);
+  }, [bargeInActive, clearBargeInTimer, ensureEchoCancelledMic]);
 
-  // Spacebar shortcut in Talk mode: instant interrupt/listen/done without aiming for a button.
+  // Keyboard shortcuts in Talk mode:
+  // - Space: instant interrupt/listen/done without aiming for a button.
+  // - Escape: discard recording or stop speaking/thinking and return to Ready.
   useEffect(() => {
     if (complete || !voiceInputAvailable) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code !== "Space" || event.repeat || event.metaKey || event.ctrlKey || event.altKey) {
+      if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+      if (event.key === "Escape") {
+        if (listening || speaking || submitting || transcribing) {
+          event.preventDefault();
+          stopAllAndIdleRef.current();
+        }
+        return;
+      }
+      if (event.code !== "Space") {
         return;
       }
       const target = event.target as HTMLElement | null;
@@ -1301,8 +1483,12 @@ export function PublicIntakeVoicePanel({
     );
   }
 
+  const focusTalkPanel = () => {
+    document.getElementById("intake-talk-panel")?.focus();
+  };
+
   return (
-    <div className="space-y-3" aria-live="polite">
+    <div className="space-y-2.5" aria-live="polite">
       <div className="flex flex-col gap-3 rounded-2xl border border-navy-950/12 bg-white px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 flex-1 space-y-1">
           <VoiceStatus
@@ -1312,6 +1498,7 @@ export function PublicIntakeVoicePanel({
             submitting={submitting}
             listenMode={listenMode}
             micLevel={micLevel}
+            micPermissionBlocked={micPermissionBlocked}
           />
           {interimHeard ? (
             <p className="text-sm italic text-navy-950">&ldquo;{interimHeard}&rdquo;</p>
@@ -1326,16 +1513,26 @@ export function PublicIntakeVoicePanel({
           onListen={() => {
             unlockIntakeAudioFromGesture();
             runListen();
+            focusTalkPanel();
           }}
           onInterrupt={() => {
             interruptAndListen();
+            focusTalkPanel();
           }}
-          onStopListen={() => stopListening()}
+          onStopListen={() => {
+            stopListening();
+            focusTalkPanel();
+          }}
+          onCancelListen={() => {
+            stopListening({ discard: true });
+            focusTalkPanel();
+          }}
           onRepeat={() => {
             unlockIntakeAudioFromGesture();
             turnGenerationRef.current += 1;
             stopListening({ discard: true });
             stopPlayback();
+            focusTalkPanel();
             void ensureEchoCancelledMic().catch(() => {});
             const gen = turnGenerationRef.current;
             void (async () => {
@@ -1347,6 +1544,10 @@ export function PublicIntakeVoicePanel({
           }}
         />
       </div>
+
+      <p className="px-1 text-[11px] text-ink-500">
+        Space to speak, send, or interrupt · Esc to stop
+      </p>
 
       {meta.voice?.phoneNumber && meta.voice.voicePin && (
         <p className="px-1 text-xs leading-relaxed text-ink-500">
@@ -1372,6 +1573,7 @@ function VoiceStatus({
   submitting,
   listenMode,
   micLevel,
+  micPermissionBlocked,
 }: {
   listening: boolean;
   transcribing: boolean;
@@ -1379,12 +1581,19 @@ function VoiceStatus({
   submitting: boolean;
   listenMode: "whisper" | "browser" | null;
   micLevel: number;
+  micPermissionBlocked: boolean;
 }) {
   let label = "Ready — tap Speak or press Space";
   if (transcribing) label = "Transcribing — tap Interrupt to re-record";
-  else if (submitting) label = "Thinking — speak or tap Interrupt anytime";
-  else if (speaking) label = "Speaking — just start talking to interrupt";
-  else if (listening) {
+  else if (submitting) {
+    label = micPermissionBlocked
+      ? "Thinking — tap Interrupt or press Space"
+      : "Thinking — speak or tap Interrupt anytime";
+  } else if (speaking) {
+    label = micPermissionBlocked
+      ? "Speaking — tap Interrupt or press Space"
+      : "Speaking — just start talking to interrupt";
+  } else if (listening) {
     label =
       listenMode === "whisper"
         ? "Listening — pause when finished, or tap Done"
@@ -1429,6 +1638,7 @@ function VoiceControls({
   onListen,
   onInterrupt,
   onStopListen,
+  onCancelListen,
   onRepeat,
 }: {
   listening: boolean;
@@ -1438,6 +1648,7 @@ function VoiceControls({
   onListen: () => void;
   onInterrupt: () => void;
   onStopListen: () => void;
+  onCancelListen: () => void;
   onRepeat: () => void;
 }) {
   const canInterrupt = speaking || busy;
@@ -1445,53 +1656,82 @@ function VoiceControls({
   return (
     <div className="flex shrink-0 items-center gap-2">
       {listening ? (
-        <Button
-          type="button"
-          size="sm"
-          className="h-9 bg-navy-950 hover:bg-navy-900"
-          onClick={onStopListen}
-          aria-label="Stop listening and send"
-        >
-          <MicOff className="mr-1.5 h-3.5 w-3.5" />
-          Done
-        </Button>
+        <>
+          <Button
+            type="button"
+            size="sm"
+            className="h-9 bg-navy-950 hover:bg-navy-900"
+            onClick={onStopListen}
+            aria-label="Stop listening and send"
+          >
+            <MicOff className="mr-1.5 h-3.5 w-3.5" />
+            Done
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9"
+            onClick={onCancelListen}
+            aria-label="Cancel recording"
+          >
+            <X className="h-3.5 w-3.5" />
+            <span className="sr-only sm:not-sr-only sm:ml-1.5">Cancel</span>
+          </Button>
+        </>
       ) : canInterrupt ? (
-        <Button
-          type="button"
-          size="sm"
-          className="h-9 bg-navy-950 hover:bg-navy-900"
-          disabled={complete}
-          onClick={onInterrupt}
-          aria-label="Interrupt and speak now"
-        >
-          <Mic className="mr-1.5 h-3.5 w-3.5" />
-          Interrupt
-        </Button>
+        <>
+          <Button
+            type="button"
+            size="sm"
+            className="h-9 bg-navy-950 hover:bg-navy-900"
+            disabled={complete}
+            onClick={onInterrupt}
+            aria-label="Interrupt and speak now"
+          >
+            <Mic className="mr-1.5 h-3.5 w-3.5" />
+            Interrupt
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9"
+            disabled={complete || busy}
+            onClick={onRepeat}
+            aria-label="Repeat the current question aloud"
+          >
+            <Volume2 className="h-3.5 w-3.5" />
+            <span className="sr-only sm:not-sr-only sm:ml-1.5">Repeat</span>
+          </Button>
+        </>
       ) : (
-        <Button
-          type="button"
-          size="sm"
-          className="h-9 bg-navy-950 hover:bg-navy-900"
-          disabled={complete}
-          onClick={onListen}
-          aria-label="Start speaking your answer"
-        >
-          <Mic className="mr-1.5 h-3.5 w-3.5" />
-          Speak
-        </Button>
+        <>
+          <Button
+            type="button"
+            size="sm"
+            className="h-9 bg-navy-950 hover:bg-navy-900"
+            disabled={complete}
+            onClick={onListen}
+            aria-label="Start speaking your answer"
+          >
+            <Mic className="mr-1.5 h-3.5 w-3.5" />
+            Speak
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9"
+            disabled={complete || busy}
+            onClick={onRepeat}
+            aria-label="Repeat the current question aloud"
+          >
+            <Volume2 className="h-3.5 w-3.5" />
+            <span className="sr-only sm:not-sr-only sm:ml-1.5">Repeat</span>
+          </Button>
+        </>
       )}
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="h-9"
-        disabled={complete || busy}
-        onClick={onRepeat}
-        aria-label="Repeat the current question aloud"
-      >
-        <Volume2 className="h-3.5 w-3.5" />
-        <span className="sr-only sm:not-sr-only sm:ml-1.5">Repeat</span>
-      </Button>
     </div>
   );
 }

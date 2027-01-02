@@ -176,6 +176,7 @@ export class OpenAIProvider implements IAiProvider {
     const params = buildOpenAIChatParams(this.name, model, messages, options);
     const response = await client.chat.completions.create(
       params as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming,
+      options?.signal ? { signal: options.signal } : undefined,
     );
 
     return {
@@ -199,9 +200,11 @@ export class OpenAIProvider implements IAiProvider {
     };
     const stream = await client.chat.completions.create(
       params as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming,
+      options?.signal ? { signal: options.signal } : undefined,
     );
 
     for await (const chunk of stream) {
+      if (options?.signal?.aborted) break;
       const streamError = (
         chunk as unknown as {
           error?: { message?: string; code?: unknown; status?: unknown };
@@ -247,16 +250,19 @@ export class AnthropicProvider implements IAiProvider {
     const systemMessage = messages.find((m) => m.role === "system");
     const userMessages = messages.filter((m) => m.role !== "system");
 
-    const response = await client.messages.create({
-      model,
-      max_tokens: maxTokens,
-      ...(disallowTemp ? {} : { temperature: options?.temperature ?? 0.7 }),
-      system: systemMessage?.content,
-      messages: userMessages.map((m) => ({
-        role: m.role as "user" | "assistant",
-        content: m.content,
-      })),
-    });
+    const response = await client.messages.create(
+      {
+        model,
+        max_tokens: maxTokens,
+        ...(disallowTemp ? {} : { temperature: options?.temperature ?? 0.7 }),
+        system: systemMessage?.content,
+        messages: userMessages.map((m) => ({
+          role: m.role as "user" | "assistant",
+          content: m.content,
+        })),
+      },
+      options?.signal ? { signal: options.signal } : undefined,
+    );
 
     const content = response.content
       .filter((c) => c.type === "text")
@@ -286,18 +292,22 @@ export class AnthropicProvider implements IAiProvider {
     const systemMessage = messages.find((m) => m.role === "system");
     const userMessages = messages.filter((m) => m.role !== "system");
 
-    const stream = client.messages.stream({
-      model,
-      max_tokens: maxTokens,
-      ...(disallowTemp ? {} : { temperature: options?.temperature ?? 0.7 }),
-      system: systemMessage?.content,
-      messages: userMessages.map((m) => ({
-        role: m.role as "user" | "assistant",
-        content: m.content,
-      })),
-    });
+    const stream = client.messages.stream(
+      {
+        model,
+        max_tokens: maxTokens,
+        ...(disallowTemp ? {} : { temperature: options?.temperature ?? 0.7 }),
+        system: systemMessage?.content,
+        messages: userMessages.map((m) => ({
+          role: m.role as "user" | "assistant",
+          content: m.content,
+        })),
+      },
+      options?.signal ? { signal: options.signal } : undefined,
+    );
 
     for await (const chunk of stream) {
+      if (options?.signal?.aborted) break;
       if (
         chunk.type === "content_block_delta" &&
         chunk.delta.type === "text_delta"
@@ -361,7 +371,10 @@ export class BedrockProvider implements IAiProvider {
       contentType: "application/json",
     });
 
-    const response = await client.send(command);
+    const response = await client.send(
+      command,
+      options?.signal ? { abortSignal: options.signal } : undefined,
+    );
     const responseBody = JSON.parse(
       new TextDecoder().decode(response.body),
     ) as {
@@ -431,7 +444,10 @@ function wrapProviderWithCompletionRetry(provider: IAiProvider): IAiProvider {
   return {
     name: provider.name,
     generateCompletion(messages, options) {
-      return withAiCompletionRetry(() => provider.generateCompletion(messages, options));
+      return withAiCompletionRetry(
+        () => provider.generateCompletion(messages, options),
+        { signal: options?.signal },
+      );
     },
     streamCompletion(messages, options) {
       return provider.streamCompletion(messages, options);

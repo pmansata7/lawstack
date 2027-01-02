@@ -20,6 +20,8 @@ import {
 import { publicIntakeTurnValidationError } from "@/lib/client-intake/public-turn-validation";
 import type { AdaptiveStreamCallbacks } from "@/lib/adaptive-intake/stream-adaptive-completion";
 
+import { isAbortLikeError } from "@/lib/ai/completion-retry";
+
 export type PublicIntakeTurnInput = {
   narrative?: string;
   answer?: { questionId: string; answer: string };
@@ -43,7 +45,7 @@ export type PublicIntakeTurnResult =
       transcript: Array<{ role: "user" | "assistant"; text: string }>;
       meta?: Awaited<ReturnType<typeof getPublicIntakeMeta>>;
     }
-  | { ok: false; status: number; error: string };
+  | { ok: false; status: number; error: string; aborted?: boolean };
 
 export async function executePublicIntakeTurn(
   link: ClientIntakeLink,
@@ -51,6 +53,7 @@ export async function executePublicIntakeTurn(
   options?: {
     streamCallbacks?: AdaptiveStreamCallbacks;
     schedulePostTask?: (task: () => Promise<void> | void) => void;
+    signal?: AbortSignal;
   },
 ): Promise<PublicIntakeTurnResult> {
   const narrative = input.narrative?.trim();
@@ -161,6 +164,9 @@ export async function executePublicIntakeTurn(
       ...(completedMeta ? { meta: completedMeta } : {}),
     };
   } catch (error) {
+    if (options?.signal?.aborted || isAbortLikeError(error)) {
+      return { ok: false, status: 499, error: "Turn interrupted.", aborted: true };
+    }
     if (error instanceof PlatformClientIntakeNotConfiguredError) {
       return {
         ok: false,

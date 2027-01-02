@@ -12,6 +12,13 @@ export type AdaptiveStreamCallbacks = {
   onAssistantComplete?: (assistantMessage: string) => void;
 };
 
+function throwIfAborted(signal?: AbortSignal): void {
+  if (!signal?.aborted) return;
+  const err = new Error("Turn interrupted.");
+  err.name = "AbortError";
+  throw err;
+}
+
 /**
  * Runs an adaptive intake LLM completion. When streaming callbacks are provided,
  * streams tokens from the provider and emits decoded `assistantMessage` deltas
@@ -23,8 +30,12 @@ export async function generateAdaptiveCompletion(
   options: CompletionOptions,
   streamCallbacks?: AdaptiveStreamCallbacks,
 ): Promise<{ content: string }> {
+  const signal = options.signal;
+  throwIfAborted(signal);
+
   if (!streamCallbacks?.onAssistantDelta && !streamCallbacks?.onAssistantComplete) {
     const res = await provider.generateCompletion(messages, options);
+    throwIfAborted(signal);
     if (!res.content.trim()) {
       throw new Error("Model returned an empty response.");
     }
@@ -33,45 +44,57 @@ export async function generateAdaptiveCompletion(
 
   let emittedAnyDelta = false;
 
-  return withAiCompletionRetry(async () => {
-    // If a prior attempt already streamed text to the client, do not duplicate deltas.
-    if (emittedAnyDelta) {
-      const res = await provider.generateCompletion(messages, options);
-      if (!res.content.trim()) {
+  return withAiCompletionRetry(
+    async () => {
+      throwIfAborted(signal);
+
+      // If a prior attempt already streamed text to the client, do not duplicate deltas.
+      if (emittedAnyDelta) {
+        const res = await provider.generateCompletion(messages, options);
+        throwIfAborted(signal);
+        if (!res.content.trim()) {
+          throw new Error("Model returned an empty response.");
+        }
+        return res;
+      }
+
+      const extractor = new StreamingJsonStringFieldExtractor("assistantMessage", {
+        onDelta: (delta) => {
+          if (signal?.aborted) return;
+          emittedAnyDelta = true;
+          streamCallbacks.onAssistantDelta?.(delta);
+        },
+        onComplete: (fullValue) => {
+          if (signal?.aborted) return;
+          streamCallbacks.onAssistantComplete?.(fullValue);
+        },
+      });
+
+      let content = "";
+      for await (const chunk of provider.streamCompletion(messages, options)) {
+        throwIfAborted(signal);
+        content += chunk;
+        extractor.push(chunk);
+      }
+
+      throwIfAborted(signal);
+
+      if (!content.trim()) {
+        const fallback = await provider.generateCompletion(messages, options);
+        throwIfAborted(signal);
+        if (fallback.content.trim()) {
+          if (!emittedAnyDelta) {
+            extractor.push(fallback.content);
+          }
+          return fallback;
+        }
         throw new Error("Model returned an empty response.");
       }
-      return res;
-    }
 
-    const extractor = new StreamingJsonStringFieldExtractor("assistantMessage", {
-      onDelta: (delta) => {
-        emittedAnyDelta = true;
-        streamCallbacks.onAssistantDelta?.(delta);
-      },
-      onComplete: (fullValue) => {
-        streamCallbacks.onAssistantComplete?.(fullValue);
-      },
-    });
-
-    let content = "";
-    for await (const chunk of provider.streamCompletion(messages, options)) {
-      content += chunk;
-      extractor.push(chunk);
-    }
-
-    if (!content.trim()) {
-      const fallback = await provider.generateCompletion(messages, options);
-      if (fallback.content.trim()) {
-        if (!emittedAnyDelta) {
-          extractor.push(fallback.content);
-        }
-        return fallback;
-      }
-      throw new Error("Model returned an empty response.");
-    }
-
-    return { content };
-  });
+      return { content };
+    },
+    { signal },
+  );
 }
 
 /**
@@ -83,6 +106,7 @@ export async function retryAdaptiveCompletionAsJson(
   messages: ChatMessage[],
   options: CompletionOptions,
 ): Promise<{ content: string }> {
+  throwIfAborted(options.signal);
   const retryMessages: ChatMessage[] = [
     ...messages,
     {
@@ -109,6 +133,7 @@ export async function parseOrRetryAdaptiveTurn(input: {
   options: CompletionOptions;
   rawContent: string;
 }): Promise<AdaptiveTurnParsed> {
+  throwIfAborted(input.options.signal);
   const initial = parseAdaptiveTurnJson(input.rawContent);
   if (hasUsableAdaptiveTurn(initial)) {
     return initial;
@@ -119,6 +144,7 @@ export async function parseOrRetryAdaptiveTurn(input: {
     input.messages,
     input.options,
   );
+  throwIfAborted(input.options.signal);
 
   const retried = parseAdaptiveTurnJson(retryResult.content);
   if (hasUsableAdaptiveTurn(retried)) {

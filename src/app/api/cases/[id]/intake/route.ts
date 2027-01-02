@@ -5,9 +5,22 @@ import { caseByIdWhere } from "@/lib/cases/case-access";
 import { runAdaptiveIntakeTurn } from "@/lib/adaptive-intake/service";
 import { logAnalyticsEvent } from "@/lib/analytics/log-event";
 import { AiNotConfiguredError } from "@/lib/ai/org-provider";
+import { isAbortLikeError } from "@/lib/ai/completion-retry";
 import { formatIntakeSseEvent } from "@/lib/client-intake/intake-sse";
 
 export const maxDuration = 60;
+
+function computeAdaptiveProgress(
+  coverage: { answeredQuestionIds?: string[] } | null | undefined,
+  pendingCount: number,
+  complete: boolean,
+): number {
+  if (complete) return 100;
+  const answered = coverage?.answeredQuestionIds?.length ?? 0;
+  if (answered === 0 && pendingCount === 0) return 0;
+  const total = answered + pendingCount + 1;
+  return Math.min(92, Math.round((answered / Math.max(total, 1)) * 100));
+}
 
 export async function GET(
   _req: NextRequest,
@@ -23,10 +36,26 @@ export async function GET(
       id: true,
       phase: true,
       pendingQuestions: true,
+      coverage: true,
     },
   });
 
-  return NextResponse.json({ session: sessionRow });
+  const pendingQuestions = Array.isArray(sessionRow?.pendingQuestions)
+    ? sessionRow.pendingQuestions
+    : [];
+  const coverage = (sessionRow?.coverage as { answeredQuestionIds?: string[] } | null) ?? null;
+  const complete = sessionRow?.phase === "complete";
+
+  return NextResponse.json({
+    session: sessionRow
+      ? {
+          id: sessionRow.id,
+          phase: sessionRow.phase,
+          pendingQuestions: sessionRow.pendingQuestions,
+        }
+      : null,
+    progress: computeAdaptiveProgress(coverage, pendingQuestions.length, complete),
+  });
 }
 
 export async function POST(
@@ -75,10 +104,20 @@ export async function POST(
 
   if (!wantsStream) {
     try {
-      const result = await runAdaptiveIntakeTurn(id, session.orgId, input);
+      const result = await runAdaptiveIntakeTurn(id, session.orgId, input, {
+        signal: req.signal,
+      });
       scheduleIntakeAnalytics(result.complete);
-      return NextResponse.json(result);
+      const progress = computeAdaptiveProgress(
+        result.session.coverage as { answeredQuestionIds?: string[] } | null,
+        result.nextQuestions?.length ?? 0,
+        Boolean(result.complete),
+      );
+      return NextResponse.json({ ...result, progress });
     } catch (error) {
+      if (req.signal.aborted || isAbortLikeError(error)) {
+        return NextResponse.json({ error: "Turn interrupted." }, { status: 499 });
+      }
       if (error instanceof AiNotConfiguredError) {
         return NextResponse.json({ error: error.message }, { status: 503 });
       }
@@ -124,6 +163,7 @@ export async function POST(
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const send = (event: "delta" | "assistant_done" | "done" | "error", data: unknown) => {
+        if (req.signal.aborted) return;
         try {
           controller.enqueue(encoder.encode(formatIntakeSseEvent(event, data)));
         } catch {
@@ -133,6 +173,7 @@ export async function POST(
 
       try {
         const result = await runAdaptiveIntakeTurn(id, session.orgId, input, {
+          signal: req.signal,
           streamCallbacks: {
             onAssistantDelta: (text) => send("delta", { text }),
             onAssistantComplete: (assistantMessage) =>
@@ -141,16 +182,24 @@ export async function POST(
         });
         turnSucceeded = true;
         completedTurn = result.complete;
+        const progress = computeAdaptiveProgress(
+          result.session.coverage as { answeredQuestionIds?: string[] } | null,
+          result.nextQuestions?.length ?? 0,
+          Boolean(result.complete),
+        );
         send("done", {
           complete: result.complete,
           nextQuestions: result.nextQuestions,
           evidenceRequests: result.evidenceRequests,
+          progress,
           assistantMessage: result.assistantMessage,
           spokenMessage: result.spokenMessage,
           transcript: result.transcript,
         });
       } catch (error) {
-        if (error instanceof AiNotConfiguredError) {
+        if (req.signal.aborted || isAbortLikeError(error)) {
+          // Client cancelled/interrupted cleanly.
+        } else if (error instanceof AiNotConfiguredError) {
           send("error", { error: error.message, status: 503 });
         } else if (error instanceof Error && error.message === "Case not found") {
           send("error", { error: "Not found", status: 404 });

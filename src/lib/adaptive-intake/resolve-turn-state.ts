@@ -67,7 +67,11 @@ export function resolveAdaptiveTurnState(input: {
     missingCategories: parsed.coverage?.missingCategories ?? [],
   };
 
+  const trimmedAssistantRaw = parsed.assistantMessage?.trim() ?? "";
   let complete = Boolean(parsed.complete);
+  if (complete && pendingKeptOpenByModel && trimmedAssistantRaw.includes("?")) {
+    complete = false;
+  }
   const fallbackQuestions = catalogFallbackQuestions(catalog, mergedAnsweredIds);
   let nextQuestions = normalizeNextQuestions(
     parsed.nextQuestions,
@@ -78,7 +82,7 @@ export function resolveAdaptiveTurnState(input: {
 
   // Prevent the conversation from ever stalling in an active state with zero questions.
   if (!complete && nextQuestions.length === 0) {
-    const trimmedAssistant = parsed.assistantMessage?.trim() ?? "";
+    const trimmedAssistant = trimmedAssistantRaw;
     if (trimmedAssistant.includes("?")) {
       nextQuestions = [
         {
