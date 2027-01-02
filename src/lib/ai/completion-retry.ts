@@ -185,18 +185,55 @@ export function isProviderRateLimitStyleError(error: unknown): boolean {
   return getRetryableAiCompletionError(error).retryable;
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+export function isAbortLikeError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const rec = error as { name?: unknown; code?: unknown };
+  return (
+    rec.name === "AbortError" ||
+    rec.name === "APIUserAbortError" ||
+    rec.code === "ABORT_ERR"
+  );
+}
+
+function createAbortError(signal?: AbortSignal): Error {
+  if (signal?.reason instanceof Error) {
+    if (signal.reason.name === "AbortError") return signal.reason;
+  }
+  const err = new Error("Request aborted.");
+  err.name = "AbortError";
+  return err;
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (!signal) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+  if (signal.aborted) {
+    return Promise.reject(createAbortError(signal));
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(createAbortError(signal));
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
 }
 
 export type AiCompletionRetryOptions = {
   maxAttempts?: number;
   baseDelayMs?: number;
   maxDelayMs?: number;
+  signal?: AbortSignal;
 };
 
 /**
  * Retries an AI completion call on HTTP 429/503 and provider overload signals.
+ * Never retries when `signal` is aborted or the operation throws an abort error.
  */
 export async function withAiCompletionRetry<T>(
   operation: () => Promise<T>,
@@ -205,13 +242,20 @@ export async function withAiCompletionRetry<T>(
   const maxAttempts = options?.maxAttempts ?? 4;
   const baseDelayMs = options?.baseDelayMs ?? 500;
   const maxDelayMs = options?.maxDelayMs ?? 12_000;
+  const signal = options?.signal;
 
   let lastError: unknown;
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    if (signal?.aborted) {
+      throw createAbortError(signal);
+    }
     try {
       return await operation();
     } catch (error) {
       lastError = error;
+      if (signal?.aborted || isAbortLikeError(error)) {
+        throw error;
+      }
       const info = getRetryableAiCompletionError(error);
       if (!info.retryable || attempt >= maxAttempts - 1) {
         throw error;
@@ -219,7 +263,7 @@ export async function withAiCompletionRetry<T>(
       const exponential = Math.min(baseDelayMs * 2 ** attempt, maxDelayMs);
       const jitter = Math.floor(Math.random() * 200);
       const delay = info.retryAfterMs ?? exponential + jitter;
-      await sleep(delay);
+      await sleep(delay, signal);
     }
   }
   throw lastError;

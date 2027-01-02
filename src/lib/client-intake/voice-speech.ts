@@ -184,5 +184,5 @@ export function intakeErrorSpeech(message: string): string {
 }
 
 export function intakeNoSpeechHeard(): string {
-  return "I did not catch that. Please speak again after the tone.";
+  return "I didn't catch that. Go ahead whenever you're ready.";
 }

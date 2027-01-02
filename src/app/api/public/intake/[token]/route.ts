@@ -235,7 +235,9 @@ export async function POST(
     Boolean(req.headers.get("accept")?.includes("text/event-stream"));
 
   if (!wantsStream) {
-    const result = await executePublicIntakeTurn(activeLink, turnInput);
+    const result = await executePublicIntakeTurn(activeLink, turnInput, {
+      signal: req.signal,
+    });
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });
     }
@@ -280,15 +282,17 @@ export async function POST(
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const send = (event: "delta" | "assistant_done" | "done" | "error", data: unknown) => {
+        if (req.signal.aborted) return;
         try {
           controller.enqueue(encoder.encode(formatIntakeSseEvent(event, data)));
         } catch {
-          // Client disconnected mid-stream; let server persistence finish cleanly.
+          // Client disconnected mid-stream.
         }
       };
 
       try {
         const result = await executePublicIntakeTurn(activeLink, turnInput, {
+          signal: req.signal,
           streamCallbacks: {
             onAssistantDelta: (text) => send("delta", { text }),
             onAssistantComplete: (assistantMessage) =>
@@ -299,13 +303,17 @@ export async function POST(
           },
         });
         if (!result.ok) {
-          send("error", { error: result.error, status: result.status });
+          if (!result.aborted) {
+            send("error", { error: result.error, status: result.status });
+          }
         } else {
           send("done", buildPublicIntakeTurnResponse(result));
         }
       } catch (error) {
-        console.error("Public intake SSE turn error:", error);
-        send("error", { error: "Something went wrong. Try again.", status: 500 });
+        if (!req.signal.aborted) {
+          console.error("Public intake SSE turn error:", error);
+          send("error", { error: "Something went wrong. Try again.", status: 500 });
+        }
       } finally {
         markStreamFinished();
         try {

@@ -511,8 +511,16 @@ async function playMpegWithMediaSource(
       return;
     }
 
-    await appendStreamToSourceBuffer(sourceBuffer, body, startPlaybackOnce, stopSignal);
+    const appendedBytes = await appendStreamToSourceBuffer(
+      sourceBuffer,
+      body,
+      startPlaybackOnce,
+      stopSignal,
+    );
     if (stopSignal.aborted || !isCurrentPlaybackSeq(seq)) return;
+    if (appendedBytes === 0) {
+      throw new Error("Empty audio stream");
+    }
 
     if (mediaSource.readyState === "open") {
       try {
@@ -538,12 +546,13 @@ async function appendStreamToSourceBuffer(
   body: ReadableStream<Uint8Array>,
   onFirstChunkAppended: () => void,
   signal?: AbortSignal,
-): Promise<void> {
+): Promise<number> {
   const reader = body.getReader();
   const queue: Uint8Array[] = [];
   let pumping = false;
   let notifiedFirstChunk = false;
   let appendError: Error | null = null;
+  let appendedBytes = 0;
 
   const onAbort = () => {
     queue.length = 0;
@@ -561,6 +570,7 @@ async function appendStreamToSourceBuffer(
     }
     try {
       sourceBuffer.appendBuffer(new Uint8Array(chunk));
+      appendedBytes += chunk.byteLength;
     } catch (error) {
       pumping = false;
       appendError = error instanceof Error ? error : new Error("Could not buffer audio");
@@ -595,6 +605,7 @@ async function appendStreamToSourceBuffer(
     if (!signal?.aborted) {
       await waitForSourceBufferIdle(sourceBuffer, queue, signal);
     }
+    return appendedBytes;
   } finally {
     signal?.removeEventListener("abort", onAbort);
     sourceBuffer.removeEventListener("updateend", onUpdateEnd);

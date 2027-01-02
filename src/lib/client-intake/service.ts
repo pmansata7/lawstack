@@ -222,20 +222,31 @@ async function shouldUseCaseLinkedIntakeSession(link: ClientIntakeLink): Promise
   return messages.length > 0;
 }
 
+function throwIfTurnAborted(signal?: AbortSignal): void {
+  if (!signal?.aborted) return;
+  const err = new Error("Turn interrupted.");
+  err.name = "AbortError";
+  throw err;
+}
+
 export async function runClientIntakeTurn(
   link: ClientIntakeLink,
   input: { narrative?: string; answer?: { questionId: string; answer: string } },
   options?: {
     streamCallbacks?: AdaptiveStreamCallbacks;
     schedulePostTask?: (task: () => Promise<void> | void) => void;
+    signal?: AbortSignal;
   },
 ) {
+  throwIfTurnAborted(options?.signal);
   if (link.caseId && (await shouldUseCaseLinkedIntakeSession(link))) {
     const result = await runAdaptiveIntakeTurn(link.caseId, link.organizationId, input, {
       getProvider: () => resolvePlatformClientIntakeProvider(),
       streamCallbacks: options?.streamCallbacks,
       intakeKind: link.kind,
+      signal: options?.signal,
     });
+    throwIfTurnAborted(options?.signal);
     const evidenceNeeds = (result.evidenceRequests ?? []) as EvidenceNeed[];
     if (result.complete) {
       await finalizeClientIntakeLink(
@@ -311,16 +322,19 @@ async function runFirstTurnAdaptiveAndCasePrefill(
   clientName?: string | null,
   streamCallbacks?: AdaptiveStreamCallbacks,
   intakeKind: ClientIntakeKindValue = "CLIENT",
+  signal?: AbortSignal,
+  uploadedDocuments?: string[],
 ): Promise<{
   adaptiveContent: string;
   adaptiveMessages: ChatMessage[];
-  adaptiveOptions: { temperature: number; maxTokens: number };
+  adaptiveOptions: { temperature: number; maxTokens: number; signal?: AbortSignal };
   adaptiveMs: number;
   caseContent: string | null;
   casePrefillMs?: number;
   pendingCasePrefill: Promise<string | null> | null;
   parallelFirstTurn: boolean;
 }> {
+  throwIfTurnAborted(signal);
   const caseMessages = [
     { role: "system" as const, content: buildCaseIntakeSystemPrompt() },
     {
@@ -350,11 +364,12 @@ async function runFirstTurnAdaptiveAndCasePrefill(
         questionCatalog: interimCatalog,
         answeredIds,
         knownParties,
+        uploadedDocuments,
       }),
     },
   ];
-  const caseOptions = { temperature: 0.2, maxTokens: 1536 };
-  const adaptiveOptions = { temperature: 0.25, maxTokens: 4096 };
+  const caseOptions = { temperature: 0.2, maxTokens: 1536, signal };
+  const adaptiveOptions = { temperature: 0.25, maxTokens: 4096, signal };
 
   const caseStarted = Date.now();
   let settledCaseContent: string | null = null;
@@ -372,10 +387,12 @@ async function runFirstTurnAdaptiveAndCasePrefill(
     })
     .catch((err) => {
       caseSettled = true;
-      console.warn("client-intake case prefill failed; keeping interim prefill", {
-        linkId,
-        message: err instanceof Error ? err.message : String(err),
-      });
+      if (!signal?.aborted) {
+        console.warn("client-intake case prefill failed; keeping interim prefill", {
+          linkId,
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
       return null;
     });
 
@@ -399,7 +416,7 @@ async function runFirstTurnAdaptiveAndCasePrefill(
       parallelFirstTurn: true,
     };
   } catch (parallelError) {
-    if (!isRetryableAiCompletionError(parallelError)) {
+    if (signal?.aborted || !isRetryableAiCompletionError(parallelError)) {
       throw parallelError;
     }
     console.warn("client-intake first turn: parallel AI failed; retrying adaptive sequentially", {
@@ -432,8 +449,12 @@ async function runStandaloneClientIntakeTurn(
   options?: {
     streamCallbacks?: AdaptiveStreamCallbacks;
     schedulePostTask?: (task: () => Promise<void> | void) => void;
+    signal?: AbortSignal;
   },
 ) {
+  const signal = options?.signal;
+  throwIfTurnAborted(signal);
+
   const messages = [...((link.intakeMessages as ClientIntakeSessionMessage[]) ?? [])];
   const coverage = (link.intakeCoverage as { answeredQuestionIds?: string[] }) ?? {
     answeredQuestionIds: [],
@@ -447,7 +468,28 @@ async function runStandaloneClientIntakeTurn(
   let pendingCasePrefill: Promise<string | null> | null = null;
   const intakeTiming: ClientIntakeTurnTiming = {};
 
-  const provider = await resolvePlatformClientIntakeProvider();
+  const [provider, uploadedRows] = await Promise.all([
+    resolvePlatformClientIntakeProvider(),
+    link.caseId
+      ? prisma.evidence.findMany({
+          where: {
+            caseId: link.caseId,
+            metadata: {
+              path: ["clientIntakeLinkId"],
+              equals: link.id,
+            },
+          },
+          orderBy: { createdAt: "desc" },
+          take: 20,
+          select: { title: true, type: true },
+        })
+      : Promise.resolve([]),
+  ]);
+  throwIfTurnAborted(signal);
+
+  const uploadedDocuments = uploadedRows
+    .map((row) => (row.title?.trim() ? `${row.title.trim()} (${row.type})` : null))
+    .filter((item): item is string => Boolean(item));
 
   if (input.narrative?.trim() && !prefill) {
     const narrativeTrim = input.narrative.trim();
@@ -475,6 +517,8 @@ async function runStandaloneClientIntakeTurn(
       link.clientName,
       options?.streamCallbacks,
       link.kind,
+      signal,
+      uploadedDocuments,
     );
     intakeTiming.parallelFirstTurn = firstTurn.parallelFirstTurn;
     intakeTiming.casePrefillMs = firstTurn.casePrefillMs;
@@ -577,10 +621,11 @@ async function runStandaloneClientIntakeTurn(
           answeredIds,
           knownParties,
           knownFacts,
+          uploadedDocuments,
         }),
       },
     ];
-    const adaptiveOptions = { temperature: 0.25, maxTokens: 4096 };
+    const adaptiveOptions = { temperature: 0.25, maxTokens: 4096, signal };
     const adaptiveResult = await generateAdaptiveCompletion(
       provider,
       adaptiveMessages,
@@ -595,6 +640,8 @@ async function runStandaloneClientIntakeTurn(
     });
     intakeTiming.adaptiveMs = Date.now() - adaptiveStarted;
   }
+
+  throwIfTurnAborted(signal);
 
   const {
     complete,
@@ -637,6 +684,7 @@ async function runStandaloneClientIntakeTurn(
   // wait for it now so finalizeClientIntakeLink creates the case with full extracted metadata.
   if (complete && pendingCasePrefill) {
     const resolvedCaseContent = await pendingCasePrefill;
+    throwIfTurnAborted(signal);
     if (resolvedCaseContent) {
       prefill = parsePrefillFromCaseContent(
         resolvedCaseContent,
@@ -656,6 +704,7 @@ async function runStandaloneClientIntakeTurn(
       messages,
       facts: accumulated.facts,
     });
+    throwIfTurnAborted(signal);
   }
 
   messages.push({ role: "assistant", content: assistantMessage });

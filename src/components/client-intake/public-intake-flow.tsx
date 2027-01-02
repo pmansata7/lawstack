@@ -92,6 +92,7 @@ export function PublicIntakeFlow({
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const threadScrollRef = useRef<HTMLDivElement>(null);
+  const sendSeqRef = useRef(0);
 
   const adjustTextareaHeight = useCallback(() => {
     const el = textareaRef.current;
@@ -125,7 +126,7 @@ export function PublicIntakeFlow({
     );
 
   const refreshMetaAfterUpload = useCallback(() => {
-    void loadMeta();
+    void loadMeta({ background: true });
   }, [loadMeta]);
 
   useEffect(() => {
@@ -143,11 +144,11 @@ export function PublicIntakeFlow({
   const contactComplete = Boolean(meta?.contactComplete);
   const showContactStep =
     Boolean(meta) && !complete && (!contactComplete || editingContact);
-  const hasUserTurns =
-    transcript.some((entry) => entry.role === "user") ||
-    Boolean(optimisticUserMessage);
+  const hasPersistedUserTurns = transcript.some((entry) => entry.role === "user");
+  const hasUserTurns = hasPersistedUserTurns || Boolean(optimisticUserMessage);
   const activeQuestion = questions[0] ?? null;
   const isFirstTurn = !hasUserTurns && questions.length === 0;
+  const needsFirstNarrativeMinLength = !hasPersistedUserTurns && questions.length === 0;
 
   useEffect(() => {
     if (!meta || loading || showContactStep || complete) return;
@@ -176,6 +177,20 @@ export function PublicIntakeFlow({
       textareaRef.current?.focus();
     }
   }, [submitting, complete, showContactStep, mode]);
+
+  // Allow pressing Escape anywhere in Type mode to stop an in-flight response.
+  useEffect(() => {
+    if (mode !== "type" || !submitting || complete || showContactStep) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      cancelTurn();
+      setLocalHint("Response stopped — edit your message or send a new reply.");
+      textareaRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [cancelTurn, complete, mode, showContactStep, submitting]);
 
   const handleStartNewIntake = useCallback(async () => {
     if (!firmSlug || startingNew) return;
@@ -248,6 +263,9 @@ export function PublicIntakeFlow({
 
   const switchToTalk = () => {
     if (mode === "talk") return;
+    if (submitting) {
+      cancelTurn();
+    }
     unlockIntakeAudioFromGesture();
     markIntakeTalkFromUserGesture();
     flushSync(() => setMode("talk"));
@@ -255,13 +273,25 @@ export function PublicIntakeFlow({
     document.getElementById("intake-talk-panel")?.focus();
   };
 
+  const handleStop = () => {
+    cancelTurn();
+    setLocalHint("Response stopped — edit your message or send a new reply.");
+    textareaRef.current?.focus();
+  };
+
   const handleSend = () => {
     const trimmed = draft.trim();
-    if (!trimmed || submitting || complete || showContactStep) return;
+    if (!trimmed || complete || showContactStep) return;
 
-    if (isFirstTurn && trimmed.length < 20) {
+    if (needsFirstNarrativeMinLength && trimmed.length < 20) {
       setLocalHint("Add a sentence or two (at least 20 characters) so we have enough context.");
       return;
+    }
+
+    const seq = sendSeqRef.current + 1;
+    sendSeqRef.current = seq;
+    if (submitting) {
+      cancelTurn();
     }
 
     setLocalHint(null);
@@ -273,7 +303,9 @@ export function PublicIntakeFlow({
       : submitTurn({ narrative: trimmed });
 
     void turnPromise.catch(() => {
-      setDraft((current) => (current.trim() ? current : previousDraft));
+      if (sendSeqRef.current === seq) {
+        setDraft((current) => (current.trim() ? current : previousDraft));
+      }
     });
   };
 
@@ -570,6 +602,7 @@ export function PublicIntakeFlow({
                 <PublicIntakeVoicePanel
                   token={token}
                   meta={meta}
+                  transcript={transcript}
                   questions={questions}
                   complete={complete}
                   submitting={submitting}
@@ -597,47 +630,68 @@ export function PublicIntakeFlow({
                     id="intake-chat-input"
                     rows={isFirstTurn ? 2 : 1}
                     placeholder={
-                      isFirstTurn
-                        ? "Tell us what happened in your own words…"
-                        : "Type your reply…"
+                      submitting
+                        ? "Type to interrupt or follow up…"
+                        : isFirstTurn
+                          ? "Tell us what happened in your own words…"
+                          : "Type your reply…"
                     }
                     value={draft}
-                    disabled={submitting}
                     onChange={(e) => {
                       setDraft(e.target.value);
-                      if (localHint && e.target.value.trim().length >= 20) {
+                      if (
+                        localHint &&
+                        (!needsFirstNarrativeMinLength || e.target.value.trim().length >= 20)
+                      ) {
                         setLocalHint(null);
                       }
                     }}
                     onKeyDown={(e) => {
+                      if (e.key === "Escape" && submitting) {
+                        e.preventDefault();
+                        handleStop();
+                        return;
+                      }
                       if (e.key === "Enter" && !e.shiftKey) {
                         e.preventDefault();
                         handleSend();
                       }
                     }}
-                    className="max-h-42 min-h-[2.5rem] flex-1 resize-none bg-transparent px-2.5 py-2 text-[15px] leading-relaxed text-navy-950 placeholder:text-ink-400 focus:outline-none disabled:opacity-60"
+                    className="max-h-42 min-h-[2.5rem] flex-1 resize-none bg-transparent px-2.5 py-2 text-[15px] leading-relaxed text-navy-950 placeholder:text-ink-400 focus:outline-none"
                   />
                   <div className="flex shrink-0 items-center gap-1 pb-0.5 pr-0.5">
                     <button
                       type="button"
                       onClick={switchToTalk}
-                      disabled={submitting}
                       title="Switch to voice conversation"
                       aria-label="Switch to voice conversation"
-                      className="flex h-9 w-9 items-center justify-center rounded-xl text-ink-500 transition-colors hover:bg-navy-950/[0.06] hover:text-navy-950 disabled:opacity-40"
+                      className="flex h-9 w-9 items-center justify-center rounded-xl text-ink-500 transition-colors hover:bg-navy-950/[0.06] hover:text-navy-950"
                     >
                       <Mic className="h-4 w-4" />
                     </button>
                     {submitting ? (
-                      <button
-                        type="button"
-                        onClick={cancelTurn}
-                        title="Stop response"
-                        aria-label="Stop response"
-                        className="flex h-9 w-9 items-center justify-center rounded-xl bg-navy-950 text-white transition-colors hover:bg-navy-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-950/40"
-                      >
-                        <Square className="h-3.5 w-3.5 fill-current" />
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={handleStop}
+                          title="Stop response (Esc)"
+                          aria-label="Stop response"
+                          className="flex h-9 w-9 items-center justify-center rounded-xl border border-navy-950/15 bg-paper text-navy-950 transition-colors hover:bg-navy-950/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-950/40"
+                        >
+                          <Square className="h-3.5 w-3.5 fill-current" />
+                        </button>
+                        {draft.trim() ? (
+                          <button
+                            type="button"
+                            onClick={handleSend}
+                            title="Interrupt and send"
+                            aria-label="Interrupt and send message"
+                            className="flex h-9 w-9 items-center justify-center rounded-xl bg-navy-950 text-white transition-colors hover:bg-navy-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-950/40"
+                          >
+                            <ArrowUp className="h-4 w-4" />
+                          </button>
+                        ) : null}
+                      </>
                     ) : (
                       <button
                         type="button"
@@ -653,7 +707,9 @@ export function PublicIntakeFlow({
                 </div>
 
                 <p className="mt-1.5 px-1 text-[11px] text-ink-500">
-                  Press Enter to send · Shift+Enter for a new line
+                  {submitting
+                    ? "Press Esc to stop · Type and press Enter to interrupt"
+                    : "Press Enter to send · Shift+Enter for a new line"}
                 </p>
               </div>
             )}

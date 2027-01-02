@@ -106,25 +106,52 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
 
   const activeTurnAbortRef = useRef<AbortController | null>(null);
   const activeTurnIdRef = useRef(0);
+  const stateVersionRef = useRef(0);
 
-  const loadMeta = useCallback(async () => {
-    const res = await intakeAccessFetch(token, `/api/public/intake/${token}`, {
-      cache: "no-store",
-    });
-    if (!res.ok) {
-      setUnavailable(true);
-      return;
-    }
-    const data = await res.json();
-    const m = data.meta as IntakeMeta;
-    setMeta(m);
-    setQuestions(m.pendingQuestions ?? []);
-    setComplete(m.complete);
-    setProgress(m.progress ?? 0);
-    setEvidenceNeeds(m.evidenceNeeds ?? []);
-    setTranscript(m.transcript ?? []);
-    setUnavailable(false);
-  }, [token]);
+  const loadMeta = useCallback(
+    async (loadOptions?: { background?: boolean }) => {
+      const requestVersion = stateVersionRef.current;
+      try {
+        const res = await intakeAccessFetch(token, `/api/public/intake/${token}`, {
+          cache: "no-store",
+        });
+        if (!res.ok) {
+          if (!loadOptions?.background || res.status === 404 || res.status === 410) {
+            setUnavailable(true);
+          }
+          return;
+        }
+        const data = await res.json();
+        const m = data.meta as IntakeMeta;
+        if (stateVersionRef.current !== requestVersion) {
+          // A newer turn ran while this background refresh was in flight; only merge
+          // non-conversational upload metadata so we never clobber fresh turn state.
+          setMeta((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  uploadedDocuments: m.uploadedDocuments ?? prev.uploadedDocuments,
+                  documentUploadEnabled: m.documentUploadEnabled ?? prev.documentUploadEnabled,
+                }
+              : m,
+          );
+          return;
+        }
+        setMeta(m);
+        setQuestions(m.pendingQuestions ?? []);
+        setComplete(m.complete);
+        setProgress(m.progress ?? 0);
+        setEvidenceNeeds(m.evidenceNeeds ?? []);
+        setTranscript(m.transcript ?? []);
+        setUnavailable(false);
+      } catch {
+        if (!loadOptions?.background) {
+          setUnavailable(true);
+        }
+      }
+    },
+    [token],
+  );
 
   useEffect(() => {
     if (hasServerState) return;
@@ -135,13 +162,22 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
     })();
   }, [hasServerState, loadMeta]);
 
+  useEffect(() => {
+    return () => {
+      activeTurnAbortRef.current?.abort();
+      activeTurnAbortRef.current = null;
+    };
+  }, []);
+
   const cancelTurn = useCallback(() => {
     activeTurnIdRef.current += 1;
+    stateVersionRef.current += 1;
     activeTurnAbortRef.current?.abort();
     activeTurnAbortRef.current = null;
     setOptimisticUserMessage(null);
     setStreamingAssistantMessage("");
     setSubmitting(false);
+    setSubmitError(null);
   }, []);
 
   const saveContact = useCallback(
@@ -222,6 +258,7 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
       activeTurnAbortRef.current = abortController;
       const turnId = activeTurnIdRef.current + 1;
       activeTurnIdRef.current = turnId;
+      stateVersionRef.current += 1;
       const signal = abortController.signal;
 
       setSubmitting(true);
@@ -345,6 +382,7 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
           abortErr.name = "AbortError";
           throw abortErr;
         }
+        stateVersionRef.current += 1;
         const resolvedMeta = data.meta;
         if (resolvedMeta) {
           setMeta(resolvedMeta);
@@ -356,15 +394,33 @@ export function usePublicIntake(token: string, options?: UsePublicIntakeOptions)
             setTranscript(resolvedMeta.transcript);
           }
         } else {
-          setQuestions(data.nextQuestions ?? []);
-          setComplete(Boolean(data.complete));
-          setProgress((prev) => data.progress ?? (data.complete ? 100 : prev));
+          const nextQuestions = data.nextQuestions ?? [];
+          const nextComplete = Boolean(data.complete);
+          setQuestions(nextQuestions);
+          setComplete(nextComplete);
+          setProgress((prev) => data.progress ?? (nextComplete ? 100 : prev));
           if (data.evidenceRequests?.length) {
             setEvidenceNeeds(data.evidenceRequests);
           }
           if (Array.isArray(data.transcript)) {
             setTranscript(data.transcript);
           }
+          setMeta((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  pendingQuestions: nextQuestions,
+                  complete: nextComplete,
+                  progress: data.progress ?? (nextComplete ? 100 : prev.progress),
+                  ...(data.evidenceRequests?.length
+                    ? { evidenceNeeds: data.evidenceRequests }
+                    : {}),
+                  ...(Array.isArray(data.transcript)
+                    ? { transcript: data.transcript }
+                    : {}),
+                }
+              : prev,
+          );
         }
         return data;
       } catch (e) {

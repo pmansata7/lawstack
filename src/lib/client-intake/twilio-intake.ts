@@ -85,6 +85,24 @@ async function resolvePlatformTtsPlayback(): Promise<boolean> {
   return resolveIntakeTtsProvider(env) !== null;
 }
 
+async function addSpeechGather(
+  response: twilio.twiml.VoiceResponse,
+  speechUrl: string,
+  prompt: string,
+  usePlayback: boolean,
+): Promise<void> {
+  const gather = response.gather({
+    input: ["speech"],
+    speechTimeout: "auto",
+    timeout: 6,
+    bargeIn: true,
+    action: speechUrl,
+    method: "POST",
+  });
+  await twilioSpeak(gather, prompt, usePlayback);
+  response.redirect({ method: "POST" }, speechUrl);
+}
+
 export async function handleTwilioIntakeWebhook(input: {
   token: string | null;
   phase: "start" | "speech" | "pin";
@@ -101,10 +119,26 @@ export async function handleTwilioIntakeWebhook(input: {
       const link = await getClientIntakeLinkByVoicePin(raw);
       const err = link ? clientIntakeLinkError(link) : "not_found";
       if (!link || err === "not_found" || err === "revoked" || err === "expired") {
-        await twilioSpeak(response, intakeErrorSpeech("That code was not recognized."), usePlayback);
-        response.redirect({
+        const pinUrl = await gatherUrl(null, "pin");
+        if (!pinUrl) {
+          await twilioSpeak(response, "Phone intake is not available. Goodbye.", usePlayback);
+          response.hangup();
+          return twimlXml(response);
+        }
+        const retryGather = response.gather({
+          input: ["dtmf"],
+          finishOnKey: "#",
+          timeout: 12,
+          numDigits: 6,
+          action: pinUrl,
           method: "POST",
-        }, (await gatherUrl(null, "pin")) ?? "");
+        });
+        await twilioSpeak(
+          retryGather,
+          `${intakeErrorSpeech("That code was not recognized.")} Enter your six digit code now.`,
+          usePlayback,
+        );
+        response.redirect({ method: "POST" }, pinUrl);
         return twimlXml(response);
       }
       const target = await redirectUrl(link.token);
@@ -123,7 +157,6 @@ export async function handleTwilioIntakeWebhook(input: {
       response.hangup();
       return twimlXml(response);
     }
-    await twilioSpeak(response, intakePinPromptSpeech(), usePlayback);
     const gather = response.gather({
       input: ["dtmf"],
       finishOnKey: "#",
@@ -132,7 +165,7 @@ export async function handleTwilioIntakeWebhook(input: {
       action: pinUrl,
       method: "POST",
     });
-    await twilioSpeak(gather, "Enter your six digit code now.", usePlayback);
+    await twilioSpeak(gather, intakePinPromptSpeech(), usePlayback);
     response.redirect({ method: "POST" }, pinUrl);
     return twimlXml(response);
   }
@@ -162,8 +195,7 @@ export async function handleTwilioIntakeWebhook(input: {
   if (input.phase === "speech") {
     const utterance = input.speechResult?.trim();
     if (!utterance) {
-      await twilioSpeak(response, intakeNoSpeechHeard(), usePlayback);
-      response.redirect({ method: "POST" }, speechUrl);
+      await addSpeechGather(response, speechUrl, intakeNoSpeechHeard(), usePlayback);
       return twimlXml(response);
     }
 
@@ -172,24 +204,24 @@ export async function handleTwilioIntakeWebhook(input: {
     const pending =
       (link.intakePendingQuestions as Array<{ id: string; prompt: string }> | null) ??
       [];
-    let turnResult;
-    if (pending.length === 0) {
-      turnResult = await executePublicIntakeTurn(link, { narrative: utterance });
-    } else {
-      const questionId =
-        state.currentQuestionId ?? pending[0]?.id ?? null;
-      if (!questionId) {
-        turnResult = await executePublicIntakeTurn(link, { narrative: utterance });
-      } else {
-        turnResult = await executePublicIntakeTurn(link, {
+    const questionId = state.currentQuestionId ?? pending[0]?.id ?? null;
+    const turnResult = questionId
+      ? await executePublicIntakeTurn(link, {
           answer: { questionId, answer: utterance },
+          fromVoice: true,
+        })
+      : await executePublicIntakeTurn(link, {
+          narrative: utterance,
+          fromVoice: true,
         });
-      }
-    }
 
     if (!turnResult.ok) {
-      await twilioSpeak(response, intakeErrorSpeech(turnResult.error), usePlayback);
-      response.redirect({ method: "POST" }, speechUrl);
+      await addSpeechGather(
+        response,
+        speechUrl,
+        intakeErrorSpeech(turnResult.error),
+        usePlayback,
+      );
       return twimlXml(response);
     }
 
@@ -226,16 +258,7 @@ export async function handleTwilioIntakeWebhook(input: {
       1500,
     );
 
-    await twilioSpeak(response, prompt, usePlayback);
-    const gather = response.gather({
-      input: ["speech"],
-      speechTimeout: "auto",
-      timeout: 3,
-      action: speechUrl,
-      method: "POST",
-    });
-    await twilioSpeak(gather, "Please speak after the tone.", usePlayback);
-    response.redirect({ method: "POST" }, speechUrl);
+    await addSpeechGather(response, speechUrl, prompt, usePlayback);
     return twimlXml(response);
   }
 
@@ -258,15 +281,6 @@ export async function handleTwilioIntakeWebhook(input: {
     select: { id: true },
   });
 
-  await twilioSpeak(response, firstQuestion, usePlayback);
-  const gather = response.gather({
-    input: ["speech"],
-    speechTimeout: "auto",
-    timeout: 3,
-    action: speechUrl,
-    method: "POST",
-  });
-  await twilioSpeak(gather, "Please speak after the tone.", usePlayback);
-  response.redirect({ method: "POST" }, speechUrl);
+  await addSpeechGather(response, speechUrl, firstQuestion, usePlayback);
   return twimlXml(response);
 }

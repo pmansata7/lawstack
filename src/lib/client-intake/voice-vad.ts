@@ -21,8 +21,8 @@ export const DEFAULT_LISTENING_VAD_CONFIG: ListeningVadConfig = {
   speechThreshold: 0.024,
   silenceThreshold: 0.015,
   minSpeechMs: 200,
-  // Stop shortly after the speaker finishes so the reply is processed immediately.
-  silenceDurationMs: 800,
+  // Stop shortly after the speaker finishes without clipping brief mid-sentence pauses.
+  silenceDurationMs: 950,
   maxDurationMs: 90_000,
 };
 
