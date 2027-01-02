@@ -247,10 +247,12 @@ export function PublicIntakeFlow({
   const contactDisplayName = meta.clientName?.trim() || meta.label?.trim() || null;
 
   const switchToTalk = () => {
+    if (mode === "talk") return;
     unlockIntakeAudioFromGesture();
     markIntakeTalkFromUserGesture();
     flushSync(() => setMode("talk"));
     startIntakeListenIfGestured();
+    document.getElementById("intake-talk-panel")?.focus();
   };
 
   const handleSend = () => {
@@ -558,7 +560,13 @@ export function PublicIntakeFlow({
             )}
 
             {mode === "talk" ? (
-              <div id="intake-talk-panel" role="tabpanel" aria-label="Talk intake">
+              <div
+                id="intake-talk-panel"
+                role="tabpanel"
+                aria-label="Talk intake"
+                tabIndex={-1}
+                className="focus:outline-none"
+              >
                 <PublicIntakeVoicePanel
                   token={token}
                   meta={meta}
